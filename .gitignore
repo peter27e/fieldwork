@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+shots/
+.claude/worktrees/
+.DS_Store
+*.log
