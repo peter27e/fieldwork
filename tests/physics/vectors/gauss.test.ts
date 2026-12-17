@@ -135,8 +135,10 @@ describe('surfacePoint and surfaceNormalArea', () => {
         const Xp = diff4Vec((p) => refPoint(s, th, p), ph, h) as Vec3;
         const ref = cross(Xt, Xp);
         const N = surfaceNormalArea(s, th, ph);
-        // Truncation h⁴·|X⁽⁵⁾|/30 with |X⁽⁵⁾| ≲ R·max(axes)·a/w⁵ ≈ 1.5·1.6·0.6/0.3⁵ ≈ 600 ⇒ 2e-11;
-        // round-off ε·|X|/h ≈ 5e-13. Both scaled by |X_θ|·|X_φ| ≈ |N| ≲ 10.
+        // Truncation h⁴·|X⁽⁵⁾|/30. The 5th derivative of e^(−γ²/(2w²)) is He₅(γ/w)·e^(−γ²/(2w²))/w⁵ with
+        // max |He₅(x)·e^(−x²/2)| ≈ 5.8, so |X⁽⁵⁾| ≲ R·max(axes)·|a|·6/w⁵ ≈ 2000 (S1: a = 0.4, w = 0.3;
+        // S2: a = 0.6, w = 0.35) ⇒ ≈ 7e-11 per derivative, times the other factor |X_θ|, |X_φ| ≲ 3 in the
+        // cross product ⇒ ≈ 2e-10; round-off ε·|X|/h ≈ 5e-13. Tolerance 1e-9·(1 + |N|).
         expectVecNear(N, ref, 1e-9 * (1 + norm(ref)), `${name} N(θ, φ)`);
         // Outward: the surface is star-shaped about its centre.
         const X = surfacePoint(s, th, ph);

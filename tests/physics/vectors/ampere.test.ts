@@ -116,8 +116,9 @@ describe('planeBasis, loopPoint, loopTangent', () => {
         const t = uniform(rand, 0, 2 * Math.PI);
         const h = 1e-3;
         const ref = diff4Vec((s) => refPoint(l, s), t, h);
-        // Truncation h⁴·|X⁽⁵⁾|/30, |X⁽⁵⁾| ≲ R·max(s)·a/w⁵ ≈ 1.1·1.6·0.5/0.25⁵ ≈ 900 ⇒ 3e-11;
-        // round-off ε·|X|/h ≈ 1e-12.
+        // Truncation h⁴·|X⁽⁵⁾|/30. The 5th derivative of a Gaussian bump is He₅(δ/w)·e^(−δ²/(2w²))/w⁵ with
+        // max |He₅(x)·e^(−x²/2)| ≈ 5.8, so |X⁽⁵⁾| ≲ R·max(s)·|a|·6/w⁵ ≈ 1.1·1.6·0.5·6/0.25⁵ ≈ 5400
+        // ⇒ ≈ 2e-10; round-off ε·|X|/h ≈ 1e-12. Tolerance 1e-9.
         expectVecNear(loopTangent(l, t), ref, 1e-9, 'dX/dt');
         const T = loopTangent(l, t);
         expect(dot(cross(sub(loopPoint(l, t), l.center), T), l.normal)).toBeGreaterThan(0);
