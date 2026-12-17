@@ -21,6 +21,11 @@ test('no GPU leak over 20 mode switches', async ({ page }) => {
   test.setTimeout(240_000);
   const problems = watchConsole(page);
   await open(page);
+  // A fixed preset: under 'auto' the render scale keeps adapting to the (slow, software) frame rate,
+  // and every resize frees the app-level bloom pipelines' targets until they next render, so the
+  // texture count would depend on timing rather than on leaks. The warm-up cycle below then
+  // allocates every app-level target once; from there on any growth is a leak.
+  await fw(page, (f) => f.quality('high'));
   await page.waitForTimeout(1000);
   const cycle = async (): Promise<void> => {
     await enterVectors(page);

@@ -14,13 +14,23 @@ export interface FW {
   diagnostics(): { id: string; label: string; value: string; drift?: number; limit?: number }[];
   ui: { info(b?: boolean): void; formula(b?: boolean): void; collapse(b: boolean): void };
   clock: { paused: { value: boolean }; speedIndex: { value: number }; reverse: { value: boolean } };
+  quality(p: 'auto' | 'low' | 'medium' | 'high' | 'ultra'): void;
 }
+
+/**
+ * Headless Chromium composites the WebGL canvas in software and logs this ANGLE performance note
+ * even for a blank page that only clears a WebGL2 canvas every frame (checked 2026-12-17 with a
+ * standalone page, SwiftShader/ANGLE). It says nothing about FIELDWORK, so exactly this message is
+ * ignored; every other WebGL warning still fails the test.
+ */
+const HEADLESS_COMPOSITOR_NOTE = 'GPU stall due to ReadPixels';
 
 /** Collects console errors, WebGL warnings and uncaught exceptions. */
 export function watchConsole(page: Page): string[] {
   const problems: string[] = [];
   page.on('console', (m) => {
     const t = m.text();
+    if (t.includes(HEADLESS_COMPOSITOR_NOTE)) return;
     if (m.type() === 'error') problems.push(`console.error: ${t}`);
     else if (m.type() === 'warning' && /webgl|gl_|shader|THREE/i.test(t)) problems.push(`warning: ${t}`);
   });
