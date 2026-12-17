@@ -43,3 +43,16 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - PWA / service worker deferred to the polish milestone.
 - Sound deferred to the polish milestone (listed there in PROMPT.md).
 - Vectors stretch goal (2D potential flow) deferred; not part of milestone 1.
+- Vectors time: dt = 0.25 natural units ≈ 8.34 ps, 3000 steps per real second at 1× (≈ 25 ns/s).
+  Single test particles: CPU float64 Boris. Beams from guns: GPU float32 Boris (`src/gpu/`), capped
+  at 480 substeps per frame; past that the beam lags the clock and the diagnostics say so.
+  Reverse runs test particles backwards exactly; beams pause (emission and removal are irreversible).
+- Field lines, equipotentials and the Gauss/Ampère integrals run in a Web Worker
+  (`src/modes/vectors/fieldWorker.ts`) so dragging stays smooth.
+- Flow tracers are labelled an illustration (direction only), never presented as particles.
+
+## Agent workflow
+- Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second
+  agent implements the solvers without touching the tests. Integration, UI and review stay in the main session.
+- Debug hook in the running app: `window.__fieldwork` (enter/home/preset/challenge/serialize/memory …),
+  used by the Playwright specs.

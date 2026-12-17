@@ -741,7 +741,6 @@ export class VectorsView {
       const d = v3(o.dir).normalize();
       const b = a.clone().addScaledVector(d, len);
       pushArrow(vpos, a, b, 0.22);
-      for (let i = 0; i < vpos.length / 3 - vcol.length / 3; ) vcol.push(0.85, 0.9, 1.0);
     }
     while (vcol.length < vpos.length) vcol.push(0.85, 0.9, 1.0);
     this.velocities.set(vpos, vcol);
@@ -787,17 +786,29 @@ export class VectorsView {
     return this.raycaster.ray.clone();
   }
 
-  pick(clientX: number, clientY: number): Pick | null {
+  /**
+   * Object under the cursor. Gauss surfaces enclose other objects, so by default a hit
+   * on anything else wins over a surface in front of it; `preferSurface` (Alt-drag) inverts that.
+   */
+  pick(clientX: number, clientY: number, preferSurface = false): Pick | null {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    this.raycaster.params.Line = { threshold: 0.1 };
     const hits = this.raycaster.intersectObject(this.objectsRoot, true);
+    let surfaceHit: Pick | null = null;
+    let otherHit: Pick | null = null;
     for (const h of hits) {
+      if (!h.object.visible || (h.object as THREE.LineSegments).isLineSegments) continue;
       let o: THREE.Object3D | null = h.object;
       while (o && !o.userData.objId) o = o.parent;
-      if (!o || !o.visible || !h.object.visible) continue;
+      if (!o || !o.visible) continue;
+      const id = o.userData.objId as string;
       const part = (h.object.userData.part as Part | undefined) ?? 'body';
-      return { id: o.userData.objId as string, part, point: h.point.clone() };
+      const pick = { id, part, point: h.point.clone() };
+      const isSurface = this.visuals.get(id)?.kind === 'surface';
+      if (isSurface) surfaceHit ??= pick;
+      else otherHit ??= pick;
     }
-    return null;
+    return preferSurface ? (surfaceHit ?? otherHit) : (otherHit ?? surfaceHit);
   }
 
   /** Point under the cursor on the horizontal plane y = h. */

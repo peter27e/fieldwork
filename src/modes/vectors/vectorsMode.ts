@@ -435,7 +435,7 @@ export class VectorsMode implements Mode {
 
   private onDown(e: PointerEvent): void {
     if (e.button !== 0 || this.ctx.uiBusy()) return;
-    const hit = this.view.pick(e.clientX, e.clientY);
+    const hit = this.view.pick(e.clientX, e.clientY, e.altKey);
     if (!hit) {
       this.pendingDeselect = { x: e.clientX, y: e.clientY };
       return;
