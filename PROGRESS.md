@@ -74,6 +74,20 @@ with its derivation, and no tolerance is loosened without a written derivation.
   **`npm run typecheck` and `npm run build` pass for the first time.** Playwright port is now
   `FW_PORT` (default 5199). Next: GPU specs by a Sonnet agent (own worktree, port 5201) while the main
   session runs e2e and screenshots.
+- 00:04 First e2e run: 9/10 pass (all 6 challenges solvable through the physics, share link,
+  screenshots run, no console errors). Two findings, both from the headless test environment, not
+  the app: (1) ANGLE logs "GPU stall due to ReadPixels" even for a blank WebGL page that only clears
+  its canvas (verified standalone), now ignored by exactly that text; (2) the GPU leak test's texture
+  count jumped once by 12 at a timing-dependent cycle: under the 'auto' preset the render scale
+  adapts to the slow software frame rate and each resize frees the app-level bloom targets (11 bloom
+  + 1 scene target) until they next render. The test now fixes the 'high' preset; counts are then
+  constant (18 geometries / 32 textures / 21 programs) over 20 switches. GPU-spec agent finished:
+  `tests/gpu/{fields,boris,reversal,emission,tracers,leaks}.spec.ts` (66 tests, tolerances derived
+  from `tests/gpu/errorModel.ts`) and one GPU fix (emission direction normalised; GLSL leaves sin/cos
+  precision open, |u| was off by ~6e-6). Its weak spot: the accumulated float32 trajectory bound is
+  vacuous at long times for the Kepler cases, so energy and angular momentum are checked instead.
+  **Now: typecheck clean, `npm test` 251/251, `npm run test:gpu` 66/66.** Next: full e2e, then
+  screenshots (step 5).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -92,7 +106,7 @@ Decisions taken while you were away that you should check.
   (enforced by `tests/unit/layering.test.ts`). Present: `core/vec3.ts`, `vectors/types.ts`. Missing: the rest.
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
   `labels.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
-- `src/gpu/`: GPU versions of heavy solvers. Empty on `main`; work in progress on branch `wip/gpu`.
+- `src/gpu/`: GPU versions of heavy solvers (Boris swarm, flow tracers, GLSL fields), merged from `wip/gpu`.
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
   `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
   `resources.ts` (GPU resource tracker).
@@ -105,7 +119,9 @@ Decisions taken while you were away that you should check.
   - `particlesSim.ts`: CPU test particles. `sliceOverlay.ts`: heat maps. `model.ts`: scene types.
   - `presets.ts`: presets and challenge setups. `content.ts`: explanation texts.
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots).
-- `tests/physics/`, `tests/unit/`: Vitest. Only `tests/unit/layering.test.ts` is on `main`.
+- `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
+  `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).
+- `tests/physics/`, `tests/unit/`: Vitest, one file per contract module.
 
 ## Branches
 - `main`: all finished work (see "Done").
