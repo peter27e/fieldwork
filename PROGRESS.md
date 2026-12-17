@@ -57,6 +57,14 @@ with its derivation, and no tolerance is loosened without a written derivation.
   `core/isosurface` (marching tetrahedra, 6 tets per cube), `previews/*`, `render/colormaps` (OKLab,
   resampled at equal arc length) merged; their 82 tests pass on `main`. It reported no wrong tests.
   Agent A (vectors + ode + quadrature) still running. Still to review: gauss, ampere, previews, colormaps.
+- 23:51 Gauss and Ampère tests reviewed (sound; 5th-derivative bounds corrected in comments). Agent A
+  finished and merged: `core/ode`, `core/quadrature` (adaptive G7/K15, global worst-panel bisection),
+  `vectors/*`. **`npm test`: 18 files, 251 tests, all pass.** Typecheck now fails only on the two
+  missing GPU modules. Agent notes worth knowing: field-line steps are capped at 0.2 × distance to the
+  nearest source; 'null' = |F| < 1e-6 × Σ|Fᵢ|; 'closed' = back within ¼ step of the start; Gauss flux
+  is nested adaptive GK in (θ, φ); a ball cut by the surface is integrated in a cone aimed at the ball;
+  cut detection for balls and wires is by sampling (a sliver thinner than ~0.007 could be missed).
+  Next: merge `wip/gpu`, align its API with `vectorsMode.ts`.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -116,12 +124,12 @@ Decisions taken while you were away that you should check.
 - Playwright specs for console errors, GPU leaks, share links, challenge solvability, screenshots.
 
 ## Missing pieces (why `main` doesn't compile)
-1. Physics solvers in `src/physics/**`: `core/ode.ts`, `core/quadrature.ts`, `core/fft.ts`,
+1. ~~Physics solvers~~ (done 2026-12-17, merged): `core/ode.ts`, `core/quadrature.ts`, `core/fft.ts`,
    `core/isosurface.ts`, `vectors/units.ts`, `vectors/fields.ts`, `vectors/boris.ts`,
    `vectors/fieldLines.ts`, `vectors/operators.ts`, `vectors/gauss.ts`, `vectors/ampere.ts`,
    `previews/linear2d.ts`, `previews/rigidBody.ts`, `previews/wave1d.ts`, `previews/pointLens.ts`,
    `previews/stringLoop.ts`. All specified in the contract.
-2. `src/render/colormaps.ts` (in the contract).
+2. ~~`src/render/colormaps.ts`~~ (done 2026-12-17).
 3. `src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts` (on `wip/gpu`).
 
 ## Known bugs / open issues
