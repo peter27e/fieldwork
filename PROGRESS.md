@@ -34,6 +34,26 @@ Milestone 1 is done only when (from `PROMPT.md`):
 5. Every scene has an honesty badge, a legend and an info panel.
 6. The user tries it (`npm run dev`), reports an fps reading, and gives feedback.
 
+## Session log (newest last; update on every commit)
+Session 2026-12-17, evening, user AFK. User's standing decisions for this session: commit to `main`
+and push as we go; solvers are written by separate Sonnet agents in git worktrees that may not edit
+tests; a test that is clearly wrong may be fixed, but every such fix is listed under "Needs your review"
+with its derivation, and no tolerance is loosened without a written derivation.
+- 23:31 Baseline on `main`: `npm test` 1/1 (only the layering test); `npm run typecheck` 37 errors, all
+  from the missing modules; e2e smoke spec fails because Vite cannot resolve `physics/vectors/fields`.
+  `wip/physics-tests` on top of `main`: 17 files, ~181 cases, all fail only with "Cannot find module"
+  (files complete, no TODO/skip). `wip/gpu` vs `vectorsMode.ts` API gaps: `GpuSwarm` takes
+  `colormap?: Texture` (mode passes `lut`) and has no `speedRange()` (has `setBetaRange`);
+  `FlowTracers` takes `side` (mode passes `count`).
+- 23:40 Merged `wip/physics-tests` into `main` unreviewed (`99a20b7`) so solver agents can start.
+  Two Sonnet agents started in worktrees (`.claude/worktrees/`, git-ignored):
+  A = `core/ode`, `core/quadrature`, `vectors/{units,fields,boris,fieldLines,operators,gauss,ampere}`;
+  B = `core/fft`, `core/isosurface`, `previews/*`, `render/colormaps`. Main session meanwhile:
+  test review (step 1), then `wip/gpu` merge and API alignment (step 3).
+
+## Needs your review
+Decisions taken while you were away that you should check. Empty so far.
+
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
 - `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
@@ -60,8 +80,8 @@ Milestone 1 is done only when (from `PROMPT.md`):
 ## Branches
 - `main`: all finished work (see "Done").
 - `wip/physics-tests`: Vitest tests for every contract module (`tests/physics/core|vectors|previews/*.test.ts`,
-  `tests/physics/helpers.ts`, `tests/unit/colormaps.test.ts`). Written by an AI agent that was stopped
-  before it finished. **Unreviewed.** Some files may be incomplete.
+  `tests/physics/helpers.ts`, `tests/unit/colormaps.test.ts`). Written by an independent AI agent.
+  **Merged into `main` on 2026-12-17 (`99a20b7`); review in progress** (see Session log).
 - `wip/gpu`: `src/gpu/` (`fieldsGLSL.ts`, `gpuSwarm.ts`, `flowTracers.ts`, `gpgpu.ts`, `emission.ts`,
   `fieldSampler.ts`, `check.ts`, `checkCases.ts`), `gpu-check.html`, `tests/gpu/harness.ts`. Written by an
   AI agent that was stopped. **Unfinished and unreviewed**; the CPU-vs-GPU spec files are not written yet.
