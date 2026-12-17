@@ -1,50 +1,134 @@
 # Progress
 
+Read this first if you are new to the project (human or AI). It tells you what exists, what is
+missing, and exactly what to do next. Then read `PROMPT.md` (the full brief) and `CLAUDE.md` (rules).
+
+## What this project is
+FIELDWORK is a browser-based, interactive physics and math sandbox with six modes: Vectors,
+Matrices, Tensors, Relativity, Quantum, Strings. Stack: strict TypeScript, Vite, Three.js (WebGL2,
+GLSL), KaTeX, Vitest (physics/unit tests), Playwright (GPU and end-to-end tests). No UI framework.
+The brief splits the work into milestones 1–7; each milestone must be fully finished (no stubs),
+tested, screenshotted and reviewed by the user before the next one starts.
+
+Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
+`/Users/peterpeer/Desktop/complex_sim`.
+
+## Getting started
+- Requirements: Node 26+ (used: 26.11.1), npm; macOS or Linux. Dev machine: Apple M3.
+- `npm ci`, then `npx playwright install chromium` (once, for the browser tests).
+- Commands (also in `CLAUDE.md`): `npm run dev` (http://localhost:5173), `npm test`,
+  `npm run typecheck`, `npm run build`, `npm run test:gpu`, `npm run test:e2e`, `npm run shots`.
+- Git: commits use the GitHub no-reply address `342713030+peter27e@users.noreply.github.com`
+  (set in the repo's local git config). Never commit a private email; the repo is public.
+  End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
+
 ## Current milestone
-Milestone 1: Foundation + Vectors (see PROMPT.md). In progress; `main` does not compile yet.
+Milestone 1: Foundation + Vectors. **In progress. `main` does not compile yet** because three
+groups of files are missing (see "Missing pieces"). Everything else for milestone 1 is written.
+
+Milestone 1 is done only when (from `PROMPT.md`):
+1. All physics tests pass, and their output is shown to the user.
+2. Every scene is screenshotted, the screenshots are looked at, and visual problems are fixed.
+3. No console errors; no GPU memory leak over repeated mode switching.
+4. Every object and slider visibly changes the simulation.
+5. Every scene has an honesty badge, a legend and an info panel.
+6. The user tries it (`npm run dev`), reports an fps reading, and gives feedback.
+
+## Repository map
+- `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
+- `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
+  module. Tests and solvers are both written against it. Read it before touching `src/physics/`.
+- `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
+  (enforced by `tests/unit/layering.test.ts`). Present: `core/vec3.ts`, `vectors/types.ts`. Missing: the rest.
+- `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
+  `labels.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
+- `src/gpu/`: GPU versions of heavy solvers. Empty on `main`; work in progress on branch `wip/gpu`.
+- `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
+  `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
+  `resources.ts` (GPU resource tracker).
+- `src/ui/`: `modeUI.ts` (all panels), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
+- `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
+- `src/modes/home/`: home screen (`home.ts`) and the six live portal previews (`previews.ts`).
+- `src/modes/vectors/`: Vectors mode.
+  - `vectorsMode.ts`: controller (state, time stepping, editing, controls, formulas, legends, diagnostics, challenges).
+  - `vectorsView.ts`: Three.js visuals. `fieldWorker.ts`: field lines, equipotentials, Gauss/Ampère integrals in a Web Worker.
+  - `particlesSim.ts`: CPU test particles. `sliceOverlay.ts`: heat maps. `model.ts`: scene types.
+  - `presets.ts`: presets and challenge setups. `content.ts`: explanation texts.
+- `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots).
+- `tests/physics/`, `tests/unit/`: Vitest. Only `tests/unit/layering.test.ts` is on `main`.
+
+## Branches
+- `main`: all finished work (see "Done").
+- `wip/physics-tests`: Vitest tests for every contract module (`tests/physics/core|vectors|previews/*.test.ts`,
+  `tests/physics/helpers.ts`, `tests/unit/colormaps.test.ts`). Written by an AI agent that was stopped
+  before it finished. **Unreviewed.** Some files may be incomplete.
+- `wip/gpu`: `src/gpu/` (`fieldsGLSL.ts`, `gpuSwarm.ts`, `flowTracers.ts`, `gpgpu.ts`, `emission.ts`,
+  `fieldSampler.ts`, `check.ts`, `checkCases.ts`), `gpu-check.html`, `tests/gpu/harness.ts`. Written by an
+  AI agent that was stopped. **Unfinished and unreviewed**; the CPU-vs-GPU spec files are not written yet.
 
 ## Done (on `main`)
-- Scaffold: Vite, strict TypeScript, Three.js, Vitest, Playwright; layering test for `src/physics/`.
-- Physics API contract: `docs/contracts/milestone1-physics.md`.
-- App shell: router + share links, undo/redo, save/load JSON, fixed-step clock (1/16×–16×, reverse),
-  quality manager, GPU resource tracker, bloom post pipeline, keyboard shortcuts, `window.__fieldwork` debug hook.
-- UI kit (plain TS + signals): sliders, toggles, choices, formula panel (hover terms, drag numbers),
-  info panel (3 depth levels), legends, diagnostics with drift bars, probe, palette, toasts.
-- Home screen: six portals with live preview sims, seamless fly-in/fly-out transition.
-- Vectors mode: scene model, view, field-line/isosurface/flux worker, pointer editing, 8 presets,
-  6 challenges judged by the simulation, slice heat maps, explanation texts.
-- e2e specs: console errors, GPU leak loop, share-link round trip, challenge solvability, screenshots.
+- Scaffold, strict TS config, Vite/Vitest/Playwright configs, layering test.
+- Physics API contract for milestone 1.
+- App shell: routing and share links, undo/redo, save/load JSON, fixed-step clock (speeds 1/16×–16×,
+  single step, reverse), quality presets with auto resolution scaling, GPU resource tracking, bloom,
+  keyboard shortcuts (`?` lists them).
+- UI kit: sliders (log scale, type-in value, "our universe" tick), toggles, choices, formula panel
+  (hover a term to highlight it in the scene, drag a number to change it), info panel with three depth
+  levels and honesty notes, legends, diagnostics with drift bars and warnings, probe, palette, toasts.
+- Home screen: six portals with live preview simulations; unbuilt modes are labelled "not built yet";
+  seamless fly-in/fly-out transition into a mode.
+- Vectors mode, complete in code: charges, wires, uniform E/B, test particles, particle guns, Gauss
+  surface, Ampère loop; editing in the scene; field lines, equipotentials, arrow grid, flow tracers,
+  slice heat maps; live Gauss/Ampère checks and energy drift; 8 presets; 6 challenges; "What if?" ε₀ and c.
+- Playwright specs for console errors, GPU leaks, share links, challenge solvability, screenshots.
 
-## In progress (side branches, unfinished, unreviewed)
-- `wip/physics-tests`: Vitest tests for every contract module + colour maps. Needs review (each
-  tolerance must carry a derivation comment) before merging.
-- `wip/gpu`: `src/gpu/` (GLSL fields, GPU Boris swarm, flow tracers, check harness), `gpu-check.html`,
-  `tests/gpu/`. Unfinished; CPU cross-check not yet run.
+## Missing pieces (why `main` doesn't compile)
+1. Physics solvers in `src/physics/**`: `core/ode.ts`, `core/quadrature.ts`, `core/fft.ts`,
+   `core/isosurface.ts`, `vectors/units.ts`, `vectors/fields.ts`, `vectors/boris.ts`,
+   `vectors/fieldLines.ts`, `vectors/operators.ts`, `vectors/gauss.ts`, `vectors/ampere.ts`,
+   `previews/linear2d.ts`, `previews/rigidBody.ts`, `previews/wave1d.ts`, `previews/pointLens.ts`,
+   `previews/stringLoop.ts`. All specified in the contract.
+2. `src/render/colormaps.ts` (in the contract).
+3. `src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts` (on `wip/gpu`).
 
 ## Known bugs / open issues
-- `main` does not typecheck: `src/physics/**` solvers, `src/render/colormaps.ts` and `src/gpu/*` are missing.
-- `vectorsMode.ts` assumes a GPU API (`GpuSwarm(renderer, { side, lut })`, `count`, `speedRange()`,
-  `FlowTracers(renderer, { count })`) that may not match `wip/gpu`.
-- Nothing has run in a browser yet: no screenshots taken, no fps reading.
+- `vectorsMode.ts` assumes this GPU API, which may not match `wip/gpu`: `new GpuSwarm(renderer, { side, lut })`,
+  `setFields(src, k)`, `setGuns([...])`, `step(n, dt)`, `reset()`, `points`, `setQuality(simScale)`, `count`,
+  `speedRange()`, `dispose()`; `new FlowTracers(renderer, { count })`, `setFields`, `setField('E'|'B')`,
+  `update(dtSeconds)`, `points`, `dispose()`. Adapt one side to the other.
+- Nothing has run in a browser yet: no screenshots, no fps reading, and runtime bugs are likely.
 - Picking prefers any object over a Gauss surface, so a long wire behind a surface wins the click.
+- `tests/e2e/challenges.spec.ts` imports `src/physics/vectors/units.ts`, which doesn't exist yet.
 
 ## Decisions and why
-- Plain TypeScript UI with signals, no framework: small, fast, no virtual-DOM cost next to WebGL.
-- Extra `src/app/` and `src/render/` folders: keep loop/routing and shared Three.js helpers out of modes.
-- Vectors natural units ε₀ = c = 1, 1 cm, 1 nC: real lab scales, so SI read-outs are genuine.
-- Charges as small balls, wires with finite radius: finite fields without fake softening; meaningful ∇·E, ∇×B.
-- Relativistic Boris pusher, dt ≈ 8.34 ps: exactly reversible, |v| conserved in pure B; adjustable c for "What if?".
-- Beams on GPU in float32, single particles on CPU in float64: speed vs. precision, both labelled.
-- Field geometry in a Web Worker: dragging stays smooth.
-- Agents: contract → independent test writer → separate solver implementer, so tests aren't fitted to code.
-- Commits use the GitHub no-reply email; repo is public (github.com/peter27e/fieldwork).
-- PWA, sound and the 2D potential-flow stretch goal deferred to polish.
+- Plain TypeScript UI with signals, no framework: small and fast next to WebGL.
+- Extra `src/app/` and `src/render/` folders: keep the loop/routing and shared Three.js helpers out of modes.
+- Vectors natural units ε₀ = c = 1, 1 cm, 1 nC, time unit 1 cm/c ≈ 33.4 ps: real lab scales, so SI read-outs are real.
+- Charges as small uniformly charged balls, wires with finite radius: finite fields without fake
+  softening, and meaningful ∇·E and ∇×B inside them.
+- Relativistic Boris pusher, dt = 0.25 natural units ≈ 8.34 ps, 3000 steps/s at 1×: exactly reversible,
+  |v| conserved in a pure B field; adjustable c for "What if?".
+- Single particles on the CPU in float64; beams on the GPU in float32, capped at 480 substeps per frame.
+  Both are labelled in the UI.
+- Field geometry and integrals in a Web Worker, so dragging stays smooth.
+- Flow tracers are always labelled an illustration of direction, never particles.
+- Agent workflow: contract → an independent agent writes tests → a separate agent writes solvers
+  without editing tests, so tests aren't fitted to the code. Never loosen a tolerance to pass.
+- PWA, sound and the 2D potential-flow stretch goal deferred to the polish milestone.
 
 ## Later (not now)
 After the web version works, package it as a desktop app with Electron (.app for macOS, AppImage
 for Linux). Don't build that yet.
 
 ## Exact next step
-Check out `wip/physics-tests`, review and finish the tests, merge into `main`. Then start a solver
-agent (worktree) to implement `src/physics/**` and `src/render/colormaps.ts` until `npm test` passes
-without editing tests. Then merge `wip/gpu`, align the mode with its API, run all checks and screenshots.
+1. `git checkout wip/physics-tests`. Review every test against `docs/contracts/milestone1-physics.md`.
+   Each tolerance needs a comment deriving it from the method's error. Finish missing cases.
+   Commit, then merge into `main`.
+2. Implement the solvers listed under "Missing pieces" 1 and 2, ideally by a separate agent in a git
+   worktree that may not edit tests, until `npm test` passes. If a test seems wrong, explain why and ask.
+3. Review and finish `wip/gpu` (add `tests/gpu/boris.spec.ts` and `tests/gpu/fields.spec.ts`
+   comparing against the CPU solvers), merge it, and align `vectorsMode.ts` with its API.
+4. Run `npm run typecheck`, `npm test`, `npm run test:gpu`, `npm run test:e2e` and fix until they pass.
+5. Run `npm run shots`, open every image in `shots/`, fix visual problems, repeat.
+6. Update this file, commit, push. Show the user the test output, tell them to run `npm run dev`,
+   ask for an fps reading and feedback. Don't start milestone 2 before that.
