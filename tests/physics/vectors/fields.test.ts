@@ -106,7 +106,9 @@ describe('electricField', () => {
     const Ein = electricField(src, OUR_UNIVERSE, add(c.pos, scale(n, c.radius * (1 - delta))));
     const Eout = electricField(src, OUR_UNIVERSE, add(c.pos, scale(n, c.radius * (1 + delta))));
     const Esurf = c.q / (4 * Math.PI * c.radius ** 2);
-    // Inside |E| ∝ r, outside ∝ 1/r²: the two differ by ≈ 3·δ relative.
+    // Inside |E| ∝ r gives Esurf·(1 − δ) at r = a·(1 − δ); outside ∝ 1/r² gives ≈ Esurf·(1 − 2δ) at
+    // r = a·(1 + δ). Same direction n̂, so they differ by ≈ δ·Esurf; position round-off (~1e-16 relative)
+    // is negligible. Tolerance 4δ·Esurf; |Eout| itself is ≈ 2δ below Esurf, hence 3δ below.
     expectVecNear(Ein, Eout, 4 * delta * Esurf, 'continuity at r = a');
     expectNear(norm(Eout), Esurf, 3 * delta * Esurf, '|E| at the surface');
   });
@@ -201,11 +203,13 @@ describe('electricPotential', () => {
         grad[a] = (-at(2 * h) + 8 * at(h) - 8 * at(-h) + at(-2 * h)) / (12 * h);
       }
       const E = electricField(src, OUR_UNIVERSE, p);
-      // Truncation h⁴·|φ⁽⁵⁾|/30 with |∂⁵(q/(4πr))| ≤ 120·|q|/(4π·r⁶) ⇒ ≤ h⁴·|q|/(3·r⁶) per charge
-      // (zero inside a ball, where φ is quadratic); round-off ≈ 1.5·ε·|φ|/h per component.
+      // Truncation h⁴·|φ⁽⁵⁾(ξ)|/30, ξ within ±2h of p. Along any line ∂ⁿ(1/r) = n!·Pₙ(cos ϑ)/rⁿ⁺¹ up
+      // to sign, |Pₙ| ≤ 1, so |∂⁵(q/(4πr))| ≤ 120·|q|/(4π·r⁶) ⇒ truncation ≤ h⁴·|q|/(π·r⁶) ≤ h⁴·|q|/(3·r⁶)
+      // with r the smallest distance on the stencil, |p − pos| − 2h (zero inside a ball, where φ is
+      // quadratic and the stencil stays inside); round-off ≈ 1.5·ε·|φ|/h per component.
       let tol = 0;
       for (const c of charges) {
-        const r = Math.max(norm(sub(p, c.pos)), c.radius);
+        const r = Math.max(norm(sub(p, c.pos)) - 2 * h, c.radius);
         tol += (h ** 4 * Math.abs(c.q)) / (3 * r ** 6) + (4 * EPS * Math.abs(c.q)) / (4 * Math.PI * r * h);
       }
       tol = Math.sqrt(3) * tol + (4 * EPS * 0.3 * 4) / h; // three components; uniform-field part of φ
@@ -248,6 +252,9 @@ describe('magneticField', () => {
         const rho = sub(d, scale(w.dir, dot(d, w.dir)));
         expectNear(dot(B, rho), 0, ROUND * norm(B) * norm(rho), 'B ⟂ ρ̂');
         const shifted = magneticField(src, OUR_UNIVERSE, add(p, scale(w.dir, uniform(rand, -5, 5))));
+        // Shifting by up to 5 along dir moves the computed ρ by round-off ~ 4ε·(|p| + 5) ≈ 8e-15;
+        // B ∝ ρ inside and ∝ 1/ρ outside, so |ΔB|/|B| ≈ Δρ/ρ ≤ 1e-12 for ρ ≳ 0.01 (true for these
+        // seeded points; a point closer to an axis would need an absolute term).
         expectVecNear(shifted, B, 1e-12 * norm(B), 'translation invariance along the wire');
       }
     }
@@ -267,7 +274,8 @@ describe('magneticField', () => {
     const Bin = magneticField(src, OUR_UNIVERSE, add(w.point, scale(e1, 0.5 * (1 - delta))));
     const Bout = magneticField(src, OUR_UNIVERSE, add(w.point, scale(e1, 0.5 * (1 + delta))));
     const Ba = (mu0(OUR_UNIVERSE) * 4) / (2 * Math.PI * 0.5);
-    // ∝ ρ inside and ∝ 1/ρ outside: the two sides differ by ≈ 2·δ relative.
+    // ∝ ρ inside gives Ba·(1 − δ), ∝ 1/ρ outside gives Ba/(1 + δ) ≈ Ba·(1 − δ + δ²): they agree to
+    // O(δ²) plus round-off; 3δ·Ba is a generous bound that still catches a missing or wrong branch.
     expectVecNear(Bin, Bout, 3 * delta * Ba, 'continuity at ρ = a');
   });
 

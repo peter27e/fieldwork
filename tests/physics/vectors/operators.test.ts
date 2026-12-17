@@ -52,7 +52,8 @@ describe('gradientFD', () => {
     const e = [0.02, 0.01].map((h) => norm(add(gradientFD((x: Vec3) => electricPotential(src, k, x), p, h), E)));
     expect(observedOrder(e[0], e[1])).toBeGreaterThan(1.9);
     expect(observedOrder(e[0], e[1])).toBeLessThan(2.1);
-    // h²/6·|φ‴| with |∂³(q/4πr)| ≤ 6|q|/(4π·r⁴) (r ≥ 0.86 here): ≤ 1e-4·Σ|q|·… ≈ 1e-4.
+    // Per component h²/6·|φ‴| with |∂³(q/4πr)| ≤ 3!·|q|/(4π·r⁴) (|∂ⁿ(1/r)| ≤ n!/rⁿ⁺¹ along a line);
+    // r = 0.88 and 1.54 here, so ≤ 1e-4·(1/(4π·0.6) + 2/(4π·5.6)) ≈ 1.6e-5, times √3 for |·|: 2.8e-5.
     expect(e[1]).toBeLessThan(1e-4);
   });
 });
@@ -147,7 +148,10 @@ describe('curlFD', () => {
     ]);
     const p: Vec3 = [0.8, 0.7, -0.4];
     const e = [0.04, 0.02, 0.01].map((h) => norm(curlFD(Efield(src), p, h)));
-    // The Coulomb field’s finite-difference curl has a nonzero h² term in general.
+    // The Coulomb field’s finite-difference curl has a nonzero h² term in general: with E = −∇φ,
+    // (curl_FD E)_z = (h²/6)·(∂ₓ∂ᵧ³ − ∂ₓ³∂ᵧ)φ + O(h⁴). Fourth derivatives of q/(4πr) are of size
+    // 24·|q|/(4π·r⁵) (r = 1.14 and 1.34 here), i.e. ≈ 1.0 + 0.9; at h = 0.01 each term is ≲ 3e-5 and
+    // the two partly cancel, so 1e-4 for |curl| is an estimate with about a factor 2 to spare.
     expect(observedOrder(e[0], e[1])).toBeGreaterThan(1.9);
     expect(observedOrder(e[1], e[2])).toBeGreaterThan(1.9);
     expect(e[2]).toBeLessThan(1e-4);

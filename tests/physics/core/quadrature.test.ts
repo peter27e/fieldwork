@@ -23,6 +23,7 @@ describe('gaussLegendre', () => {
 
   it('matches the textbook rules for n = 1, 2, 3', () => {
     const g1 = gaussLegendre(1);
+    // The single node is 0 (the root of P₁ = x); any sane algorithm gives it to ~ε.
     expectNear(g1.nodes[0], 0, 1e-15, 'n=1 node');
     expectNear(g1.weights[0], 2, 4 * EPS, 'n=1 weight');
 
@@ -96,6 +97,9 @@ describe('gaussLegendre', () => {
       for (let i = 0; i < n; i++) s += weights[i] * nodes[i] ** (2 * n);
       // E_n[f] = 2^(2n+1)·(n!)⁴ / ((2n+1)·((2n)!)³) · f^(2n)(ξ), and f^(2n) = (2n)! for f = x^(2n).
       const errTerm = (2 ** (2 * n + 1) * factorial(n) ** 4) / ((2 * n + 1) * factorial(2 * n) ** 2);
+      // errTerm is 0.18, 0.023, 1.9e-3, 7e-6 for n = 2, 3, 4, 6; the quadrature sum and 2/(2n + 1) carry
+      // round-off of a few ε each (Σw = 2, |x| < 1), so 1e-14 absolute still resolves errTerm at n = 6
+      // to ~1e-9 relative and rejects a rule with any other number of points.
       expectNear(2 / (2 * n + 1) - s, errTerm, 1e-14, 'Gauss error term');
     });
   }

@@ -231,8 +231,10 @@ describe('E × B drift', () => {
       const vx = (M * stx - st * sx) / den;
       const vy = (M * sty - st * sy) / den;
       const vd = cross(E, B); // /B² = 1 ⇒ (0, −1e-3, 0), the same for both signs of q
-      // The gyration (radius r_g = v_d/Ω = 1e-3) biases a least-squares slope over [0, T] by
-      // ≲ 6·r_g/(Ω·T²) ≈ 1e-9; relativistic corrections are O(v²/c²) ≈ 1e-6 relative.
+      // The gyration (amplitude r_g = v_d/Ω = 1e-3 per component) biases a least-squares slope over
+      // [0, T] by ≤ r_g·(T/Ω + 2/Ω²)/(T³/12) ≈ 12·r_g/(Ω·T²) ≈ 1.9e-9 (|∫(t − T/2)·sin(Ωt + φ) dt| ≤
+      // T/Ω + 2/Ω², ∫(t − T/2)² dt = T³/12). The exact drift is E×B/B² even relativistically (the
+      // motion is periodic in the drift frame), so the 3e-9 budget leaves room for Boris' O(dt²) error.
       expectNear(vx, vd[0], 1e-9 + 2e-6 * 1e-3, `drift x (q = ${q})`);
       expectNear(vy, vd[1], 1e-9 + 2e-6 * 1e-3, `drift y (q = ${q})`);
     }
