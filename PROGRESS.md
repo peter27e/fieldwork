@@ -88,6 +88,16 @@ with its derivation, and no tolerance is loosened without a written derivation.
   vacuous at long times for the Kepler cases, so energy and angular momentum are checked instead.
   **Now: typecheck clean, `npm test` 251/251, `npm run test:gpu` 66/66.** Next: full e2e, then
   screenshots (step 5).
+- 00:25 Full e2e 10/10. Screenshot review (step 5), first pass over 11 of 26 shots; fixed (`e9ee8c6`):
+  charge labels unreadable on the glow (backdrop + offset); weak field lines invisible (magnitude map
+  started near black; now from t = 0.3, legend matches via `LegendSpec.from`); φ slice nearly flat
+  (linear map of a 1/r field; now asinh "signed log", labelled; ∇·E/∇×B deliberately stay linear);
+  legend ticks like "42661" (now 4.3·10⁴); controls squeezed by a long legend (legend scrolls, controls
+  keep ≥ 40 %); "V m"/"T m" → V·m, T·m; home title overlapped the top portals (moved into the ring's
+  centre, as its comment intended); Strings preview too faint. Verified on re-shot images.
+  Seen and fine: home, default scene, Gauss, wires, trap, info panel, |∇φ| slice, gate challenge,
+  fly-in. Still to look at: cyclotron, E×B, quadrupole, empty, curl slice, 3D lines, formula panel,
+  the other challenges, hover, fly-out.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
