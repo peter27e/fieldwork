@@ -50,9 +50,22 @@ with its derivation, and no tolerance is loosened without a written derivation.
   A = `core/ode`, `core/quadrature`, `vectors/{units,fields,boris,fieldLines,operators,gauss,ampere}`;
   B = `core/fft`, `core/isosurface`, `previews/*`, `render/colormaps`. Main session meanwhile:
   test review (step 1), then `wip/gpu` merge and API alignment (step 3).
+- 23:49 Test review so far (core/ode, quadrature, fft, isosurface, vectors/units, fields, boris,
+  operators, fieldLines): sound; physics claims re-derived by hand (CODATA values, Boris polygon radius,
+  Störmer–Verlet symplecticity, flux functions, separatrices). Fixed four wrong or missing derivation
+  comments; one bound corrected (see "Needs your review"). Agent B finished: `core/fft`,
+  `core/isosurface` (marching tetrahedra, 6 tets per cube), `previews/*`, `render/colormaps` (OKLab,
+  resampled at equal arc length) merged; their 82 tests pass on `main`. It reported no wrong tests.
+  Agent A (vectors + ode + quadrature) still running. Still to review: gauss, ampere, previews, colormaps.
 
 ## Needs your review
-Decisions taken while you were away that you should check. Empty so far.
+Decisions taken while you were away that you should check.
+1. `tests/physics/vectors/fields.test.ts`, "E = −∇φ": the truncation bound used r = |p − charge|,
+   but the 5th derivative is evaluated anywhere on the ±2h stencil, so r must be |p − charge| − 2h.
+   Changed; the tolerance grows by at most ~8 % at the closest points. Derivation in the comment.
+2. Comment-only fixes (assertions unchanged): continuity offsets at ball and wire surfaces
+   (fields), least-squares slope bias 12·r_g/(Ω·T²) not 6·… (Boris E×B), operator and quadrature
+   tolerances that had no derivation.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
