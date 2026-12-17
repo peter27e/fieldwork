@@ -51,6 +51,9 @@ const logT = (m: number, r: MagRange): number =>
   r.hi > r.lo ? (Math.log10(Math.max(m, 1e-30)) - Math.log10(r.lo)) / (Math.log10(r.hi) - Math.log10(r.lo)) : 0.5;
 
 /** All Three.js visuals of Vectors mode. */
+/** Field lines sit on black: their colour map starts here, where it is already visibly lit. */
+export const LINE_CMAP_FROM = 0.3;
+
 export class VectorsView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
@@ -436,7 +439,7 @@ export class VectorsView {
     switch (o.kind) {
       case 'charge': {
         const s = o.q >= 0 ? '+' : '−';
-        return { pos: o.pos, html: `${s}${Math.abs(o.q).toFixed(Math.abs(o.q) < 10 ? 2 : 1)} nC`, dy: -22 };
+        return { pos: o.pos, html: `${s}${Math.abs(o.q).toFixed(Math.abs(o.q) < 10 ? 2 : 1)} nC`, dy: -34 };
       }
       default:
         return null;
@@ -636,7 +639,7 @@ export class VectorsView {
     else this.bRange = range;
     const colors = new Float32Array(mags.length * 3);
     for (let i = 0; i < mags.length; i++) {
-      sampleColormap('sequential', 0.08 + 0.92 * logT(mags[i]!, range), tmpC);
+      sampleColormap('sequential', LINE_CMAP_FROM + (1 - LINE_CMAP_FROM) * logT(mags[i]!, range), tmpC);
       colors[i * 3] = tmpC.r;
       colors[i * 3 + 1] = tmpC.g;
       colors[i * 3 + 2] = tmpC.b;

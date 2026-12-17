@@ -388,7 +388,8 @@ select.quality {
 
 .tabs-panel {
   flex: 1 1 auto;
-  min-height: 120px;
+  /* Controls keep at least 40 % of the column; a long legend scrolls instead of squeezing them. */
+  min-height: max(120px, 40%);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -725,7 +726,10 @@ select.quality {
 }
 
 .legend {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .legend-body {
@@ -733,6 +737,9 @@ select.quality {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
 }
 
 .legend-item .lt {
@@ -1064,6 +1071,10 @@ kbd {
   color: var(--text);
   white-space: nowrap;
   text-shadow: 0 0 4px #000, 0 0 2px #000;
+  /* Labels sit next to glowing objects: a dark backdrop keeps them readable over bloom. */
+  background: rgba(3, 5, 9, 0.72);
+  padding: 1px 6px;
+  border-radius: 3px;
 }
 
 /* ---------- home ---------- */
@@ -1076,8 +1087,9 @@ kbd {
 .home-title {
   position: absolute;
   left: 50%;
-  top: 7vh;
-  transform: translateX(-50%);
+  /* In the middle of the portal ring (whose centre sits slightly above the screen centre). */
+  top: calc(50% - 2vh);
+  transform: translate(-50%, -50%);
   text-align: center;
 }
 

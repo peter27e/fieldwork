@@ -504,7 +504,9 @@ class StringsPreview implements Preview {
       stringVelocity(this.loop, this.time, s, V);
       pos.setXYZ(i, X[0] * 1.6, X[1] * 1.6, X[2] * 1.6);
       const speed = norm(V);
-      sampleColormap('sequential', 0.15 + 0.85 * speed ** 4, c);
+      // Colour = local speed |∂X/∂t| (≤ c = 1; its square averages ½ over the loop). Start above the
+      // map's dark end so the slow parts stay visible on black; near-c points (cusps) glow.
+      sampleColormap('sequential', 0.3 + 0.7 * speed * speed, c);
       const boost = speed > 0.985 ? 2.5 : 1;
       col.setXYZ(i, c.r * boost, c.g * boost, c.b * boost);
     }

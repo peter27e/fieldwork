@@ -3,7 +3,7 @@ import type { SimClock } from '../app/clock';
 import { SPEEDS } from '../app/clock';
 import { QUALITY_PRESETS, type QualityPreset } from '../app/quality';
 import { buildColormap } from '../render/colormaps';
-import { h, clear, fmt } from './dom';
+import { h, clear, fmt, superscript } from './dom';
 import { ICONS } from './icons';
 import { createSlider, type SliderHandle } from './slider';
 import { renderRichText, renderTex } from './tex';
@@ -798,10 +798,12 @@ function legendItem(l: LegendSpec): HTMLElement {
   if (ctx) {
     const lut = buildColormap(l.kind, 256);
     const img = ctx.createImageData(256, 1);
+    const from = l.from ?? 0;
     for (let i = 0; i < 256; i++) {
-      img.data[i * 4] = Math.round((lut[i * 3] ?? 0) * 255);
-      img.data[i * 4 + 1] = Math.round((lut[i * 3 + 1] ?? 0) * 255);
-      img.data[i * 4 + 2] = Math.round((lut[i * 3 + 2] ?? 0) * 255);
+      const j = Math.round((from + ((1 - from) * i) / 255) * 255);
+      img.data[i * 4] = Math.round((lut[j * 3] ?? 0) * 255);
+      img.data[i * 4 + 1] = Math.round((lut[j * 3 + 1] ?? 0) * 255);
+      img.data[i * 4 + 2] = Math.round((lut[j * 3 + 2] ?? 0) * 255);
       img.data[i * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
@@ -809,8 +811,23 @@ function legendItem(l: LegendSpec): HTMLElement {
   const ticks = h('div.ticks');
   if (l.min !== undefined && l.max !== undefined) {
     const mid = l.scale === 'log' ? Math.sqrt(l.min * l.max) : (l.min + l.max) / 2;
-    ticks.append(h('span', {}, fmt(l.min, 2)), h('span', {}, fmt(mid, 2)), h('span', {}, `${fmt(l.max, 2)}`));
+    // Two significant digits throughout, so a log midpoint reads 4.3·10⁴ rather than 42661.
+    const tick = (x: number) => (x !== 0 && (Math.abs(x) >= 1e4 || Math.abs(x) < 1e-2) ? fmtSci(x) : fmt(x, 2));
+    ticks.append(h('span', {}, tick(l.min)), h('span', {}, tick(mid)), h('span', {}, tick(l.max)));
   }
-  el.append(h('div.lt', {}, h('span', {}, l.title), h('span', {}, `${l.unit ?? ''}${l.scale === 'log' ? ' · log' : ''}`)), canvas, ticks);
+  const scaleNote = l.scale === 'log' ? ' · log' : l.scale === 'asinh' ? ' · signed log' : '';
+  el.append(h('div.lt', {}, h('span', {}, l.title), h('span', {}, `${l.unit ?? ''}${scaleNote}`)), canvas, ticks);
   return el;
+}
+
+/** Two significant digits in scientific form, e.g. 4.3·10⁴. */
+function fmtSci(x: number): string {
+  const e = Math.floor(Math.log10(Math.abs(x)));
+  let mant = x / 10 ** e;
+  let ee = e;
+  if (Math.abs(Number(mant.toFixed(1))) >= 10) {
+    mant /= 10;
+    ee += 1;
+  }
+  return `${mant.toFixed(1).replace('-', '−')}·10${superscript(ee)}`;
 }

@@ -94,7 +94,9 @@ export interface LegendSpec {
   min?: number;
   max?: number;
   unit?: string;
-  scale?: 'linear' | 'log';
+  scale?: 'linear' | 'log' | 'asinh';
+  /** Fraction of the colour map where the bar starts (lines on black start above the darkest end). */
+  from?: number;
   /** For kind 'swatches': discrete meanings. */
   swatches?: { color: string; label: string }[];
 }

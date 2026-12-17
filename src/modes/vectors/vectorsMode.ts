@@ -15,7 +15,7 @@ import { planeBasis } from '../../physics/vectors/ampere';
 import { GpuSwarm } from '../../gpu/gpuSwarm';
 import { FlowTracers } from '../../gpu/flowTracers';
 import { colormapTexture } from '../../render/colormapTexture';
-import { VectorsView, signColor, type Pick } from './vectorsView';
+import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
 import { SimParticle } from './particlesSim';
 import { SliceOverlayView } from './sliceOverlay';
 import type { FieldRequest, FieldResponse } from './fieldWorker';
@@ -956,7 +956,7 @@ export class VectorsMode implements Mode {
         title: 'Gauss’s law (live)',
         tex: () => {
           const live = flux
-            ? `\\\\[4pt]\\small ${texNum(toSI.efield(flux.flux) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V\\,m} \\;\\text{vs}\\; ${texNum((toSI.efield(flux.enclosed / this.k.eps0)) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V\\,m}`
+            ? `\\\\[4pt]\\small ${texNum(toSI.efield(flux.flux) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V{\\cdot}m} \\;\\text{vs}\\; ${texNum((toSI.efield(flux.enclosed / this.k.eps0)) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V{\\cdot}m}`
             : '';
           return `\\htmlData{term=flux}{\\oint_S \\vec E\\cdot\\mathrm d\\vec A} = \\frac{\\htmlData{term=q-enc}{Q_\\mathrm{enc}}}{\\varepsilon_0}${live}`;
         },
@@ -970,7 +970,7 @@ export class VectorsMode implements Mode {
         title: 'Ampère’s law (live)',
         tex: () => {
           const live = circ
-            ? `\\\\[4pt]\\small ${texNum(toSI.bfield(circ.circulation) * toSI.length(1), 5)}\\,\\mathrm{T\\,m} \\;\\text{vs}\\; ${texNum(toSI.bfield(mu0(this.k) * circ.enclosed) * toSI.length(1), 5)}\\,\\mathrm{T\\,m}`
+            ? `\\\\[4pt]\\small ${texNum(toSI.bfield(circ.circulation) * toSI.length(1), 5)}\\,\\mathrm{T{\\cdot}m} \\;\\text{vs}\\; ${texNum(toSI.bfield(mu0(this.k) * circ.enclosed) * toSI.length(1), 5)}\\,\\mathrm{T{\\cdot}m}`
             : '';
           return `\\htmlData{term=circulation}{\\oint_C \\vec B\\cdot\\mathrm d\\vec s} = \\mu_0\\,\\htmlData{term=i-enc}{I_\\mathrm{enc}}${live}`;
         },
@@ -995,8 +995,8 @@ export class VectorsMode implements Mode {
     const hasE = this.src.charges.length > 0 || norm(this.src.uniformE) > 0;
     const hasB = this.src.wires.length > 0 || norm(this.src.uniformB) > 0;
     const r2 = (x: number): number => Number(x.toPrecision(2));
-    if (s.eLines && hasE) out.push({ id: 'e', title: '|E| on solid lines', kind: 'sequential', scale: 'log', unit: 'V/m', min: r2(toSI.efield(this.view.eRange.lo)), max: r2(toSI.efield(this.view.eRange.hi)) });
-    if (s.bLines && hasB) out.push({ id: 'b', title: '|B| on dashed lines', kind: 'sequential', scale: 'log', unit: 'T', min: r2(toSI.bfield(this.view.bRange.lo)), max: r2(toSI.bfield(this.view.bRange.hi)) });
+    if (s.eLines && hasE) out.push({ id: 'e', title: '|E| on solid lines', kind: 'sequential', from: LINE_CMAP_FROM, scale: 'log', unit: 'V/m', min: r2(toSI.efield(this.view.eRange.lo)), max: r2(toSI.efield(this.view.eRange.hi)) });
+    if (s.bLines && hasB) out.push({ id: 'b', title: '|B| on dashed lines', kind: 'sequential', from: LINE_CMAP_FROM, scale: 'log', unit: 'T', min: r2(toSI.bfield(this.view.bRange.lo)), max: r2(toSI.bfield(this.view.bRange.hi)) });
     const sw: { color: string; label: string }[] = [];
     if (this.objects.some((o) => o.kind === 'charge' || o.kind === 'particle' || o.kind === 'gun')) {
       sw.push({ color: hex(signColor(1)), label: 'positive' }, { color: hex(signColor(-1)), label: 'negative' });
@@ -1009,7 +1009,8 @@ export class VectorsMode implements Mode {
     if (this.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
     if (this.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
     const sl = this.slice.legend;
-    if (sl && s.slice !== 'none') out.push({ id: 'slice', title: `${sl.title}, h = ${fmt(this.slice.h, 2)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
+    // The slice heat map covers the whole work plane, so its legend goes first (the legend panel scrolls).
+    if (sl && s.slice !== 'none') out.unshift({ id: 'slice', title: `${sl.title}, h = ${fmt(this.slice.h, 2)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
     return out;
   }
 

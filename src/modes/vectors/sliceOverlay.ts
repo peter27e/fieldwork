@@ -15,7 +15,7 @@ export interface SliceLegend {
   min: number;
   max: number;
   unit: string;
-  scale: 'linear' | 'log';
+  scale: 'linear' | 'log' | 'asinh';
 }
 
 /**
@@ -87,7 +87,10 @@ export class SliceOverlayView {
       }
     }
     if (kind === 'grad') this.paintLog(vals);
-    else this.paintSigned(vals);
+    // φ is smooth and falls off like 1/r, so a linear map leaves most of the plane at the dark centre;
+    // a signed-log (asinh) map shows its structure. ∇·E and ∇×B stay linear: away from sources their
+    // values are only O(h²) finite-difference noise, which a log map would paint as structure.
+    else this.paintSigned(vals, kind === 'potential' ? 'asinh' : 'linear');
     const conv = {
       potential: { title: 'Potential φ (slice)', unit: 'V', f: toSI.potential },
       div: { title: '∇·E (slice)', unit: 'V/m²', f: (x: number) => toSI.efield(x) / toSI.length(1) },
@@ -112,18 +115,22 @@ export class SliceOverlayView {
     return this.values[j * n + i]!;
   }
 
-  private paintSigned(vals: Float64Array): void {
+  private paintSigned(vals: Float64Array, scale: 'linear' | 'asinh'): void {
     const sorted = Float64Array.from(vals, Math.abs).sort();
     // 99.5th percentile keeps a few extreme pixels (inside balls, next to wires) from washing out the rest
     let top = sorted[Math.floor(sorted.length * 0.995)]!;
     if (!(top > 0)) top = sorted[sorted.length - 1]! || 1;
+    // asinh(v/s) is linear for |v| ≪ s and logarithmic beyond; s = a quarter of the median |v| puts the
+    // typical value well away from the dark centre.
+    const s = Math.max(0.25 * sorted[Math.floor(sorted.length * 0.5)]!, top * 1e-6);
+    const norm = scale === 'asinh' ? (v: number) => Math.asinh(v / s) / Math.asinh(top / s) : (v: number) => v / top;
     const lut = colormapLUT('diverging');
     const m = lut.length / 3 - 1;
     for (let i = 0; i < vals.length; i++) {
-      const t = Math.min(1, Math.max(0, 0.5 + (0.5 * vals[i]!) / top));
+      const t = Math.min(1, Math.max(0, 0.5 + 0.5 * norm(vals[i]!)));
       this.put(i, lut, Math.round(t * m));
     }
-    this.legend = { title: '', kind: 'diverging', min: -top, max: top, unit: '', scale: 'linear' };
+    this.legend = { title: '', kind: 'diverging', min: -top, max: top, unit: '', scale };
   }
 
   private paintLog(vals: Float64Array): void {
