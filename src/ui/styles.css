@@ -1137,6 +1137,7 @@ kbd {
   padding: 2px 6px;
   border: 1px solid var(--line-2);
   color: var(--faint);
+  background: rgba(3, 5, 9, 0.8);
 }
 
 .portal-label .pb.ready {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../physics/core/vec3';
 import { norm } from '../../physics/core/vec3';
-import type { Constants, FieldSources } from '../../physics/vectors/types';
+import { mu0, type Constants, type FieldSources } from '../../physics/vectors/types';
 import { electricField, electricPotential, magneticField } from '../../physics/vectors/fields';
 import { divergenceFD, curlFD, gradientFD } from '../../physics/vectors/operators';
 import { colormapLUT } from '../../render/colormapTexture';
@@ -90,7 +90,7 @@ export class SliceOverlayView {
     // φ is smooth and falls off like 1/r, so a linear map leaves most of the plane at the dark centre;
     // a signed-log (asinh) map shows its structure. ∇·E and ∇×B stay linear: away from sources their
     // values are only O(h²) finite-difference noise, which a log map would paint as structure.
-    else this.paintSigned(vals, kind === 'potential' ? 'asinh' : 'linear');
+    else this.paintSigned(vals, kind === 'potential' ? 'asinh' : 'linear', kind === 'potential' ? 0 : sourceDensity(kind, src, k));
     const conv = {
       potential: { title: 'Potential φ (slice)', unit: 'V', f: toSI.potential },
       div: { title: '∇·E (slice)', unit: 'V/m²', f: (x: number) => toSI.efield(x) / toSI.length(1) },
@@ -115,10 +115,16 @@ export class SliceOverlayView {
     return this.values[j * n + i]!;
   }
 
-  private paintSigned(vals: Float64Array, scale: 'linear' | 'asinh'): void {
+  /**
+   * @param ref  when > 0, the colour scale's end: the largest source density in the scene. ∇·E and ∇×B are
+   *   exactly zero outside the sources, so a percentile scale would be set by finite-difference error there
+   *   (for a straight wire it is 2·(μ₀I/2π)·h²·cos 4θ/ρ⁴, a four-lobed pattern of both signs) and paint that
+   *   error at full colour. Scaled to ρ/ε₀ or μ₀J that error is below (h/R)² ≈ 1 % and invisible.
+   */
+  private paintSigned(vals: Float64Array, scale: 'linear' | 'asinh', ref = 0): void {
     const sorted = Float64Array.from(vals, Math.abs).sort();
     // 99.5th percentile keeps a few extreme pixels (inside balls, next to wires) from washing out the rest
-    let top = sorted[Math.floor(sorted.length * 0.995)]!;
+    let top = ref > 0 ? ref : sorted[Math.floor(sorted.length * 0.995)]!;
     if (!(top > 0)) top = sorted[sorted.length - 1]! || 1;
     // asinh(v/s) is linear for |v| ≪ s and logarithmic beyond; s = a quarter of the median |v| puts the
     // typical value well away from the dark centre.
@@ -160,4 +166,18 @@ export class SliceOverlayView {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
+}
+
+/**
+ * Largest |source density| that the slice's operator can show: ρ/ε₀ = q/(⁴⁄₃πR³·ε₀) inside a charged ball
+ * for ∇·E, μ₀·|J·ŷ| = μ₀·|I·dŷ|/(πR²) inside a wire for (∇×B)·ŷ. Zero when there is no such source.
+ */
+function sourceDensity(kind: 'div' | 'curl', src: FieldSources, k: Constants): number {
+  let m = 0;
+  if (kind === 'div') {
+    for (const c of src.charges) m = Math.max(m, Math.abs(c.q) / ((4 / 3) * Math.PI * c.radius ** 3 * k.eps0));
+  } else {
+    for (const w of src.wires) m = Math.max(m, (mu0(k) * Math.abs(w.current * w.dir[1])) / (Math.PI * w.radius ** 2 * norm(w.dir)));
+  }
+  return m;
 }

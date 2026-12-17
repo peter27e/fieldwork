@@ -98,6 +98,17 @@ with its derivation, and no tolerance is loosened without a written derivation.
   Seen and fine: home, default scene, Gauss, wires, trap, info panel, |∇φ| slice, gate challenge,
   fly-in. Still to look at: cyclotron, E×B, quadrupole, empty, curl slice, 3D lines, formula panel,
   the other challenges, hover, fly-out.
+- 00:55 Screenshot pass 2: all 26 shots reviewed. Fixed:
+  - ∇·E and ∇×B slices painted finite-difference error as structure. Both are exactly 0 outside the
+    sources, so the 99.5th-percentile scale (the sources cover < 0.5 % of the plane) was set by the FD
+    error, e.g. 2·(μ₀I/2π)·h²·cos 4θ/ρ⁴ around a wire (four lobes, both signs). Now scaled to the largest
+    source density (ρ/ε₀ in a ball, μ₀J in a wire); the error is then < (h/R)² ≈ 1 % and invisible.
+    Legend checked by hand: shot wire I = 2, R = 0.5 cm → μ₀J = 0.959 T/m, legend 0.96.
+  - Plane-mode B circles stopped at 1.6 cm (fixed ratio 1.55, at most 6), so none reached the Ampère
+    loop. Now radii r₀·qⁱ with ln q ∝ 1/(|I|·density) (equal flux per line, so a stronger wire gets
+    denser circles) out to 0.8·box.
+  - Home badges get a dark fill (stars showed through the text).
+  Full e2e 10/10, unit 251/251 after these.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
