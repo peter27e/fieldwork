@@ -1,0 +1,132 @@
+import type { ParamSpec } from '../modes/mode';
+import { h, fmt } from './dom';
+import { renderTex } from './tex';
+
+export interface SliderHandle {
+  el: HTMLElement;
+  refresh(): void;
+}
+
+const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
+
+/**
+ * A precise instrument slider: drag the track, use arrow keys (Shift = fine),
+ * or click the value to type it. Calls `commit` once per finished change (for undo).
+ */
+export function createSlider(p: ParamSpec, commit: (label: string) => void): SliderHandle {
+  const log = p.scale === 'log' && p.min > 0;
+  const toT = (v: number): number =>
+    log ? Math.log(v / p.min) / Math.log(p.max / p.min) : (v - p.min) / (p.max - p.min);
+  const fromT = (t: number): number => {
+    const tt = clamp(t, 0, 1);
+    let v = log ? p.min * (p.max / p.min) ** tt : p.min + tt * (p.max - p.min);
+    if (p.step && !log) v = Math.round(v / p.step) * p.step;
+    return clamp(v, p.min, p.max);
+  };
+
+  const sym = h('span.sym');
+  renderTex(sym, p.symbol);
+  const val = h('span.val', { title: 'Click to type a value' });
+  const unit = h('span.unit', {}, p.unit);
+  const fill = h('div.fill');
+  const thumb = h('div.thumb');
+  const track = h('div.track', { tabindex: 0, role: 'slider', 'aria-label': p.label });
+  if (!log && p.min < 0 && p.max > 0) track.append(h('div.zero', { style: `left:${toT(0) * 100}%` }));
+  if (p.ourValue !== undefined) {
+    track.append(h('div.our', { style: `left:${toT(p.ourValue) * 100}%`, title: 'Value in our universe' }));
+  }
+  track.append(fill, thumb);
+  const el = h(
+    'div.slider',
+    { title: p.hint ?? '' },
+    h('div.row', {}, h('span.name', {}, p.label), sym, val, unit),
+    track,
+  );
+
+  let dragging = false;
+  let editing = false;
+  let last = NaN;
+
+  const paint = (v: number): void => {
+    const t = clamp(toT(v), 0, 1);
+    thumb.style.left = `${t * 100}%`;
+    const base = !log && p.min < 0 && p.max > 0 ? toT(0) : 0;
+    fill.style.left = `${Math.min(t, base) * 100}%`;
+    fill.style.width = `${Math.abs(t - base) * 100}%`;
+    if (!editing) val.textContent = fmt(v, p.digits ?? 3);
+  };
+
+  const setFromEvent = (e: PointerEvent): void => {
+    const r = track.getBoundingClientRect();
+    const v = fromT((e.clientX - r.left) / r.width);
+    p.set(v);
+    paint(p.get());
+  };
+
+  track.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    el.classList.add('drag');
+    track.setPointerCapture(e.pointerId);
+    setFromEvent(e);
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (dragging) setFromEvent(e);
+  });
+  const end = (): void => {
+    if (!dragging) return;
+    dragging = false;
+    el.classList.remove('drag');
+    commit(`Change ${p.label}`);
+  };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
+
+  track.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    const frac = e.shiftKey ? 0.002 : 0.02;
+    p.set(fromT(toT(p.get()) + dir * frac));
+    paint(p.get());
+    commit(`Change ${p.label}`);
+  });
+
+  val.addEventListener('click', () => {
+    if (editing) return;
+    editing = true;
+    const input = h('input', { type: 'text', value: String(+p.get().toPrecision(6)) });
+    val.textContent = '';
+    val.append(input);
+    input.focus();
+    input.select();
+    const finish = (apply: boolean): void => {
+      if (!editing) return;
+      editing = false;
+      const v = Number(input.value.replace('−', '-').replace(',', '.'));
+      input.remove();
+      if (apply && Number.isFinite(v)) {
+        p.set(clamp(v, p.min, p.max));
+        commit(`Set ${p.label}`);
+      }
+      paint(p.get());
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') finish(true);
+      if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  });
+
+  const refresh = (): void => {
+    if (dragging) return;
+    const v = p.get();
+    if (v !== last) {
+      last = v;
+      paint(v);
+    }
+  };
+  refresh();
+  return { el, refresh };
+}

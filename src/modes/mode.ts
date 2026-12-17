@@ -1,0 +1,209 @@
+import type * as THREE from 'three';
+import type { Signal } from '../ui/signals';
+import type { ColormapKind } from '../render/colormaps';
+import type { Post } from '../render/post';
+import type { ResourceTracker } from '../app/resources';
+import type { QualityState } from '../app/quality';
+
+export type ModeId = 'vectors' | 'matrices' | 'tensors' | 'relativity' | 'quantum' | 'strings';
+
+/** Honesty badge carried by every scene. */
+export type Badge = 'EXACT' | 'NUMERICAL' | 'APPROXIMATION' | 'ILLUSTRATION';
+
+export interface SceneInfo {
+  id: string;
+  title: string;
+}
+
+/** One tunable number. Values are read and written in the units shown in the UI. */
+export interface ParamSpec {
+  id: string;
+  label: string;
+  /** TeX symbol, e.g. `q_1`. */
+  symbol: string;
+  /** Unit shown in the UI (SI where a real scale makes sense). */
+  unit: string;
+  min: number;
+  max: number;
+  step?: number;
+  scale?: 'linear' | 'log';
+  digits?: number;
+  get(): number;
+  set(v: number): void;
+  /** For constants of nature: the value in our universe, in displayed units. */
+  ourValue?: number;
+  hint?: string;
+}
+
+export interface ToggleSpec {
+  id: string;
+  label: string;
+  get(): boolean;
+  set(v: boolean): void;
+  hint?: string;
+}
+
+export interface ChoiceSpec {
+  id: string;
+  label: string;
+  options: { value: string; label: string }[];
+  get(): string;
+  set(v: string): void;
+  hint?: string;
+}
+
+export interface ParamGroup {
+  id: string;
+  title: string;
+  params: ParamSpec[];
+  toggles?: ToggleSpec[];
+  choices?: ChoiceSpec[];
+  /** Constants of nature, shown in the "What if?" panel. */
+  whatIf?: boolean;
+  /** Optional one-line note under the group title. */
+  note?: string;
+}
+
+export interface FormulaSpec {
+  id: string;
+  title: string;
+  /**
+   * TeX source. Mark hoverable terms with `\htmlData{term=ID}{…}` and draggable live
+   * numbers with `\htmlData{param=ID}{…}` (ID of a ParamSpec from controls()).
+   */
+  tex(): string;
+  /** Short explanation per term id, shown while hovering it. */
+  terms?: Record<string, string>;
+}
+
+export interface InfoContent {
+  title: string;
+  badge: Badge;
+  /** For NUMERICAL: the method; for APPROXIMATION: what is neglected; etc. */
+  badgeDetail: string;
+  /** Three depth levels. Text with inline `$TeX$` and display `$$TeX$$`; blank lines split paragraphs. */
+  levels: { intuition: string; equation: string; derivation: string };
+  /** Exaggerated scales, false colours, softening, absorbing boundaries, units. */
+  notes: string[];
+}
+
+export interface LegendSpec {
+  id: string;
+  title: string;
+  kind: ColormapKind | 'swatches';
+  min?: number;
+  max?: number;
+  unit?: string;
+  scale?: 'linear' | 'log';
+  /** For kind 'swatches': discrete meanings. */
+  swatches?: { color: string; label: string }[];
+}
+
+/** A live conserved quantity or check, with its drift. */
+export interface Diagnostic {
+  id: string;
+  label: string;
+  value: string;
+  /** Measured drift or error (already scaled as `driftKind` says). */
+  drift?: number;
+  limit?: number;
+  driftKind?: 'relative' | 'absolute';
+  detail?: string;
+}
+
+export interface ProbeReading {
+  title?: string;
+  rows: { label: string; value: string }[];
+}
+
+export interface PaletteItem {
+  id: string;
+  label: string;
+  /** Inline SVG markup, 24×24 viewBox. */
+  glyph: string;
+  hint: string;
+}
+
+export interface PresetSpec {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface ChallengeSpec {
+  id: string;
+  title: string;
+  goal: string;
+  hint: string;
+}
+
+export interface ChallengeStatus {
+  active: string | null;
+  passed: Set<string>;
+  /** Live progress text for the active challenge, judged by the simulation. */
+  progress: string;
+}
+
+export interface TimeInfo {
+  /** Fixed step in natural units. */
+  dt: number;
+  /** Steps per real second at 1× speed. */
+  stepsPerSecond: number;
+  reversible: boolean;
+  reverseNote: string;
+  formatTime(t: number): string;
+}
+
+export interface ModeContext {
+  renderer: THREE.WebGLRenderer;
+  canvas: HTMLCanvasElement;
+  post: Post;
+  resources: ResourceTracker;
+  quality: Signal<QualityState>;
+  /** DOM layer above the canvas for labels that belong to the scene. */
+  overlay: HTMLElement;
+  /** Record an undo step after the user changed something. */
+  commit(label: string): void;
+  toast(message: string): void;
+  /** True while UI elements (sliders, formula drags) own the pointer. */
+  uiBusy(): boolean;
+}
+
+export interface Mode {
+  readonly id: ModeId;
+  readonly title: string;
+  readonly scenes: SceneInfo[];
+  /** Bumped when controls, palette or selection change structure, so the UI rebuilds. */
+  readonly version: Signal<number>;
+
+  init(ctx: ModeContext, sceneId: string): void;
+  step(dt: number): void;
+  render(alpha: number): void;
+  controls(): ParamGroup[];
+  formulas(): FormulaSpec[];
+  challenges(): ChallengeSpec[];
+  dispose(): void;
+
+  currentScene(): string;
+  setScene(sceneId: string): void;
+  time(): TimeInfo;
+  simTime(): number;
+  info(): InfoContent;
+  legends(): LegendSpec[];
+  diagnostics(): Diagnostic[];
+  probe(clientX: number, clientY: number): ProbeReading | null;
+  palette(): PaletteItem[];
+  place(itemId: string, clientX: number, clientY: number): void;
+  presets(): PresetSpec[];
+  loadPreset(id: string): void;
+  serialize(): unknown;
+  deserialize(state: unknown): void;
+  reset(): void;
+  highlight(termId: string | null): void;
+  challengeStatus(): ChallengeStatus;
+  startChallenge(id: string | null): void;
+  edit(command: 'delete' | 'duplicate' | 'deselect'): void;
+  resize(width: number, height: number): void;
+  /** Mode-specific keys; return true if handled. */
+  onKey?(e: KeyboardEvent): boolean;
+}
