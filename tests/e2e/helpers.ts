@@ -1,0 +1,47 @@
+import type { Page } from '@playwright/test';
+
+export interface FW {
+  memory(): { geometries: number; textures: number; programs: number };
+  state(): string;
+  mode(): string | null;
+  enter(id: string): void;
+  home(): void;
+  preset(id: string): void;
+  challenge(id: string | null): void;
+  challengeStatus(): { active: string | null; passed: string[]; progress: string } | null;
+  serialize(): unknown;
+  deserialize(s: unknown): void;
+  diagnostics(): { id: string; label: string; value: string; drift?: number; limit?: number }[];
+  ui: { info(b?: boolean): void; formula(b?: boolean): void; collapse(b: boolean): void };
+  clock: { paused: { value: boolean }; speedIndex: { value: number }; reverse: { value: boolean } };
+}
+
+/** Collects console errors, WebGL warnings and uncaught exceptions. */
+export function watchConsole(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    const t = m.text();
+    if (m.type() === 'error') problems.push(`console.error: ${t}`);
+    else if (m.type() === 'warning' && /webgl|gl_|shader|THREE/i.test(t)) problems.push(`warning: ${t}`);
+  });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  return problems;
+}
+
+export async function open(page: Page, hash = ''): Promise<void> {
+  await page.goto(`/${hash}`);
+  await page.waitForFunction(() => !!(window as unknown as { __fieldwork?: unknown }).__fieldwork);
+}
+
+export async function waitState(page: Page, state: string, timeout = 15_000): Promise<void> {
+  await page.waitForFunction((s) => (window as unknown as { __fieldwork: FW }).__fieldwork.state() === s, state, { timeout });
+}
+
+export async function fw<T>(page: Page, fn: (f: FW) => T): Promise<T> {
+  return page.evaluate(`(${fn.toString()})(window.__fieldwork)`) as Promise<T>;
+}
+
+export async function enterVectors(page: Page): Promise<void> {
+  await fw(page, (f) => f.enter('vectors'));
+  await waitState(page, 'mode');
+}

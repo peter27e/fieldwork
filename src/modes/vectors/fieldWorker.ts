@@ -1,0 +1,225 @@
+/// <reference lib="webworker" />
+/**
+ * Off-main-thread field geometry for Vectors mode: field lines, equipotential surfaces,
+ * and the Gauss flux / Ampère circulation integrals. Pure physics, float64.
+ */
+import type { ClosedLoop, ClosedSurface, Constants, FieldSources } from '../../physics/vectors/types';
+import type { Vec3 } from '../../physics/core/vec3';
+import { norm } from '../../physics/core/vec3';
+import { electricField, electricPotential, magneticField } from '../../physics/vectors/fields';
+import { traceFieldLine, seedElectricLines, seedMagneticLines, type FieldLine } from '../../physics/vectors/fieldLines';
+import { sampleGrid, extractIsosurface } from '../../physics/core/isosurface';
+import { electricFlux, enclosedCharge } from '../../physics/vectors/gauss';
+import { magneticCirculation, enclosedCurrent } from '../../physics/vectors/ampere';
+import type { LineMode } from './model';
+
+export interface FieldRequest {
+  seq: number;
+  src: FieldSources;
+  k: Constants;
+  bounds: number;
+  eLines: boolean;
+  bLines: boolean;
+  lineMode: LineMode;
+  lineDensity: number;
+  equipotentials: boolean;
+  isoResolution: number;
+  surfaces: { id: string; s: ClosedSurface }[];
+  loops: { id: string; l: ClosedLoop }[];
+}
+
+export interface LineBundle {
+  /** Segment endpoints, 6 floats per segment. */
+  positions: Float32Array;
+  /** Field magnitude at each segment endpoint (2 per segment). */
+  magnitudes: Float32Array;
+  lines: number;
+}
+
+export interface FieldResponse {
+  seq: number;
+  e: LineBundle | null;
+  b: LineBundle | null;
+  iso: { level: number; positions: Float32Array; indices: Uint32Array }[];
+  isoScale: number;
+  flux: { id: string; flux: number; error: number; enclosed: number; cut: boolean; evaluations: number }[];
+  circulation: { id: string; circulation: number; error: number; enclosed: number; cut: boolean }[];
+  ms: number;
+}
+
+const ctx = self as unknown as DedicatedWorkerGlobalScope;
+
+function bundle(lines: FieldLine[], mag: (p: Vec3) => number): LineBundle {
+  let segs = 0;
+  for (const l of lines) segs += Math.max(0, l.count - 1);
+  const positions = new Float32Array(segs * 6);
+  const magnitudes = new Float32Array(segs * 2);
+  let o = 0;
+  const p: Vec3 = [0, 0, 0];
+  for (const l of lines) {
+    const pts = l.points;
+    let prevMag = NaN;
+    for (let i = 0; i < l.count; i++) {
+      p[0] = pts[i * 3]!;
+      p[1] = pts[i * 3 + 1]!;
+      p[2] = pts[i * 3 + 2]!;
+      const m = mag(p);
+      if (i > 0) {
+        positions.set([pts[(i - 1) * 3]!, pts[(i - 1) * 3 + 1]!, pts[(i - 1) * 3 + 2]!, p[0], p[1], p[2]], o * 6);
+        magnitudes[o * 2] = prevMag;
+        magnitudes[o * 2 + 1] = m;
+        o++;
+      }
+      prevMag = m;
+    }
+  }
+  return { positions, magnitudes, lines: lines.length };
+}
+
+function planeSeedsAround(center: Vec3, r: number, n: number, phase = 0): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5 + phase) / n) * Math.PI * 2;
+    out.push([center[0] + r * Math.cos(a), center[1], center[2] + r * Math.sin(a)]);
+  }
+  return out;
+}
+
+/** Seeds for a uniform field without sources: a grid across the plane through the origin perpendicular to F. */
+function uniformSeeds(F: Vec3, bounds: number, planeOnly: boolean): Vec3[] {
+  const f = norm(F);
+  if (f === 0) return [];
+  const n: Vec3 = [F[0] / f, F[1] / f, F[2] / f];
+  const helper: Vec3 = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const e1: Vec3 = [n[1] * helper[2] - n[2] * helper[1], n[2] * helper[0] - n[0] * helper[2], n[0] * helper[1] - n[1] * helper[0]];
+  const l1 = norm(e1);
+  e1[0] /= l1;
+  e1[1] /= l1;
+  e1[2] /= l1;
+  const e2: Vec3 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
+  const out: Vec3[] = [];
+  const m = planeOnly ? 9 : 5;
+  const step = (bounds * 1.6) / (m - 1);
+  for (let i = 0; i < m; i++) {
+    for (let j = 0; j < (planeOnly ? 1 : m); j++) {
+      const a = -bounds * 0.8 + i * step;
+      const b = planeOnly ? 0 : -bounds * 0.8 + j * step;
+      const p: Vec3 = [e1[0] * a + e2[0] * b, e1[1] * a + e2[1] * b, e1[2] * a + e2[2] * b];
+      if (planeOnly) {
+        // keep the seed row in the horizontal plane y = 0
+        const horiz: Vec3 = Math.abs(n[1]) > 0.99 ? [a, 0, 0] : [-n[2] * a, 0, n[0] * a];
+        const hl = Math.hypot(-n[2], n[0]) || 1;
+        p[0] = horiz[0] / hl;
+        p[1] = 0;
+        p[2] = horiz[2] / hl;
+      }
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+function computeELines(req: FieldRequest): LineBundle | null {
+  const { src, k, bounds } = req;
+  const lines: FieldLine[] = [];
+  const opts = (direction: 1 | -1) => ({ field: 'E' as const, direction, maxLength: bounds * 6, tol: 1e-6, bounds, maxPoints: 1500 });
+  const starts: { start: Vec3; direction: 1 | -1 }[] = [];
+  if (req.lineMode === '3d') {
+    starts.push(...seedElectricLines(src, req.lineDensity));
+  } else {
+    for (const c of src.charges) {
+      const n = Math.max(2, Math.round(Math.abs(c.q) * req.lineDensity * 0.75));
+      for (const s of planeSeedsAround(c.pos, c.radius * 1.02, n)) starts.push({ start: s, direction: c.q > 0 ? 1 : -1 });
+    }
+  }
+  for (const { start, direction } of starts) {
+    const line = traceFieldLine(src, k, start, opts(direction));
+    // A line traced backwards from a negative charge that ends on a positive one is
+    // already drawn from the positive end.
+    if (direction < 0 && line.end === 'source') continue;
+    lines.push(line);
+  }
+  if (src.charges.length === 0) {
+    for (const s of uniformSeeds(src.uniformE, bounds, req.lineMode === 'plane')) {
+      lines.push(traceFieldLine(src, k, s, opts(1)), traceFieldLine(src, k, s, opts(-1)));
+    }
+  }
+  const E: Vec3 = [0, 0, 0];
+  return lines.length ? bundle(lines, (p) => norm(electricField(src, k, p, E))) : null;
+}
+
+function computeBLines(req: FieldRequest): LineBundle | null {
+  const { src, k, bounds } = req;
+  const lines: FieldLine[] = [];
+  const opts = (direction: 1 | -1) => ({ field: 'B' as const, direction, maxLength: bounds * 8, tol: 1e-6, bounds, maxPoints: 1500 });
+  const per = Math.max(2, Math.round(req.lineDensity * 0.75));
+  if (req.lineMode === '3d') {
+    for (const s of seedMagneticLines(src, per)) lines.push(traceFieldLine(src, k, s, opts(1)));
+  } else {
+    for (const w of src.wires) {
+      // seeds in the horizontal plane through the wire's crossing point, geometrically spaced:
+      // equal flux between neighbouring lines, since ∫ μ₀I/(2πρ) dρ ∝ ln ρ
+      const dy = w.dir[1];
+      if (Math.abs(dy) < 0.2) continue;
+      const t = -w.point[1] / dy;
+      const c: Vec3 = [w.point[0] + w.dir[0] * t, 0, w.point[2] + w.dir[2] * t];
+      for (let i = 0; i < per; i++) {
+        const r = w.radius * 1.5 * Math.pow(1.55, i);
+        if (r > bounds) break;
+        lines.push(traceFieldLine(src, k, [c[0] + r, 0, c[2]], opts(1)));
+      }
+    }
+  }
+  if (src.wires.length === 0) {
+    for (const s of uniformSeeds(src.uniformB, bounds, req.lineMode === 'plane')) {
+      lines.push(traceFieldLine(src, k, s, opts(1)), traceFieldLine(src, k, s, opts(-1)));
+    }
+  }
+  const B: Vec3 = [0, 0, 0];
+  return lines.length ? bundle(lines, (p) => norm(magneticField(src, k, p, B))) : null;
+}
+
+function computeIso(req: FieldRequest): { iso: FieldResponse['iso']; scale: number } {
+  const { src, k, bounds } = req;
+  if (!req.equipotentials || (src.charges.length === 0 && norm(src.uniformE) === 0)) return { iso: [], scale: 0 };
+  const n = req.isoResolution;
+  const spacing = (2 * bounds) / (n - 1);
+  const grid = sampleGrid((p) => electricPotential(src, k, p), [-bounds, -bounds, -bounds], spacing, [n, n, n]);
+  // Reference potential: a typical charge seen from 3 cm, or the uniform field across 3 cm.
+  let qs = 0;
+  for (const c of src.charges) qs = Math.max(qs, Math.abs(c.q));
+  const scale = Math.max(qs / (4 * Math.PI * k.eps0 * 3), norm(src.uniformE) * 3);
+  const iso: FieldResponse['iso'] = [];
+  for (const f of [-4, -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2, 4]) {
+    const level = f * scale;
+    const mesh = extractIsosurface(grid, level);
+    if (mesh.indices.length === 0) continue;
+    iso.push({ level, positions: Float32Array.from(mesh.positions), indices: mesh.indices });
+  }
+  return { iso, scale };
+}
+
+ctx.onmessage = (e: MessageEvent<FieldRequest>) => {
+  const t0 = performance.now();
+  const req = e.data;
+  const e1 = req.eLines ? computeELines(req) : null;
+  const b1 = req.bLines ? computeBLines(req) : null;
+  const { iso, scale } = computeIso(req);
+  const flux = req.surfaces.map(({ id, s }) => {
+    const qScale = req.src.charges.reduce((a, c) => a + Math.abs(c.q), 0) / req.k.eps0;
+    const r = electricFlux(s, req.src, req.k, Math.max(1e-12, 1e-9 * qScale));
+    const enc = enclosedCharge(s, req.src);
+    return { id, flux: r.flux, error: r.errorEstimate, enclosed: enc.charge, cut: enc.cut, evaluations: r.evaluations };
+  });
+  const circulation = req.loops.map(({ id, l }) => {
+    const iScale = req.src.wires.reduce((a, w) => a + Math.abs(w.current), 0) / (req.k.eps0 * req.k.c * req.k.c);
+    const r = magneticCirculation(l, req.src, req.k, Math.max(1e-12, 1e-9 * iScale));
+    const enc = enclosedCurrent(l, req.src);
+    return { id, circulation: r.circulation, error: r.errorEstimate, enclosed: enc.current, cut: enc.cut };
+  });
+  const res: FieldResponse = { seq: req.seq, e: e1, b: b1, iso, isoScale: scale, flux, circulation, ms: performance.now() - t0 };
+  const transfer: Transferable[] = [];
+  for (const bnd of [e1, b1]) if (bnd) transfer.push(bnd.positions.buffer, bnd.magnitudes.buffer);
+  for (const s of iso) transfer.push(s.positions.buffer, s.indices.buffer);
+  ctx.postMessage(res, transfer);
+};

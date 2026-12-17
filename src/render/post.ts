@@ -66,7 +66,7 @@ export class Post {
       this.bloom.render(r, this.sceneTarget, this.sceneTarget, 0, false);
     }
     this.output.renderToScreen = true;
-    this.output.render(r, this.sceneTarget, this.sceneTarget);
+    this.output.render(r, this.sceneTarget, this.sceneTarget, 0, false);
   }
 
   dispose(): void {

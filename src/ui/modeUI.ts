@@ -41,6 +41,7 @@ export class ModeUI {
   private disposers: (() => void)[] = [];
   private sliders: SliderHandle[] = [];
   private refreshers: (() => void)[] = [];
+  private legendKey = '';
   private tab: Tab = 'controls';
   private showInfo = false;
   private showFormula = true;
@@ -633,6 +634,7 @@ export class ModeUI {
     if (!m) return;
     clear(this.legendBody);
     const legends = m.legends();
+    this.legendKey = JSON.stringify(legends);
     this.legend.style.display = legends.length ? '' : 'none';
     for (const l of legends) this.legendBody.append(legendItem(l));
   }
@@ -769,6 +771,7 @@ export class ModeUI {
     for (const r of this.refreshers) r();
     this.refreshUniverse();
     this.refreshDiagnostics();
+    if (JSON.stringify(m.legends()) !== this.legendKey) this.buildLegend();
     this.refreshFormula();
     this.refreshBadge();
     if (this.challengeProgressEl) this.challengeProgressEl.textContent = m.challengeStatus().progress;

@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import type { Vec3 } from '../../physics/core/vec3';
+import { norm } from '../../physics/core/vec3';
+import type { Constants, FieldSources } from '../../physics/vectors/types';
+import { electricField, electricPotential, magneticField } from '../../physics/vectors/fields';
+import { divergenceFD, curlFD, gradientFD } from '../../physics/vectors/operators';
+import { colormapLUT } from '../../render/colormapTexture';
+import type { ColormapKind } from '../../render/colormaps';
+import { toSI } from '../../physics/vectors/units';
+import { BOUNDS, type SliceOverlay as SliceKind } from './model';
+
+export interface SliceLegend {
+  title: string;
+  kind: ColormapKind;
+  min: number;
+  max: number;
+  unit: string;
+  scale: 'linear' | 'log';
+}
+
+/**
+ * Heat map on the horizontal plane y = h: potential φ, ∇·E, (∇×B)·ŷ or |∇φ|, the
+ * operators by central differences (physics/vectors/operators.ts).
+ */
+export class SliceOverlayView {
+  readonly mesh: THREE.Mesh;
+  private tex: THREE.DataTexture;
+  private data: Uint8Array;
+  private values: Float64Array;
+  legend: SliceLegend | null = null;
+  /** Finite-difference step in cm (shown in the legend note). */
+  h = 0;
+
+  constructor(private n = 192) {
+    this.data = new Uint8Array(n * n * 4);
+    this.values = new Float64Array(n * n);
+    this.tex = new THREE.DataTexture(this.data, n, n, THREE.RGBAFormat);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.magFilter = THREE.LinearFilter;
+    this.tex.minFilter = THREE.LinearFilter;
+    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * BOUNDS, 2 * BOUNDS), mat);
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.renderOrder = -0.5;
+    this.mesh.visible = false;
+  }
+
+  update(kind: SliceKind, height: number, src: FieldSources, k: Constants): void {
+    if (kind === 'none') {
+      this.mesh.visible = false;
+      this.legend = null;
+      return;
+    }
+    const n = this.n;
+    const spacing = (2 * BOUNDS) / n;
+    // Step well below the pixel size so the smearing of sharp features stays sub-pixel,
+    // but far above float64 round-off (relative error of a central difference ≈ ε/h²·f + h²·f‴).
+    this.h = spacing * 0.25;
+    const h = this.h;
+    const p: Vec3 = [0, height, 0];
+    const v3: Vec3 = [0, 0, 0];
+    const E = (q: Vec3, out: Vec3): Vec3 => electricField(src, k, q, out);
+    const B = (q: Vec3, out: Vec3): Vec3 => magneticField(src, k, q, out);
+    const phi = (q: Vec3): number => electricPotential(src, k, q);
+    const vals = this.values;
+    for (let j = 0; j < n; j++) {
+      // texture row j=0 is at the bottom of the plane (local −y), which is world +z after the rotation
+      p[2] = BOUNDS - (j + 0.5) * spacing;
+      for (let i = 0; i < n; i++) {
+        p[0] = -BOUNDS + (i + 0.5) * spacing;
+        let v: number;
+        switch (kind) {
+          case 'potential':
+            v = phi(p);
+            break;
+          case 'div':
+            v = divergenceFD(E, p, h);
+            break;
+          case 'curl':
+            v = curlFD(B, p, h, v3)[1];
+            break;
+          case 'grad':
+            v = norm(gradientFD(phi, p, h, v3));
+            break;
+        }
+        vals[j * n + i] = v;
+      }
+    }
+    if (kind === 'grad') this.paintLog(vals);
+    else this.paintSigned(vals);
+    const conv = {
+      potential: { title: 'Potential φ (slice)', unit: 'V', f: toSI.potential },
+      div: { title: '∇·E (slice)', unit: 'V/m²', f: (x: number) => toSI.efield(x) / toSI.length(1) },
+      curl: { title: '(∇×B)·ŷ (slice)', unit: 'T/m', f: (x: number) => toSI.bfield(x) / toSI.length(1) },
+      grad: { title: '|∇φ| (slice)', unit: 'V/m', f: toSI.efield },
+    }[kind];
+    const leg = this.legend!;
+    this.legend = { ...leg, title: conv.title, unit: conv.unit, min: conv.f(leg.min), max: conv.f(leg.max) };
+    this.mesh.position.y = height;
+    this.mesh.visible = true;
+    this.tex.needsUpdate = true;
+  }
+
+  /** Value at a world point on the slice, by nearest sample (for the probe). */
+  sample(x: number, z: number): number | null {
+    if (!this.mesh.visible) return null;
+    const n = this.n;
+    const spacing = (2 * BOUNDS) / n;
+    const i = Math.floor((x + BOUNDS) / spacing);
+    const j = Math.floor((BOUNDS - z) / spacing);
+    if (i < 0 || j < 0 || i >= n || j >= n) return null;
+    return this.values[j * n + i]!;
+  }
+
+  private paintSigned(vals: Float64Array): void {
+    const sorted = Float64Array.from(vals, Math.abs).sort();
+    // 99.5th percentile keeps a few extreme pixels (inside balls, next to wires) from washing out the rest
+    let top = sorted[Math.floor(sorted.length * 0.995)]!;
+    if (!(top > 0)) top = sorted[sorted.length - 1]! || 1;
+    const lut = colormapLUT('diverging');
+    const m = lut.length / 3 - 1;
+    for (let i = 0; i < vals.length; i++) {
+      const t = Math.min(1, Math.max(0, 0.5 + (0.5 * vals[i]!) / top));
+      this.put(i, lut, Math.round(t * m));
+    }
+    this.legend = { title: '', kind: 'diverging', min: -top, max: top, unit: '', scale: 'linear' };
+  }
+
+  private paintLog(vals: Float64Array): void {
+    const pos = Array.from(vals).filter((v) => v > 0 && Number.isFinite(v)).sort((a, b) => a - b);
+    const lo = pos[Math.floor(pos.length * 0.02)] ?? 1e-6;
+    const hi = pos[Math.floor(pos.length * 0.98)] ?? 1;
+    const span = Math.log(hi / lo) || 1;
+    const lut = colormapLUT('sequential');
+    const m = lut.length / 3 - 1;
+    for (let i = 0; i < vals.length; i++) {
+      const v = vals[i]!;
+      const t = v > 0 ? Math.min(1, Math.max(0, Math.log(v / lo) / span)) : 0;
+      this.put(i, lut, Math.round(t * m));
+    }
+    this.legend = { title: '', kind: 'sequential', min: lo, max: hi, unit: '', scale: 'log' };
+  }
+
+  private put(i: number, lut: Float32Array, li: number): void {
+    this.data[i * 4] = Math.round(lut[li * 3]! * 255);
+    this.data[i * 4 + 1] = Math.round(lut[li * 3 + 1]! * 255);
+    this.data[i * 4 + 2] = Math.round(lut[li * 3 + 2]! * 255);
+    this.data[i * 4 + 3] = 255;
+  }
+
+  dispose(): void {
+    this.tex.dispose();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
