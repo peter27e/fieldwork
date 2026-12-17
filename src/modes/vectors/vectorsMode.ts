@@ -139,6 +139,8 @@ export class VectorsMode implements Mode {
 
   private drag: DragState | null = null;
   private disposers: (() => void)[] = [];
+  /** Upper end of the beam's β colour map (see syncGuns). */
+  private betaMax = 1;
 
   // ------------------------------------------------------------------ lifecycle
   init(ctx: ModeContext, sceneId: string): void {
@@ -149,8 +151,11 @@ export class VectorsMode implements Mode {
     this.view.addToScene(this.slice.mesh);
     const q = ctx.quality.peek();
     const lut = ctx.resources.track(colormapTexture('sequential'));
-    this.swarm = new GpuSwarm(ctx.renderer, { side: swarmSide(q.simScale), lut });
-    this.tracers = new FlowTracers(ctx.renderer, { count: Math.round(5000 * q.simScale) });
+    // Both GPU systems are sized for simScale = 1; setQuality scales the side by √simScale.
+    this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: lut });
+    this.tracers = new FlowTracers(ctx.renderer, { side: TRACER_SIDE });
+    this.swarm.setQuality(q.simScale);
+    this.tracers.setQuality(q.simScale);
     this.view.addToScene(this.swarm.points);
     this.view.addToScene(this.tracers.points);
     this.trapSphere = new THREE.LineSegments(
@@ -162,6 +167,7 @@ export class VectorsMode implements Mode {
     this.disposers.push(
       ctx.quality.subscribe(() => {
         this.swarm.setQuality(ctx.quality.peek().simScale);
+        this.tracers.setQuality(ctx.quality.peek().simScale);
         this.fieldDirty = true;
       }),
     );
@@ -266,6 +272,10 @@ export class VectorsMode implements Mode {
     this.swarm.setGuns(
       guns.map((g) => ({ pos: g.pos, dir: normalize([...g.dir] as Vec3), speed: g.speed, q: PARTICLES[g.species].q, m: PARTICLES[g.species].m, spread: g.spread })),
     );
+    // Colour range of the beam speed β: twice the fastest launch speed (fields can accelerate the
+    // beam), capped at 1. The legend shows the same range.
+    this.betaMax = Math.min(1, 2 * Math.max(0.005, ...guns.map((g) => g.speed)));
+    this.swarm.setBetaRange(0, this.betaMax);
   }
 
   private setObjects(objects: VObject[], view: Partial<ViewSettings>): void {
@@ -994,7 +1004,7 @@ export class VectorsMode implements Mode {
     if (s.forces && this.sims.size) sw.push({ color: '#ffc773', label: 'force q·E' }, { color: '#73e5ff', label: 'force q·v×B' });
     if (s.tracers !== 'off') sw.push({ color: '#c9d6e3', label: `tracers: direction of ${s.tracers} only` });
     if (sw.length) out.push({ id: 'sw', title: 'Colours', kind: 'swatches', swatches: sw });
-    if (this.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.swarm.speedRange()) });
+    if (this.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.betaMax) });
     if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
     if (this.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
     if (this.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
@@ -1300,9 +1310,9 @@ export class VectorsMode implements Mode {
 }
 
 // ------------------------------------------------------------------ helpers
-function swarmSide(simScale: number): number {
-  return Math.max(48, Math.round((128 * Math.sqrt(simScale)) / 8) * 8);
-}
+/** GPU beam slots at simScale = 1 (side² = 16 384) and flow tracers (side² = 5184). */
+const SWARM_SIDE = 128;
+const TRACER_SIDE = 72;
 
 const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const clampB = (x: number): number => Math.max(-BOUNDS + 0.2, Math.min(BOUNDS - 0.2, x));

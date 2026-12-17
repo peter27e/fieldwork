@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 5199;
+// FW_PORT lets two Playwright runs (e.g. two git worktrees) work side by side.
+const PORT = Number(process.env.FW_PORT ?? 5199);
 
 export default defineConfig({
   testDir: 'tests',

@@ -65,6 +65,15 @@ with its derivation, and no tolerance is loosened without a written derivation.
   is nested adaptive GK in (θ, φ); a ball cut by the surface is integrated in a cone aimed at the ball;
   cut detection for balls and wires is by sampling (a sliver thinner than ~0.007 could be missed).
   Next: merge `wip/gpu`, align its API with `vectorsMode.ts`.
+- 23:58 Merged `wip/gpu`. Aligned `vectorsMode.ts` with it: swarm gets `colormap` (not `lut`),
+  tracers get `side` (72² ≈ 5000, not `count`), the beam's β colour range is chosen by the mode
+  (2 × fastest gun, ≤ 1) and passed to `setBetaRange` so legend and shader agree. Also fixed a hidden
+  bug: the mode passed an already quality-scaled side and `setQuality` scaled it by √simScale again;
+  both systems are now built at simScale 1 (`SWARM_SIDE` 128, `TRACER_SIDE` 72) and `setQuality` is
+  called at init and on every quality change (tracers were never rescaled before).
+  **`npm run typecheck` and `npm run build` pass for the first time.** Playwright port is now
+  `FW_PORT` (default 5199). Next: GPU specs by a Sonnet agent (own worktree, port 5201) while the main
+  session runs e2e and screenshots.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -130,7 +139,7 @@ Decisions taken while you were away that you should check.
    `previews/linear2d.ts`, `previews/rigidBody.ts`, `previews/wave1d.ts`, `previews/pointLens.ts`,
    `previews/stringLoop.ts`. All specified in the contract.
 2. ~~`src/render/colormaps.ts`~~ (done 2026-12-17).
-3. `src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts` (on `wip/gpu`).
+3. ~~`src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts`~~ (merged 2026-12-17; CPU-vs-GPU specs pending).
 
 ## Known bugs / open issues
 - `vectorsMode.ts` assumes this GPU API, which may not match `wip/gpu`: `new GpuSwarm(renderer, { side, lut })`,
