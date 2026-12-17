@@ -1,5 +1,8 @@
 # FIELDWORK
 
+At the start of every session, read PROMPT.md, PROGRESS.md and the recent git log.
+Update PROGRESS.md before every commit.
+
 Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it before changing behaviour.
 
 ## Commands
@@ -57,29 +60,3 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Debug hook in the running app: `window.__fieldwork` (enter/home/preset/challenge/serialize/memory …),
   used by the Playwright specs.
 
-## Status / next steps (paused 2026-12-17, milestone 1 in progress)
-Main (`main`) holds the app shell, UI kit, home screen with six portal previews, and the full Vectors
-mode code (view, field worker, editing, presets, challenges, slice overlay) plus e2e specs. It does NOT
-compile yet: the physics solvers (`src/physics/**` except `core/vec3.ts` and `vectors/types.ts`),
-`src/render/colormaps.ts` and `src/gpu/*` are missing.
-
-Open branches (agent worktrees under `.claude/worktrees/`, nothing committed on either yet):
-- `worktree-agent-aba163bcc7ebbed56`: physics tests from `docs/contracts/milestone1-physics.md`.
-  Uncommitted files exist in the worktree (`tests/physics/{core,vectors,previews}/*.test.ts`,
-  `tests/physics/helpers.ts`, `tests/unit/colormaps.test.ts`) and may be incomplete; the agent had not
-  reported back. Review them (every tolerance needs a derivation comment), commit on the branch, merge.
-- `worktree-agent-a381ce75a1bb2c5bf`: GPU layer (`src/gpu/`: fieldsGLSL, gpuSwarm, flowTracers, gpgpu,
-  emission, fieldSampler, check harness; `gpu-check.html`; `tests/gpu/`). Uncommitted and unfinished;
-  delete its scratch files (`_rp.html`, `probe.json`, `probe.png`, `tests/gpu/_*.spec.ts`) before merging.
-
-Remaining order of work:
-1. Finish/review the physics tests; merge the test branch into `main`.
-2. Solver agent (worktree): implement `src/physics/**` and `src/render/colormaps.ts` against the
-   contract until `npm test` passes, without editing tests. Report any test believed wrong instead.
-3. Finish/merge the GPU branch. Align `vectorsMode.ts` with its real API: `GpuSwarm(renderer,
-   { side, lut })`, `setFields`, `setGuns`, `step(n, dt)`, `reset`, `points`, `setQuality`, `count`,
-   `speedRange()`; `FlowTracers(renderer, { count })`, `setFields`, `setField`, `update`, `points`.
-4. `npm run typecheck`, `npm test`, `npm run test:gpu`, `npm run test:e2e`; fix until green.
-5. `npm run shots`; look at every screenshot in `shots/`, fix visual problems, repeat.
-6. Commit, show the test output to the user, explain how to try it (`npm run dev`), ask for an fps
-   reading, wait for feedback before milestone 2.
