@@ -126,7 +126,8 @@ void main() {
           float omc = fwRand(seed) * uGunPos[g].w; // 1 − cos θ, uniform in solid angle
           float sinT = sqrt(max(omc * (2.0 - omc), 0.0));
           float ph = 6.283185307179586 * fwRand(seed);
-          vec3 d = (1.0 - omc) * uGunDir[g].xyz + sinT * (cos(ph) * uGunE1[g].xyz + sin(ph) * uGunE2[g].xyz);
+          // GLSL ES 3.00 leaves sin/cos precision implementation-defined; normalising keeps |u| = γβc whatever it is.
+          vec3 d = normalize((1.0 - omc) * uGunDir[g].xyz + sinT * (cos(ph) * uGunE1[g].xyz + sin(ph) * uGunE2[g].xyz));
           x = uGunPos[g].xyz;
           qm = uGunE1[g].w;
           u = borisKick(uGunDir[g].w * d, x, qm, -0.5 * uDt); // u(t) → u(t − dt/2)
