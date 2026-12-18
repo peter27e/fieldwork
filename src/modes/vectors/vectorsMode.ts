@@ -1041,7 +1041,8 @@ export class VectorsMode implements Mode {
     if (s.tracers !== 'off') sw.push({ color: '#c9d6e3', label: `tracers: direction of ${s.tracers} only` });
     if (sw.length) out.push({ id: 'sw', title: 'Colours', kind: 'swatches', swatches: sw });
     if (this.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.betaMax) });
-    if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
+    // levels ±0.25 … ±4 times the reference potential, coloured on a signed log scale (isoColorT)
+    if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', scale: 'asinh', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
     if (this.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
     if (this.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
     const sl = this.slice.legend;
