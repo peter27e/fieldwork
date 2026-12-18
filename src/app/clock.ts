@@ -53,3 +53,24 @@ export class SimClock {
     return { steps: dir * steps, alpha: this.accumulator };
   }
 }
+
+/**
+ * Whole fixed steps for a stream of frame durations, for small simulations that do not need the
+ * full SimClock (the home-screen previews). The fractional step carries over to the next frame,
+ * so frames totalling T seconds run ⌊rate·T⌋ steps whatever the frame rate; rounding the step
+ * count per frame instead makes the speed depend on it (at 144 Hz, 250 steps/s would round
+ * 1.74 steps per frame up to 2, i.e. 288 steps/s).
+ */
+export class FixedSteps {
+  private carry = 0;
+
+  constructor(private readonly stepsPerSecond: number) {}
+
+  /** Number of steps to take for a frame of `seconds`. */
+  take(seconds: number): number {
+    this.carry += Math.max(0, seconds) * this.stepsPerSecond;
+    const n = Math.floor(this.carry);
+    this.carry -= n;
+    return n;
+  }
+}

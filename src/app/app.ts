@@ -21,6 +21,8 @@ interface SavedScene {
   state: unknown;
 }
 
+const hasScene = (mode: Mode, id: string): boolean => mode.scenes.some((s) => s.id === id);
+
 /** Owns the renderer, the loop, the active mode and the transitions between modes and home. */
 export class App {
   readonly canvas: HTMLCanvasElement;
@@ -128,17 +130,26 @@ export class App {
       this.setHash('#/');
       return;
     }
+    const unreadable = 'Could not read the shared scene in this link';
     let state: unknown = null;
     if (r.state) {
       try {
         state = await decodeState(r.state);
       } catch {
-        this.toast('Could not read the shared scene in this link');
+        this.toast(unreadable);
       }
     }
     if (this.mode?.id === r.mode) {
       if (r.scene && r.scene !== this.mode.currentScene()) this.switchScene(r.scene);
-      if (state) this.applyState(state);
+      // A link can decode to valid JSON that is still not a scene of this mode; deserialize then
+      // throws, and inside this async handler that would be an unhandled rejection.
+      if (state) {
+        try {
+          this.applyState(state);
+        } catch {
+          this.toast(unreadable);
+        }
+      }
       return;
     }
     if (initial) this.startModeDirect(r.mode, r.scene, state);
@@ -170,7 +181,7 @@ export class App {
       toast: (m) => this.toast(m),
       uiBusy: () => this.uiBusy,
     };
-    mode.init(ctx, scene ?? mode.scenes[0]!.id);
+    mode.init(ctx, scene !== null && hasScene(mode, scene) ? scene : mode.scenes[0]!.id);
     mode.resize(this.width, this.height);
     if (state) {
       try {
@@ -252,8 +263,9 @@ export class App {
     delete document.documentElement.dataset.mode;
   }
 
+  /** `id` may come from a URL or a saved file: an unknown id is ignored (it would wipe the undo history). */
   private switchScene(id: string): void {
-    if (!this.mode || this.mode.currentScene() === id) return;
+    if (!this.mode || this.mode.currentScene() === id || !hasScene(this.mode, id)) return;
     this.mode.setScene(id);
     this.history.reset(this.mode.serialize());
     this.clock.reset();
