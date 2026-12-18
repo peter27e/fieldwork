@@ -304,4 +304,25 @@ describe('enclosedCurrent', () => {
       }
     }
   });
+
+  it('flags a thin wire crossed by a large loop between two curve samples', () => {
+    // Slider extremes of the Vectors mode: loop size R = 8 with stretch 2.5 on both axes (a circle of
+    // radius 20), wire radius a = 0.05. Evenly spaced samples of the curve, N of them, are 2π·20/N
+    // apart, more than 2a for N < 1257, so a wire can sit between two samples without touching any.
+    // The axis lies at the polar angle halfway between the samples of a 1024-point sampling, at
+    // distance d = 20 + δ from the centre: on the curve (δ = 0) and grazing it from either side.
+    const loop: ClosedLoop = { center: [0, 0, 0], normal: [0, 0, 1], radius: 8, stretch: [2.5, 2.5], bumps: [] };
+    const R = 20;
+    const a = 0.05;
+    const I = 4;
+    const mid = loopPoint(loop, Math.PI / 1024);
+    for (const delta of [0, 0.04, -0.04]) {
+      const d = R + delta;
+      const w: Wire = { point: scale(mid, d / R), dir: [0, 0, 1], current: I, radius: a };
+      const r = enclosedCurrent(loop, sources([w]));
+      expect(r.cut, `δ = ${delta}`).toBe(true);
+      // Same 1e-6·I target as above; the reference loses ε/θ² ≈ 4e-11 relative (θ ≈ 2.5e-3).
+      expectNear(r.current, (I * diskInsideCircle(R, a, d)) / (Math.PI * a * a), 1e-6 * I, `I_enc, δ = ${delta}`);
+    }
+  });
 });
