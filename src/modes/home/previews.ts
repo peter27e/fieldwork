@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ModeId } from '../mode';
 import { ResourceTracker } from '../../app/resources';
+import { FixedSteps } from '../../app/clock';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
 import type { FieldSources, ParticleState, PointCharge } from '../../physics/vectors/types';
 import { OUR_UNIVERSE } from '../../physics/vectors/types';
@@ -41,6 +42,9 @@ class VectorsPreview implements Preview {
   private trails: THREE.LineSegments;
   private target: [number, number] = [0.35, 0.45];
   private dirty = true;
+  /** Boris step in natural units; the particles run at 1.6 time units per real second. */
+  private static readonly H = 0.004;
+  private clock = new FixedSteps(1.6 / VectorsPreview.H);
 
   constructor() {
     this.mover = { pos: [0.35, 0.45, 0], q: 1.2, radius: 0.035 };
@@ -70,7 +74,7 @@ class VectorsPreview implements Preview {
   private spawn(age = 0): void {
     const y = -0.8 + Math.random() * 1.6;
     const s: ParticleState = { pos: [-1.1, y, 0], u: [0.32 + Math.random() * 0.12, (Math.random() - 0.5) * 0.08, 0], q: -0.05, m: 0.25 };
-    borisInit(s, this.src, OUR_UNIVERSE, 0.004);
+    borisInit(s, this.src, OUR_UNIVERSE, VectorsPreview.H);
     this.particles.push({ s, trail: [], age });
   }
 
@@ -86,10 +90,9 @@ class VectorsPreview implements Preview {
     if (this.dirty) this.rebuildLines();
     this.dirty = false;
     // test particles under the Lorentz force (Boris), with fading trails
-    const h = 0.004;
-    const steps = Math.min(400, Math.round((dt * 1.6) / h));
+    const steps = this.clock.take(dt);
     for (const prt of this.particles) {
-      for (let i = 0; i < steps; i++) borisStep(prt.s, this.src, OUR_UNIVERSE, h);
+      for (let i = 0; i < steps; i++) borisStep(prt.s, this.src, OUR_UNIVERSE, VectorsPreview.H);
       prt.age += dt;
       prt.trail.push(prt.s.pos[0], prt.s.pos[1]);
       if (prt.trail.length > 160) prt.trail.splice(0, 2);
@@ -246,6 +249,9 @@ class TensorsPreview implements Preview {
   private state: RigidBodyState;
   private axis = 1;
   private arrow: THREE.ArrowHelper;
+  /** Splitting step; the body turns in real time. */
+  private static readonly H = 0.004;
+  private clock = new FixedSteps(1 / TensorsPreview.H);
 
   constructor() {
     const dims: [number, number, number] = [0.25, 0.6, 1.0];
@@ -276,9 +282,8 @@ class TensorsPreview implements Preview {
       const axis = pointer.x < -0.33 ? 0 : pointer.x < 0.33 ? 1 : 2;
       if (axis !== this.axis) this.spinAbout(axis);
     }
-    const h = 0.004;
-    const steps = Math.round(dt / h);
-    for (let i = 0; i < steps; i++) rigidBodyStep(this.state, this.I, h);
+    const steps = this.clock.take(dt);
+    for (let i = 0; i < steps; i++) rigidBodyStep(this.state, this.I, TensorsPreview.H);
     const [w, x, y, z] = this.state.q;
     this.body.quaternion.set(x, y, z, w);
     const L = this.state.L;
@@ -371,6 +376,9 @@ class QuantumPreview implements Preview {
   private barrier: THREE.LineSegments;
   private age = 0;
   private phaseTex: THREE.DataTexture;
+  /** Split-step Fourier step; the packet runs at 3.5 time units per real second. */
+  private static readonly H = 0.01;
+  private clock = new FixedSteps(3.5 / QuantumPreview.H);
 
   constructor() {
     this.w = createWave1D(512, 48);
@@ -428,9 +436,8 @@ class QuantumPreview implements Preview {
         this.drawBarrier();
       }
     }
-    const h = 0.01;
-    const steps = Math.round((dt * 3.5) / h);
-    for (let i = 0; i < steps; i++) waveStep(this.w, h);
+    const steps = this.clock.take(dt);
+    for (let i = 0; i < steps; i++) waveStep(this.w, QuantumPreview.H);
     this.age += dt;
     if (this.age > 11) this.launch();
     const { n, re, im, L } = this.w;
