@@ -23,10 +23,11 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 1: Foundation + Vectors. **Code complete, all suites green, waiting for your try-out**
-(point 6 below). As of 2026-12-18: typecheck clean; `npm test` 300/300; `npm run test:gpu` 66/66;
-`npm run test:e2e` green (console errors, GPU leak loop, share link, 6 challenges, screenshots, and
-the controls check for point 4); `npm run build` succeeds. Points 1–5 are met; point 6 needs you.
+Milestone 1: Foundation + Vectors. **Code complete, waiting for your try-out** (point 6 below).
+As of 2026-12-18, after merging the bug-sweep work: typecheck clean; `npm test` 300/300; e2e and
+GPU suites not yet re-run on the merged code (first item of "Exact next step"). Before the merges:
+`npm run test:gpu` 66/66, `npm run test:e2e` 12/12, `npm run build` succeeds. Points 1–5 are met;
+point 6 needs you. Proposed next: `docs/plans/vision-alignment.md` (waiting for your OK).
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -193,6 +194,7 @@ The merged `wip/*` branches were deleted (user's go-ahead).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
+0. `docs/plans/vision-alignment.md`: how I'd change the code for `VISION.md`. Nothing is built yet.
 1. `tests/physics/vectors/fields.test.ts`, "E = −∇φ": the truncation bound used r = |p − charge|,
    but the 5th derivative is evaluated anywhere on the ±2h stencil, so r must be |p − charge| − 2h.
    Changed; the tolerance grows by at most ~8 % at the closest points. Derivation in the comment.
@@ -229,7 +231,9 @@ Decisions taken while you were away that you should check.
 ## Branches
 - `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` were merged into it
   (2026-12-17) and deleted on 2026-12-18, locally and on GitHub.
-- `worktree-agent-*`: this session's Opus agents, one per task; merged into `main` as they finish.
+- `worktree-agent-*` (5, with worktrees under `.claude/worktrees/`): the 2026-12-18 Opus agents. All
+  their committed work is merged; one worktree holds an uncommitted benchmark spec. Remove them after
+  the open tasks are done (`docs/plans/open-agent-tasks.md`).
 - The GPU-spec agent's worktree and branch were removed on 2026-12-18 (fully merged, no extra commits).
 
 ## Done (on `main`)
@@ -277,9 +281,16 @@ After the web version works, package it as a desktop app with Electron (.app for
 for Linux). Don't build that yet.
 
 ## Exact next step
-0. After the usage limit resets: finish the open agent work listed in the 2026-12-18 log (fuller
-   ∇·E / ∇×B slices; controls-check timing; the three reviews' remaining leads), merge, re-run all suites.
-1. User: run `npm run dev`, open http://localhost:5173, try Vectors (presets, challenges, What if?),
-   and report the fps read-out next to the Quality menu (with Quality on auto and on high) plus
-   feedback. Also check the "Needs your review" list above.
-2. Then fix what the feedback finds. Don't start milestone 2 before the user's go-ahead.
+Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
+1. Re-run `npm run test:e2e` and `npm run test:gpu`: the merged review work (`38fa383`…`ca7299a`)
+   passed typecheck and `npm test` 300/300, but the full e2e run was still going when the session
+   closed (see the last log line for its result, if any).
+2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
+   controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
+   then remove the old `.claude/worktrees/agent-*` worktrees and branches.
+3. `docs/plans/vision-alignment.md` proposes changes for `VISION.md` (split a `VectorsSim` free of
+   DOM, camera and mouse; world-point probe and placement; a region instead of the global `BOUNDS`;
+   the view as a `THREE.Group`; quality passed in). It is waiting for the user's OK: do not start it
+   without that. Ask the user about it.
+4. Still waiting for the user's try-out of milestone 1: `npm run dev`, the fps read-out next to the
+   Quality menu (auto and high), and feedback. Don't start milestone 2 before the user's go-ahead.
