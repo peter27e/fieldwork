@@ -110,6 +110,8 @@ export class VectorsMode implements Mode {
   private settings: ViewSettings = { ...DEFAULT_VIEW };
   private k: Constants = { ...OUR_UNIVERSE };
   private src: FieldSources = fieldSources([]);
+  /** `src` and the constants as JSON, to tell edits that change a field from edits that do not. */
+  private fieldKey = '';
   private selected: string | null = null;
 
   private sims = new Map<string, SimParticle>();
@@ -234,21 +236,31 @@ export class VectorsMode implements Mode {
     this.objectsDirty = true;
     this.swarm.setFields(this.src, this.k);
     this.tracers.setFields(this.src, this.k);
-    this.syncSims();
+    const relaunched = this.syncSims();
     this.syncGuns();
-    // a changed field invalidates the energy baseline and the orbit measurement
-    for (const sp of this.sims.values()) {
-      sp.w0 = NaN;
-      sp.maxDrift = 0;
+    const fieldKey = JSON.stringify([this.src, this.k]);
+    const fieldsChanged = fieldKey !== this.fieldKey;
+    this.fieldKey = fieldKey;
+    // Energy is conserved only while the fields stay fixed, so a change of the fields starts a new
+    // energy baseline. Edits that carry no field (Gauss surface, loop, gun, a uniform field's gizmo)
+    // keep it: resetting it there would hide a drift warning.
+    if (fieldsChanged) {
+      for (const sp of this.sims.values()) {
+        sp.w0 = NaN;
+        sp.maxDrift = 0;
+      }
     }
-    this.cyc = { angle: 0, lastAngle: NaN, t0: this.stepIndex * DT, period: NaN, laps: 0 };
+    // the orbit measurement restarts with new fields or a relaunched particle
+    if (fieldsChanged || relaunched) this.cyc = { angle: 0, lastAngle: NaN, t0: this.stepIndex * DT, period: NaN, laps: 0 };
   }
 
   private particleKey(o: ParticleObj): string {
     return JSON.stringify([o.pos, o.dir, o.speed, o.species, this.k]);
   }
 
-  private syncSims(): void {
+  /** Launch sims for new or edited particles, drop deleted ones; true if anything changed. */
+  private syncSims(): boolean {
+    let changed = false;
     const live = new Set<string>();
     for (const o of this.objects) {
       if (o.kind !== 'particle') continue;
@@ -260,6 +272,7 @@ export class VectorsMode implements Mode {
         this.simKeys.set(o.id, key);
         this.stopAt.delete(o.id);
         if (this.challenge === 'trap') this.trapEscapedAt = null;
+        changed = true;
       }
     }
     for (const id of [...this.sims.keys()]) {
@@ -267,8 +280,10 @@ export class VectorsMode implements Mode {
         this.sims.delete(id);
         this.simKeys.delete(id);
         this.stopAt.delete(id);
+        changed = true;
       }
     }
+    return changed;
   }
 
   private syncGuns(): void {
@@ -1040,7 +1055,7 @@ export class VectorsMode implements Mode {
         drift: Number.isNaN(sp.w0) ? 0 : sp.maxDrift,
         limit: 1e-3,
         driftKind: 'relative',
-        detail: 'Total energy (kinetic + q·φ) compared with its value at launch, relative to the largest kinetic energy so far. The Boris method keeps this error bounded in static fields; it grows only where the step is too coarse (very close passes).',
+        detail: 'Total energy (kinetic + q·φ) compared with its value at launch or at the last change of the fields (energy is conserved only while they stay fixed), relative to the largest kinetic energy since then. The Boris method keeps this error bounded in static fields; it grows only where the step is too coarse (very close passes).',
       });
     }
     for (const f of this.resp?.flux ?? []) {
