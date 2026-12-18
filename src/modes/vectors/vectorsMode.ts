@@ -141,6 +141,7 @@ export class VectorsMode implements Mode {
   private passed = new Set<string>();
   private progress = '';
   private palIds: string[] | null = null;
+  /** Flight time (natural units) at which the trap challenge's electron left the sphere. */
   private trapEscapedAt: number | null = null;
   private cyc = { angle: 0, lastAngle: NaN, t0: 0, period: NaN, laps: 0 };
 
@@ -254,9 +255,7 @@ export class VectorsMode implements Mode {
       live.add(o.id);
       const key = this.particleKey(o);
       if (this.simKeys.get(o.id) !== key) {
-        const sp = new SimParticle(o, this.src, this.k, DT);
-        sp.steps = this.stepIndex;
-        sp.trailStep[0] = this.stepIndex;
+        const sp = new SimParticle(o, this.src, this.k, DT, this.stepIndex);
         this.sims.set(o.id, sp);
         this.simKeys.set(o.id, key);
         this.stopAt.delete(o.id);
@@ -1211,13 +1210,15 @@ export class VectorsMode implements Mode {
         this.progress = 'The electron left the box. Change the field and press R to relaunch.';
       }
     } else if (c === 'trap') {
+      // timed from the electron's launch: changing the constants relaunches it mid-run
+      const flight = sp.flightTime();
       const r = norm(sp.s.pos);
-      if (this.trapEscapedAt === null && r > TRAP_RADIUS) this.trapEscapedAt = t;
+      if (this.trapEscapedAt === null && r > TRAP_RADIUS) this.trapEscapedAt = flight;
       if (this.trapEscapedAt !== null) {
         this.progress = `Escaped after ${fmt(ns(this.trapEscapedAt), 3)} ns. Change the fields and press R to relaunch.`;
       } else {
-        this.progress = `Inside for ${fmt(ns(t), 3)} ns of ${TRAP_TIME_NS} ns.`;
-        if (ns(t) >= TRAP_TIME_NS) this.pass('trap');
+        this.progress = `Inside for ${fmt(ns(flight), 3)} ns of ${TRAP_TIME_NS} ns.`;
+        if (ns(flight) >= TRAP_TIME_NS) this.pass('trap');
       }
     } else if (c === 'cyclotron') {
       const Bu = this.src.uniformB;

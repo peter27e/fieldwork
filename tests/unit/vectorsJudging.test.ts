@@ -71,3 +71,27 @@ describe('Vectors challenges judged from worker integrals', () => {
     expect(h.passed()).toContain('zero-flux');
   });
 });
+
+/**
+ * Particle challenges time the particle from its own launch. A test particle is relaunched (from its
+ * launcher, at the current clock time) whenever it or the constants of nature change; the trap
+ * challenge counted from t = 0 of the scene instead, so a relaunch just before 500 ns passed at once.
+ */
+describe('Vectors trap challenge timing', () => {
+  /** Steps of dt = 0.25·(1 cm/c) in 500 ns: 500 ns / (0.25 · 0.01 m / c). */
+  const STEPS_500NS = 500e-9 / (0.25 * 0.01 / 299_792_458);
+
+  it('a particle relaunched at 499.5 ns has not been inside for 500 ns one step later', () => {
+    const h = harness();
+    h.mode.startChallenge('trap');
+    // No fields: the electron (β = 0.01) leaves the 4 cm sphere after ~1000 steps.
+    h.steps(Math.floor(STEPS_500NS) - 60);
+    expect(h.progress()).toMatch(/^Escaped/);
+    // Nudge ε₀ in the What-if panel: the constants changed, so the electron is relaunched now.
+    const eps0 = h.mode.controls().flatMap((g) => g.params).find((p) => p.id === 'eps0')!;
+    eps0.set(eps0.get() * 1.02);
+    h.steps(100); // past 500 ns of scene time, but 100 steps (0.83 ns) after the relaunch
+    expect(h.passed()).not.toContain('trap');
+    expect(h.progress()).toMatch(/^Inside for 0\.8\d+ ns of 500 ns/);
+  });
+});
