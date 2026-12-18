@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 Milestone 1: Foundation + Vectors. **Code complete, all suites green, waiting for your try-out**
-(point 6 below). As of 2026-12-18: typecheck clean; `npm test` 251/251; `npm run test:gpu` 66/66;
+(point 6 below). As of 2026-12-18: typecheck clean; `npm test` 258/258; `npm run test:gpu` 66/66;
 `npm run test:e2e` green (console errors, GPU leak loop, share link, 6 challenges, screenshots, and
 the controls check for point 4); `npm run build` succeeds. Points 1–5 are met; point 6 needs you.
 
@@ -133,6 +133,12 @@ with its derivation, and no tolerance is loosened without a written derivation.
   surface, i.e. before the ray's exit hit (the surface is double-sided); Alt still prefers the
   surface. Unit-tested (`tests/unit/pickRule.test.ts`, 7 cases). `npm test` 258/258, smoke and
   challenge e2e 9/9.
+- 02:45 Main-thread profile of the default Vectors scene (headless, CDP sampling profiler, 5 s):
+  JavaScript ≈ 0.6 ms per frame; the rest of each frame is the page waiting for SwiftShader, which
+  does the GPU's work on the CPU in headless runs. So the frame rate on real hardware is set by
+  GPU work, not by our JS.
+  Final state of this session: typecheck clean; `npm test` 258/258 (19 files); `npm run test:gpu`
+  66/66; `npm run test:e2e` 12/12; `npm run build` succeeds. Milestone 1 waits for your try-out.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -230,6 +236,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 1. User: run `npm run dev`, open http://localhost:5173, try Vectors (presets, challenges, What if?),
-   and report an fps reading (Quality menu shows the preset; the browser's fps meter or the info
-   panel) plus feedback. Also check the "Needs your review" list above.
+   and report the fps read-out next to the Quality menu (with Quality on auto and on high) plus
+   feedback. Also check the "Needs your review" list above.
 2. Then fix what the feedback finds. Don't start milestone 2 before the user's go-ahead.
