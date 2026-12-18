@@ -18,7 +18,7 @@ import { colormapTexture } from '../../render/colormapTexture';
 import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
 import { SimParticle } from './particlesSim';
 import { SliceOverlayView } from './sliceOverlay';
-import type { FieldRequest, FieldResponse } from './fieldWorker';
+import type { FieldRequest, FieldResponse } from './fieldCompute';
 import {
   BOUNDS, DEFAULT_VIEW, MAX_CHARGES, MAX_GUNS, MAX_WIRES, fieldSources, newId,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,

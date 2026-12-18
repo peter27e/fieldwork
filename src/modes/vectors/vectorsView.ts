@@ -13,7 +13,7 @@ import { ResourceTracker } from '../../app/resources';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
-import type { FieldResponse, LineBundle } from './fieldWorker';
+import type { FieldResponse, LineBundle } from './fieldCompute';
 import { BOUNDS, type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './model';
 import type { SimParticle } from './particlesSim';
 
