@@ -20,7 +20,12 @@ export interface FieldLine {
 }
 
 const DEFAULT_MAX_POINTS = 20000;
+/** 'null' when |F| ≤ NULL_REL · Σ|Fᵢ| (the sum of the magnitudes of the individual contributions). */
 const NULL_REL = 1e-6;
+/** A step is at most this fraction of the distance to the nearest source (not below its radius) … */
+const SOURCE_STEP_FRACTION = 0.2;
+/** … and at most this fraction of `bounds`, so lines far from every source are still drawn smoothly. */
+const BOUNDS_STEP_FRACTION = 1 / 8;
 
 /**
  * Traces dx/ds = ±F/|F| with adaptive Dormand–Prince 5(4): per-step max-norm position error ≤ tol
@@ -97,9 +102,9 @@ export function traceFieldLine(
     }
     return s;
   };
-  /** Largest allowed step: 0.2 × distance to the nearest source (not below its radius). */
+  /** Largest allowed step: SOURCE_STEP_FRACTION × distance to the nearest source, ≤ BOUNDS_STEP_FRACTION × bounds. */
   const stepCap = (y: Float64Array): number => {
-    let r = opts.bounds / 8 / 0.2;
+    let r = Infinity;
     if (isE) {
       for (const c of src.charges) {
         const d = Math.max(Math.hypot(y[0] - c.pos[0], y[1] - c.pos[1], y[2] - c.pos[2]), c.radius);
@@ -115,7 +120,7 @@ export function traceFieldLine(
         if (d < r) r = d;
       }
     }
-    return 0.2 * r;
+    return Math.min(SOURCE_STEP_FRACTION * r, BOUNDS_STEP_FRACTION * opts.bounds);
   };
 
   const y = Float64Array.of(start[0], start[1], start[2]);
@@ -194,7 +199,7 @@ export function traceFieldLine(
       for (const c of src.charges) {
         if (dir * c.q < 0) {
           const d = Math.hypot(yn[0] - c.pos[0], yn[1] - c.pos[1], yn[2] - c.pos[2]);
-          if (d < c.radius && (!absorb || d / c.radius < 1)) {
+          if (d < c.radius) {
             absorb = { cx: c.pos[0], cy: c.pos[1], cz: c.pos[2], a: c.radius };
             break;
           }
