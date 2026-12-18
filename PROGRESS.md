@@ -260,6 +260,14 @@ world (specifics undecided).
   at the sandbox and in a region moved 40 cm at half scale: identical); world ray → local cm had no
   test (now pure `localRay` / `planePointLocal`, tested with a moved and scaled region). Minors are
   listed under "Known bugs". Unit 314/314, GPU 68/68.
+- User's try-out feedback: hovering the formula panel made the whole page jitter. Cause: the term
+  note sat inside the panel, which sizes itself to its content; a long note widened it (and for
+  three terms made it taller), the centred formulas moved 30–100 px, the term left the cursor, the
+  note cleared, the panel shrank, and the cycle repeated every frame, switching the term's scene
+  highlight on and off with it. Fixed on branch `fix-formula-jitter`: the note floats just above the
+  panel, out of its layout, and the panel is stacked above the info panel so the note stays readable
+  there. New `tests/e2e/formula.spec.ts` (panel and term stay still for every term; note above the
+  info panel), both RED before the fix.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

@@ -828,6 +828,8 @@ select.quality {
   bottom: 12px;
   max-width: min(600px, calc(100vw - var(--right) - 520px));
   min-width: 360px;
+  /* above the info panel, so the term note floating over the panel's top edge is not hidden by it */
+  z-index: 1;
 }
 
 .formula .fbody {
@@ -864,10 +866,25 @@ select.quality {
   border-bottom: 1px dotted var(--accent);
 }
 
+/* The note floats just above the panel, out of its layout: inside it, a long note widened the panel,
+   the centred formulas moved off the cursor, the note cleared, and the page jittered every frame. */
 .formula .term-note {
-  min-height: 16px;
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: calc(100% + 6px);
+  padding: 6px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--dim);
   font-size: 11px;
+  pointer-events: none;
+}
+
+.formula .term-note:empty {
+  display: none;
 }
 
 /* ---------- info ---------- */
