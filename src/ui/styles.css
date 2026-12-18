@@ -1063,6 +1063,15 @@ kbd {
 }
 
 /* ---------- scene labels ---------- */
+.fps {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  min-width: 7.5em;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .scene-label {
   position: absolute;
   transform: translate(-50%, -50%);

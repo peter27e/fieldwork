@@ -76,6 +76,7 @@ export class App {
       switchScene: (id) => this.switchScene(id),
       quality: () => this.quality.state.peek().preset,
       setQuality: (p: QualityPreset) => this.quality.setPreset(p),
+      perf: () => ({ fps: this.quality.fps(), renderScale: this.quality.state.peek().renderScale }),
       resetSim: () => this.resetSim(),
       clock: this.clock,
       setUiBusy: (b) => {

@@ -47,6 +47,11 @@ export class QualityManager {
   }
 
   /** Feed the duration of the last frame in milliseconds. */
+  /** Smoothed frame rate (exponential moving average of the frame time, ~20 frames). */
+  fps(): number {
+    return 1000 / this.ema;
+  }
+
   frame(ms: number): void {
     if (!(ms > 0 && ms < 250)) return;
     this.ema += (ms - this.ema) * 0.05;

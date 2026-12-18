@@ -23,8 +23,10 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 1: Foundation + Vectors. **In progress. `main` does not compile yet** because three
-groups of files are missing (see "Missing pieces"). Everything else for milestone 1 is written.
+Milestone 1: Foundation + Vectors. **Code complete, all suites green, waiting for your try-out**
+(point 6 below). As of 2026-12-18: typecheck clean; `npm test` 251/251; `npm run test:gpu` 66/66;
+`npm run test:e2e` green (console errors, GPU leak loop, share link, 6 challenges, screenshots, and
+the controls check for point 4); `npm run build` succeeds. Points 1–5 are met; point 6 needs you.
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -109,6 +111,23 @@ with its derivation, and no tolerance is loosened without a written derivation.
     denser circles) out to 0.8·box.
   - Home badges get a dark fill (stars showed through the text).
   Full e2e 10/10, unit 251/251 after these.
+- 01:40 Milestone point 4 ("every object and slider visibly changes the simulation") now has a check:
+  `tests/e2e/controls.spec.ts`. Two runs from the same serialized scene differ only by one action
+  (place an object, or ten arrow-key presses on one slider); both are advanced by the same exact
+  number of `singleStep`s and compared pixel by pixel in the 3D view (labels and probe masked).
+  Identical runs differ by exactly 0 px, so the check is deterministic. Threshold: ≥ 0.1 % of the
+  view changed. It found:
+  - **Bug: arrow keys could not move the Line density slider** (2 % of its range is 0.44, rounding to
+    the step of 1 put it back). Same with Shift for Ball radius and the stretches. Now a key press
+    always moves at least one step (`src/ui/slider.ts`).
+  - Its own first mistakes (placement at the pointer, which was in a corner; beam compared after only
+    2 ns). Fixed in the spec.
+  Set `FW_CONTROLS_DUMP=<folder>` to keep every compared picture.
+- 01:45 Added an fps read-out next to the Quality menu (smoothed frame rate, plus the render scale
+  when auto quality has lowered it), so you can read the fps for point 6 without dev tools.
+- 02:20 Verified after these changes: typecheck clean, `npm test` 251/251, full `npm run test:e2e`
+  12/12 in 14.1 min (controls check: every object 1.7–14 % of the view changed, every slider
+  0.19–66 %; the smallest is ε₀, which scales E uniformly and so shows only in the particle's path).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -117,7 +136,8 @@ Decisions taken while you were away that you should check.
    Changed; the tolerance grows by at most ~8 % at the closest points. Derivation in the comment.
 2. Comment-only fixes (assertions unchanged): continuity offsets at ball and wire surfaces
    (fields), least-squares slope bias 12·r_g/(Ω·T²) not 6·… (Boris E×B), operator and quadrature
-   tolerances that had no derivation.
+   tolerances that had no derivation, rigid-body energy estimate (|ω|² ≈ 0.70, not |ω| ≲ 0.7).
+   All test files are now reviewed, the previews and colour maps included.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -145,13 +165,11 @@ Decisions taken while you were away that you should check.
 - `tests/physics/`, `tests/unit/`: Vitest, one file per contract module.
 
 ## Branches
-- `main`: all finished work (see "Done").
-- `wip/physics-tests`: Vitest tests for every contract module (`tests/physics/core|vectors|previews/*.test.ts`,
-  `tests/physics/helpers.ts`, `tests/unit/colormaps.test.ts`). Written by an independent AI agent.
-  **Merged into `main` on 2026-12-17 (`99a20b7`); review in progress** (see Session log).
-- `wip/gpu`: `src/gpu/` (`fieldsGLSL.ts`, `gpuSwarm.ts`, `flowTracers.ts`, `gpgpu.ts`, `emission.ts`,
-  `fieldSampler.ts`, `check.ts`, `checkCases.ts`), `gpu-check.html`, `tests/gpu/harness.ts`. Written by an
-  AI agent that was stopped. **Unfinished and unreviewed**; the CPU-vs-GPU spec files are not written yet.
+- `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` are merged into it
+  (2026-12-17) and can be deleted.
+- `worktree-agent-a130c48b361b4491f`: the GPU-spec agent's branch, merged; its worktree under
+  `.claude/worktrees/` is still locked by the Claude Code session and can be removed afterwards
+  (`git worktree remove .claude/worktrees/agent-a130c48b361b4491f && git branch -d worktree-agent-a130c48b361b4491f`).
 
 ## Done (on `main`)
 - Scaffold, strict TS config, Vite/Vitest/Playwright configs, layering test.
@@ -179,13 +197,12 @@ Decisions taken while you were away that you should check.
 3. ~~`src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts`~~ (merged 2026-12-17; CPU-vs-GPU specs pending).
 
 ## Known bugs / open issues
-- `vectorsMode.ts` assumes this GPU API, which may not match `wip/gpu`: `new GpuSwarm(renderer, { side, lut })`,
-  `setFields(src, k)`, `setGuns([...])`, `step(n, dt)`, `reset()`, `points`, `setQuality(simScale)`, `count`,
-  `speedRange()`, `dispose()`; `new FlowTracers(renderer, { count })`, `setFields`, `setField('E'|'B')`,
-  `update(dtSeconds)`, `points`, `dispose()`. Adapt one side to the other.
-- Nothing has run in a browser yet: no screenshots, no fps reading, and runtime bugs are likely.
 - Picking prefers any object over a Gauss surface, so a long wire behind a surface wins the click.
-- `tests/e2e/challenges.spec.ts` imports `src/physics/vectors/units.ts`, which doesn't exist yet.
+- No fps reading on real hardware yet (headless Chromium uses SwiftShader, a CPU renderer).
+- Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
+- The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
+  pixels at the default sizes (a bigger ball or wire shows more).
+- The controls e2e check takes ~10 min in headless Chromium (≈ 40 deterministic runs).
 
 ## Decisions and why
 - Plain TypeScript UI with signals, no framework: small and fast next to WebGL.
@@ -208,14 +225,7 @@ After the web version works, package it as a desktop app with Electron (.app for
 for Linux). Don't build that yet.
 
 ## Exact next step
-1. `git checkout wip/physics-tests`. Review every test against `docs/contracts/milestone1-physics.md`.
-   Each tolerance needs a comment deriving it from the method's error. Finish missing cases.
-   Commit, then merge into `main`.
-2. Implement the solvers listed under "Missing pieces" 1 and 2, ideally by a separate agent in a git
-   worktree that may not edit tests, until `npm test` passes. If a test seems wrong, explain why and ask.
-3. Review and finish `wip/gpu` (add `tests/gpu/boris.spec.ts` and `tests/gpu/fields.spec.ts`
-   comparing against the CPU solvers), merge it, and align `vectorsMode.ts` with its API.
-4. Run `npm run typecheck`, `npm test`, `npm run test:gpu`, `npm run test:e2e` and fix until they pass.
-5. Run `npm run shots`, open every image in `shots/`, fix visual problems, repeat.
-6. Update this file, commit, push. Show the user the test output, tell them to run `npm run dev`,
-   ask for an fps reading and feedback. Don't start milestone 2 before that.
+1. User: run `npm run dev`, open http://localhost:5173, try Vectors (presets, challenges, What if?),
+   and report an fps reading (Quality menu shows the preset; the browser's fps meter or the info
+   panel) plus feedback. Also check the "Needs your review" list above.
+2. Then fix what the feedback finds. Don't start milestone 2 before the user's go-ahead.

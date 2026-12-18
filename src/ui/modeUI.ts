@@ -22,6 +22,8 @@ export interface ModeUIHost {
   switchScene(id: string): void;
   quality(): QualityPreset;
   setQuality(p: QualityPreset): void;
+  /** Smoothed frame rate and the current render-resolution scale, for the read-out. */
+  perf(): { fps: number; renderScale: number };
   resetSim(): void;
   clock: SimClock;
   setUiBusy(b: boolean): void;
@@ -48,6 +50,8 @@ export class ModeUI {
   private probeOn = true;
   private depth: 'intuition' | 'equation' | 'derivation' = 'intuition';
   private lastSlow = 0;
+  private lastFps = 0;
+  private fpsEl = h('span.fps');
   private lastTex = new Map<string, string>();
   private pointer: { x: number; y: number; over: boolean } = { x: 0, y: 0, over: false };
   private dragItem: string | null = null;
@@ -175,6 +179,7 @@ export class ModeUI {
     for (const q of QUALITY_PRESETS) quality.append(h('option', { value: q }, `Quality: ${q}`));
     quality.value = this.host.quality();
     quality.onchange = () => this.host.setQuality(quality.value as QualityPreset);
+    this.fpsEl.title = 'Frames per second (smoothed) · render resolution scale when auto quality lowered it';
     this.probeBtn = iconBtn(ICONS.probe, 'Probe read-out (P)', () => this.toggleProbe());
     this.formulaBtn = iconBtn(ICONS.sigma, 'Formula panel (F)', () => this.toggleFormula());
     this.infoBtn = iconBtn(ICONS.info, 'Explanation (I)', () => this.toggleInfo());
@@ -195,6 +200,7 @@ export class ModeUI {
         iconBtn(ICONS.save, 'Save scene as JSON (⌘S)', () => this.host.save()),
         iconBtn(ICONS.load, 'Load scene from JSON (⌘O)', () => this.host.load()),
       ),
+      this.fpsEl,
       quality,
       h('div.tool-row', {}, this.probeBtn, this.formulaBtn, this.infoBtn, iconBtn(ICONS.help, 'Shortcuts (?)', () => this.toggleShortcuts())),
     );
@@ -761,6 +767,11 @@ export class ModeUI {
     if (now - this.lastSlow < 100) return;
     this.lastSlow = now;
     this.clockEl.textContent = m.time().formatTime(m.simTime());
+    if (now - this.lastFps > 500) {
+      this.lastFps = now;
+      const p = this.host.perf();
+      this.fpsEl.textContent = `${Math.round(p.fps)} fps${p.renderScale < 1 ? ` · ${p.renderScale.toFixed(2)}×` : ''}`;
+    }
     const t = m.time();
     this.revBtn.disabled = !t.reversible;
     this.backBtn.disabled = !t.reversible;

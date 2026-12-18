@@ -87,7 +87,12 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
     e.stopPropagation();
     const dir = e.key === 'ArrowRight' ? 1 : -1;
     const frac = e.shiftKey ? 0.002 : 0.02;
-    p.set(fromT(toT(p.get()) + dir * frac));
+    const cur = p.get();
+    let v = fromT(toT(cur) + dir * frac);
+    // With a step coarser than the 2 % nudge, rounding would put the value back where it was
+    // (line density: 8 + 0.44 → 8), so a key press always moves at least one step.
+    if (v === cur && p.step && !log) v = clamp((Math.round(cur / p.step) + dir) * p.step, p.min, p.max);
+    p.set(v);
     paint(p.get());
     commit(`Change ${p.label}`);
   });

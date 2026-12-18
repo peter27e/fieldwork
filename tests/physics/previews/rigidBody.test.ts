@@ -131,7 +131,8 @@ describe('rigidBodyStep', () => {
     const late = Math.max(...dev.slice(45000));
     // A symmetric splitting is a symmetric (reversible) map preserving |L|: on the 2D sphere
     // |L| = const it behaves like a symplectic method, so the energy error is O(dt²) and bounded.
-    // Splitting error constant ~ |ω|²·dt² with |ω| ≲ 0.7: ≲ 2e-4; allow a factor 5.
+    // Splitting error constant ~ |ω|²·dt² with |ω|² = 0.36 + 0.2025 + 0.134 ≈ 0.70: ≈ 2.8e-4;
+    // the 1e-3 bound allows a factor ≈ 3.5 for the unknown O(1) prefactor.
     expect(early).toBeLessThan(1e-3);
     expect(late).toBeLessThanOrEqual(1.25 * early);
     const halfDt = clone(generic());
