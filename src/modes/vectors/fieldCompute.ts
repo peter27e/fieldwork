@@ -83,11 +83,24 @@ function planeSeedsAround(center: Vec3, r: number, n: number, phase = 0): Vec3[]
   return out;
 }
 
-/** Seeds for a uniform field without sources: a grid across the plane through the origin perpendicular to F. */
-function uniformSeeds(F: Vec3, bounds: number, planeOnly: boolean): Vec3[] {
+/**
+ * Seeds for the lines of a uniform field without sources, covering ±0.8·bounds. Work plane: one row of
+ * 9 in the horizontal plane y = 0, across the field's horizontal part (along x when the field is
+ * vertical, so its lines pierce the plane). 3D: a 5 × 5 grid on the plane through the origin ⊥ F.
+ */
+export function uniformSeeds(F: Vec3, bounds: number, planeOnly: boolean): Vec3[] {
   const f = norm(F);
   if (f === 0) return [];
   const n: Vec3 = [F[0] / f, F[1] / f, F[2] / f];
+  const span = 0.8 * bounds;
+  const at = (i: number, m: number): number => -span + (2 * span * i) / (m - 1);
+  const out: Vec3[] = [];
+  if (planeOnly) {
+    const h = Math.hypot(n[0], n[2]);
+    const row: Vec3 = Math.abs(n[1]) > 0.99 ? [1, 0, 0] : [-n[2] / h, 0, n[0] / h];
+    for (let i = 0; i < 9; i++) out.push([row[0] * at(i, 9), 0, row[2] * at(i, 9)]);
+    return out;
+  }
   const helper: Vec3 = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const e1: Vec3 = [n[1] * helper[2] - n[2] * helper[1], n[2] * helper[0] - n[0] * helper[2], n[0] * helper[1] - n[1] * helper[0]];
   const l1 = norm(e1);
@@ -95,23 +108,11 @@ function uniformSeeds(F: Vec3, bounds: number, planeOnly: boolean): Vec3[] {
   e1[1] /= l1;
   e1[2] /= l1;
   const e2: Vec3 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
-  const out: Vec3[] = [];
-  const m = planeOnly ? 9 : 5;
-  const step = (bounds * 1.6) / (m - 1);
-  for (let i = 0; i < m; i++) {
-    for (let j = 0; j < (planeOnly ? 1 : m); j++) {
-      const a = -bounds * 0.8 + i * step;
-      const b = planeOnly ? 0 : -bounds * 0.8 + j * step;
-      const p: Vec3 = [e1[0] * a + e2[0] * b, e1[1] * a + e2[1] * b, e1[2] * a + e2[2] * b];
-      if (planeOnly) {
-        // keep the seed row in the horizontal plane y = 0
-        const horiz: Vec3 = Math.abs(n[1]) > 0.99 ? [a, 0, 0] : [-n[2] * a, 0, n[0] * a];
-        const hl = Math.hypot(-n[2], n[0]) || 1;
-        p[0] = horiz[0] / hl;
-        p[1] = 0;
-        p[2] = horiz[2] / hl;
-      }
-      out.push(p);
+  for (let i = 0; i < 5; i++) {
+    for (let j = 0; j < 5; j++) {
+      const a = at(i, 5);
+      const b = at(j, 5);
+      out.push([e1[0] * a + e2[0] * b, e1[1] * a + e2[1] * b, e1[2] * a + e2[2] * b]);
     }
   }
   return out;
