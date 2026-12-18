@@ -64,7 +64,9 @@ function drift(s: ParticleState, k: Constants, dt: number): void {
 
 /**
  * One relativistic Boris step, second order. dt > 0: kick then drift; dt < 0: drift then kick, which is the
- * exact inverse of the dt > 0 step up to round-off. Static fields: symplectic, |u| conserved by the rotation.
+ * exact inverse of the dt > 0 step up to round-off. The magnetic rotation conserves |u|. With B = 0 the
+ * step is Störmer–Verlet, which is symplectic; with B it is not symplectic in general (Qin et al. 2013
+ * show the non-relativistic scheme preserves phase-space volume instead).
  */
 export function borisStep(s: ParticleState, src: FieldSources, k: Constants, dt: number): void {
   if (dt >= 0) {

@@ -117,9 +117,10 @@ interface Integral2D {
 }
 
 /**
- * ∫₀^π∫₀^{2π} f(θ, φ) dφ dθ by nested adaptive Gauss–Kronrod. The inner tolerance is tol/(8π) and the
- * outer tol/2; the reported error is outer error + π·(largest inner error), a rigorous-style bound
- * on what the estimates claim.
+ * ∫₀^θmax∫₀^{2π} f(θ, φ) dφ dθ (θmax = π: the whole sphere) by nested adaptive Gauss–Kronrod. The
+ * inner tolerance is tol/(8·θmax), so the inner errors add at most tol/8 to the outer integral; the
+ * outer tolerance is tol/2. The reported error is outer error + θmax·(largest inner error), a
+ * rigorous-style bound on what the estimates claim.
  */
 function integrateSphere(
   f: (theta: number, phi: number) => number,

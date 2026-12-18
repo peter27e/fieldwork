@@ -197,6 +197,19 @@ describe('traceFieldLine: electric field', () => {
     expect(norm(pts[pts.length - 1])).toBeLessThan(0.01);
   });
 
+  it("a line starting outside the cube ends 'bounds' at once, with no point behind its start", () => {
+    // A ball near a face of the workspace can stick out of it, so seeds on its surface can lie
+    // outside. Such a line has nothing inside the cube from its start onwards; the boundary root
+    // search assumes an inside start (g(0) < 0) and, without one, lands on the face *behind* the
+    // start, against the tracing direction (here at (12, −1.67, 0) for E ∝ (0.3, 1, 0)).
+    const src = sources([], [], [0.3, 1, 0]);
+    const start: Vec3 = [12.5, 0, 0];
+    const line = traceFieldLine(src, k, start, options({ bounds: 12 }));
+    expect(line.end).toBe('bounds');
+    expect(line.count).toBe(1);
+    expect([line.points[0], line.points[1], line.points[2]]).toEqual(start);
+  });
+
   it('respects maxPoints', () => {
     const c: PointCharge = { pos: [0, 0, 0], q: 1, radius: 0.1 };
     const line = traceFieldLine(sources([c]), k, [0, 0.1, 0], options({ maxPoints: 5, bounds: 1e6, maxLength: 1e6 }));
@@ -231,6 +244,33 @@ describe('traceFieldLine: magnetic field', () => {
       // Once round: the swept angle is 2π up to at most one step, in the right-hand sense.
       expectNear(swept, direction * 2 * Math.PI, hmax / rho0 + 1e-9, 'swept angle');
       expect(norm(sub(pts[pts.length - 1], start))).toBeLessThanOrEqual(1.01 * hmax + 1e-9);
+    }
+  });
+
+  it("a curved line cut short by maxLength ends 'length' at arc length maxLength", () => {
+    // Circle of radius ρ₀ = 1 about a wire: |B| = μ₀I/(2πρ₀) ≈ 0.16 everywhere on it, far from
+    // any null. maxLength < 2π, so the line cannot close; its end must be 'length', and the end
+    // point must sit at arc length s = maxLength (dx/ds = B̂ has the arc length as parameter), i.e.
+    // at swept angle maxLength/ρ₀.
+    const w: Wire = { point: [0, 0, 0], dir: [0, 0, 1], current: 1, radius: 0.05 };
+    const src = sources([], [w]);
+    const rho0 = 1;
+    const start: Vec3 = [rho0, 0, 0.3];
+    const tol = 1e-8;
+    for (const maxLength of [1, 3, 3.7, 5]) {
+      const line = traceFieldLine(src, k, start, options({ field: 'B', tol, maxLength }));
+      expect(line.end, `maxLength = ${maxLength}`).toBe('length');
+      const pts = pointsOf(line);
+      let swept = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const a = Math.atan2(pts[i][1], pts[i][0]) - Math.atan2(pts[i - 1][1], pts[i - 1][0]);
+        swept += a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+      }
+      // The end point is the numerical solution at s = maxLength, so its along-track error is the
+      // accumulated position error, bounded by driftBudget (|∇(ρ₀·angle)| = 1 on the circle).
+      // A chord-length count instead overshoots by Σ(h − chord) ≈ Σ h³/(24ρ₀²) ≈ 4e-3 at
+      // maxLength = 3, three orders above this budget.
+      expectNear(rho0 * swept, maxLength, driftBudget(line, pts, tol, () => 1), `arc length, maxLength = ${maxLength}`);
     }
   });
 

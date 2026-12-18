@@ -20,13 +20,19 @@ export interface FieldLine {
 }
 
 const DEFAULT_MAX_POINTS = 20000;
+/** 'null' when |F| ≤ NULL_REL · Σ|Fᵢ| (the sum of the magnitudes of the individual contributions). */
 const NULL_REL = 1e-6;
+/** A step is at most this fraction of the distance to the nearest source (not below its radius) … */
+const SOURCE_STEP_FRACTION = 0.2;
+/** … and at most this fraction of `bounds`, so lines far from every source are still drawn smoothly. */
+const BOUNDS_STEP_FRACTION = 1 / 8;
 
 /**
  * Traces dx/ds = ±F/|F| with adaptive Dormand–Prince 5(4): per-step max-norm position error ≤ tol
  * (local error of the embedded solution, 5th-order accurate result kept), step also limited to
  * 0.2× the distance to the nearest source so curved lines stay well resolved. Terminal steps
  * (bounds, absorbing ball, maxLength) are shortened by root-finding so the line ends on the boundary.
+ * A line that starts outside the bounds cube is just its start point, ending 'bounds'.
  */
 export function traceFieldLine(
   src: FieldSources,
@@ -96,9 +102,9 @@ export function traceFieldLine(
     }
     return s;
   };
-  /** Largest allowed step: 0.2 × distance to the nearest source (not below its radius). */
+  /** Largest allowed step: SOURCE_STEP_FRACTION × distance to the nearest source, ≤ BOUNDS_STEP_FRACTION × bounds. */
   const stepCap = (y: Float64Array): number => {
-    let r = opts.bounds / 8 / 0.2;
+    let r = Infinity;
     if (isE) {
       for (const c of src.charges) {
         const d = Math.max(Math.hypot(y[0] - c.pos[0], y[1] - c.pos[1], y[2] - c.pos[2]), c.radius);
@@ -114,7 +120,7 @@ export function traceFieldLine(
         if (d < r) r = d;
       }
     }
-    return 0.2 * r;
+    return Math.min(SOURCE_STEP_FRACTION * r, BOUNDS_STEP_FRACTION * opts.bounds);
   };
 
   const y = Float64Array.of(start[0], start[1], start[2]);
@@ -128,6 +134,9 @@ export function traceFieldLine(
   push(sx, sy, sz);
 
   const maxAbs = (a: Float64Array): number => Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2]));
+  // A start outside the cube (a seed on a ball that sticks out of it) has no part inside: end at
+  // once. The boundary search below needs an inside start and would otherwise land behind it.
+  if (maxAbs(y) > opts.bounds) return finish('bounds');
 
   /** Root of g(h) on (0, hHi] where g(0) < 0 ≤ g(hHi), by Illinois false position; leaves yt = y(h*). */
   const shorten = (g: (v: Float64Array) => number, hHi: number, gHi: number, absTol: number): void => {
@@ -167,10 +176,13 @@ export function traceFieldLine(
     const sc = fieldScale(y);
     if (field(y) <= NULL_REL * sc) return finish('null');
     if (count >= maxPoints) return finish('length');
-    if (s >= opts.maxLength) return finish('length');
+    // s is the arc-length parameter of the ODE; the last step is cut to land on maxLength, so the
+    // remainder after it is round-off, which must not be mistaken for a step-size collapse below.
+    const remaining = opts.maxLength - s;
+    if (remaining <= hMin) return finish('length');
 
     const hc = stepCap(y);
-    let hTry = Math.min(h, hc, opts.maxLength - s);
+    let hTry = Math.min(h, hc, remaining);
     if (hTry < hMin) return finish('null');
     y0.set(y);
     dopri5Step(f, 0, y0, hTry, yn, err);
@@ -187,7 +199,7 @@ export function traceFieldLine(
       for (const c of src.charges) {
         if (dir * c.q < 0) {
           const d = Math.hypot(yn[0] - c.pos[0], yn[1] - c.pos[1], yn[2] - c.pos[2]);
-          if (d < c.radius && (!absorb || d / c.radius < 1)) {
+          if (d < c.radius) {
             absorb = { cx: c.pos[0], cy: c.pos[1], cz: c.pos[2], a: c.radius };
             break;
           }
@@ -237,7 +249,9 @@ export function traceFieldLine(
     }
 
     y.set(yn);
-    s += seg;
+    // Advance the parameter by the step, not by the chord: |dx/ds| = 1, so the step is the arc
+    // length; the chord is shorter by ≈ h³·κ²/24, and counting chords let s lag behind maxLength.
+    s += hTry;
     push(y[0], y[1], y[2]);
     h = hTry * grow;
   }

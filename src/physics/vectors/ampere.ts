@@ -61,6 +61,18 @@ const P: Vec3 = [0, 0, 0];
 const T: Vec3 = [0, 0, 0];
 const B: Vec3 = [0, 0, 0];
 
+/** Is the in-plane point centre + (px, py, pz) inside the loop? The loop is star-shaped about its centre. */
+function insideLoop(l: ClosedLoop, e1: Vec3, e2: Vec3, px: number, py: number, pz: number): boolean {
+  const u = (px * e1[0] + py * e1[1] + pz * e1[2]) / l.stretch[0];
+  const v = (px * e2[0] + py * e2[1] + pz * e2[2]) / l.stretch[1];
+  return Math.hypot(u, v) < l.radius * radialAt(l, Math.atan2(v, u));
+}
+
+/** Samples of the loop curve, tested for their distance to a wire's axis. */
+const CURVE_SAMPLES = 1024;
+/** Samples of the rim of a wire's cross-section in the loop plane, tested for being inside the loop. */
+const RIM_SAMPLES = 256;
+
 /**
  * Circulation ∮B·dX = ∫₀^{2π} B(X(t))·X′(t) dt by adaptive Gauss–Kronrod G7/K15 (default tol 1e-9,
  * absolute). errorEstimate is the quadrature's own |K15 − G7| sum; never computed from the current.
@@ -90,6 +102,11 @@ export function magneticCirculation(
  * (if its axis pierces the loop's interior) or 0. If the loop meets a wire's cross-section (`cut`),
  * the enclosed part is I/(π·a²)·(dir·n)·area(region ∩ cross-section), computed by polar-in-plane
  * quadrature with analytic radial integral (≈1e-9 relative).
+ * A cut is detected two ways, by sampling: a point of the loop curve inside the wire (catches a thin
+ * part of the loop reaching into the wire), or rim points of the cross-section (the ellipse where the
+ * wire meets the loop plane) on both sides of the curve (catches a large loop whose curve samples
+ * are farther apart than the wire is thick). Only a sliver cut off by less than about one rim
+ * sample spacing, or by a loop feature thinner than the curve sample spacing, can be missed.
  */
 export function enclosedCurrent(l: ClosedLoop, src: FieldSources): { current: number; cut: boolean } {
   const [e1, e2] = planeBasis(l.normal);
@@ -104,9 +121,8 @@ export function enclosedCurrent(l: ClosedLoop, src: FieldSources): { current: nu
     const a = w.radius;
     // Does the loop curve enter the wire's cross-section? (dense sampling of the distance to the axis)
     let minRho = Infinity;
-    const N = 1024;
-    for (let i = 0; i < N; i++) {
-      loopPoint(l, (TWO_PI * i) / N, P);
+    for (let i = 0; i < CURVE_SAMPLES; i++) {
+      loopPoint(l, (TWO_PI * i) / CURVE_SAMPLES, P);
       const dx = P[0] - w.point[0];
       const dy = P[1] - w.point[1];
       const dz = P[2] - w.point[2];
@@ -114,7 +130,44 @@ export function enclosedCurrent(l: ClosedLoop, src: FieldSources): { current: nu
       const rho = Math.hypot(dx - al * w.dir[0], dy - al * w.dir[1], dz - al * w.dir[2]);
       if (rho < minRho) minRho = rho;
     }
-    if (minRho < a) {
+    // Where the axis pierces the plane, relative to the loop centre (none if the wire is parallel to it).
+    const pierces = Math.abs(dn) >= 1e-300;
+    let ax = 0;
+    let ay = 0;
+    let az = 0;
+    if (pierces) {
+      const s = ((l.center[0] - w.point[0]) * n[0] + (l.center[1] - w.point[1]) * n[1] + (l.center[2] - w.point[2]) * n[2]) / dn;
+      ax = w.point[0] + s * w.dir[0] - l.center[0];
+      ay = w.point[1] + s * w.dir[1] - l.center[1];
+      az = w.point[2] + s * w.dir[2] - l.center[2];
+    }
+    let cutHere = minRho < a;
+    if (!cutHere && pierces) {
+      // Rim of the cross-section in the plane: an ellipse with semi-axis a/|dn| along m₁ (the in-plane
+      // part of dir) and a along m₂ = n × m₁; its points are at distance a from the axis.
+      let m1x = w.dir[0] - dn * n[0];
+      let m1y = w.dir[1] - dn * n[1];
+      let m1z = w.dir[2] - dn * n[2];
+      const m1n = Math.hypot(m1x, m1y, m1z);
+      if (m1n > 1e-12) {
+        m1x /= m1n;
+        m1y /= m1n;
+        m1z /= m1n;
+      } else {
+        [m1x, m1y, m1z] = e1; // wire ⟂ plane: the rim is a circle, any in-plane m₁ will do
+      }
+      const m2x = n[1] * m1z - n[2] * m1y;
+      const m2y = n[2] * m1x - n[0] * m1z;
+      const m2z = n[0] * m1y - n[1] * m1x;
+      const a1 = a / Math.abs(dn);
+      const centreIn = insideLoop(l, e1, e2, ax, ay, az);
+      for (let i = 0; i < RIM_SAMPLES && !cutHere; i++) {
+        const c = a1 * Math.cos((TWO_PI * i) / RIM_SAMPLES);
+        const s = a * Math.sin((TWO_PI * i) / RIM_SAMPLES);
+        if (insideLoop(l, e1, e2, ax + c * m1x + s * m2x, ay + c * m1y + s * m2y, az + c * m1z + s * m2z) !== centreIn) cutHere = true;
+      }
+    }
+    if (cutHere) {
       cut = true;
       // Projection onto the plane ⟂ dir of the in-plane vectors.
       const wx = l.center[0] - w.point[0];
@@ -133,17 +186,49 @@ export function enclosedCurrent(l: ClosedLoop, src: FieldSources): { current: nu
       proj(wx, wy, wz, p0);
       proj(e1[0], e1[1], e1[2], q1);
       proj(e2[0], e2[1], e2[2], q2);
+      // The ray from the loop centre at polar angle t, projected ⟂ dir: ρ(σ) = p0 + σ·v(t).
+      const ray = (t: number): void => {
+        const c = Math.cos(t);
+        const s = Math.sin(t);
+        v[0] = R * (sx * c * q1[0] + sy * s * q2[0]);
+        v[1] = R * (sx * c * q1[1] + sy * s * q2[1]);
+        v[2] = R * (sx * c * q1[2] + sy * s * q2[2]);
+      };
+      const C = p0[0] * p0[0] + p0[1] * p0[1] + p0[2] * p0[2] - a * a; // < 0: loop centre inside the wire
+      // Only rays that meet the cross-section contribute. An adaptive rule over all of [0, 2π] can miss a
+      // thin wire's narrow window entirely (all 15 nodes give 0, so does the error estimate), so integrate
+      // over that window alone. If the loop centre lies outside the wire, the rays that meet the convex
+      // cross-section form one interval of t around the direction of its centre (where the axis pierces
+      // the plane); its ends are found by bisection on "the forward ray meets the cylinder".
+      let tLo = 0;
+      let tHi = TWO_PI;
+      if (C > 0 && pierces) {
+        const tc = Math.atan2((ax * e2[0] + ay * e2[1] + az * e2[2]) / sy, (ax * e1[0] + ay * e1[1] + az * e1[2]) / sx);
+        const meets = (t: number): boolean => {
+          ray(t);
+          const Bq = p0[0] * v[0] + p0[1] * v[1] + p0[2] * v[2];
+          return Bq < 0 && Bq * Bq - (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * C > 0;
+        };
+        // meets(tc) holds and meets(tc ± π) fails (that ray points away from the cross-section).
+        let inLo = tc;
+        let inHi = tc;
+        tLo = tc - Math.PI;
+        tHi = tc + Math.PI;
+        for (let i = 0; i < 64; i++) {
+          const mLo = 0.5 * (inLo + tLo);
+          if (meets(mLo)) inLo = mLo;
+          else tLo = mLo;
+          const mHi = 0.5 * (inHi + tHi);
+          if (meets(mHi)) inHi = mHi;
+          else tHi = mHi;
+        }
+      }
       const area = adaptiveGK(
         (t) => {
-          const c = Math.cos(t);
-          const s = Math.sin(t);
-          // ρ(σ) = p0 + σ·R·(sx·c·q1 + sy·s·q2); points with |ρ| < a form [σ1, σ2].
-          v[0] = R * (sx * c * q1[0] + sy * s * q2[0]);
-          v[1] = R * (sx * c * q1[1] + sy * s * q2[1]);
-          v[2] = R * (sx * c * q1[2] + sy * s * q2[2]);
+          // Points of the ray with |ρ(σ)| < a form [σ1, σ2]; the loop region is σ ≤ r(t).
+          ray(t);
           const A = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
           const Bq = p0[0] * v[0] + p0[1] * v[1] + p0[2] * v[2];
-          const C = p0[0] * p0[0] + p0[1] * p0[1] + p0[2] * p0[2] - a * a;
           const rmax = radialAt(l, t);
           let lo: number;
           let hi: number;
@@ -160,22 +245,14 @@ export function enclosedCurrent(l: ClosedLoop, src: FieldSources): { current: nu
           }
           return hi > lo ? 0.5 * (hi * hi - lo * lo) : 0;
         },
-        0,
-        TWO_PI,
+        tLo,
+        tHi,
         1e-10 * Math.max(1e-3, Math.PI * a * a / (R * R * sx * sy)),
       ).value;
       // dA = R²·sx·sy·σ dσ dt
       current += ((w.current * dn) / (Math.PI * a * a)) * R * R * sx * sy * area;
-    } else {
-      if (Math.abs(dn) < 1e-300) continue;
-      const s = ((l.center[0] - w.point[0]) * n[0] + (l.center[1] - w.point[1]) * n[1] + (l.center[2] - w.point[2]) * n[2]) / dn;
-      const px = w.point[0] + s * w.dir[0] - l.center[0];
-      const py = w.point[1] + s * w.dir[1] - l.center[1];
-      const pz = w.point[2] + s * w.dir[2] - l.center[2];
-      const u = (px * e1[0] + py * e1[1] + pz * e1[2]) / sx;
-      const vv = (px * e2[0] + py * e2[1] + pz * e2[2]) / sy;
-      const t = Math.atan2(vv, u);
-      if (Math.hypot(u, vv) < R * radialAt(l, t)) current += dn > 0 ? w.current : -w.current;
+    } else if (pierces && insideLoop(l, e1, e2, ax, ay, az)) {
+      current += dn > 0 ? w.current : -w.current;
     }
   }
   return { current, cut };

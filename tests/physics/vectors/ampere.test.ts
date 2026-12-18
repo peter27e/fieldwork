@@ -53,6 +53,22 @@ function clearance(l: ClosedLoop, w: Wire): number {
   return m;
 }
 
+/**
+ * Area of a disk of radius a whose centre is at distance d from the centre of a circle of radius R,
+ * inside that circle (|d − R| < a), as two circular segments cut off by the common chord: x = distance
+ * from the circle's centre to the chord, h = half the chord. Written so that nothing cancels for
+ * a ≪ R (R − x and d − x in closed form); θ − sin θ·cos θ ≈ ⅔θ³ then loses only ε/θ² relative.
+ */
+function diskInsideCircle(R: number, a: number, d: number): number {
+  const delta = d - R;
+  const x = R - (a * a - delta * delta) / (2 * d);
+  const dx = (delta * (d + R) + a * a) / (2 * d); // d − x
+  const h = Math.sqrt(((a * a - delta * delta) / (2 * d)) * (R + x));
+  const t1 = Math.atan2(h, x);
+  const t2 = Math.atan2(h, dx);
+  return R * R * (t1 - (h / R) * (x / R)) + a * a * (t2 - (h / a) * (dx / a));
+}
+
 const sources = (wires: Wire[], uniformB: Vec3 = [0, 0, 0]): FieldSources => ({
   charges: [{ pos: [0.1, 0.1, 0.1], q: 3, radius: 0.1 }], // a charge, which must not matter
   wires,
@@ -265,5 +281,48 @@ describe('enclosedCurrent', () => {
     expectNear(r.current, (4 * 0.09) / 0.25, 1e-6 * 4, 'partial current');
     const half: ClosedLoop = { center: [0.5, 0, 0], normal: [0, 0, 1], radius: 0.5, stretch: [1, 1], bumps: [] };
     expect(enclosedCurrent(half, sources([w])).cut).toBe(true);
+  });
+
+  it('returns the enclosed part of a thin wire wherever it crosses the loop (narrow integrand)', () => {
+    // The Vectors mode's defaults: loop R = 2.5 (normal +y), wire radius a = 0.12 along the normal.
+    // Seen from the loop centre the wire covers only ≈ 2a/R ≈ 0.1 rad of the 2π of polar angle, so a
+    // quadrature over all angles must find that window before it can integrate over it.
+    const loop: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: 2.5, stretch: [1, 1], bumps: [] };
+    const R = 2.5;
+    const a = 0.12;
+    const I = 1;
+    for (const t of [0.3, 1, 2, 3, 4.4, 5.9]) {
+      const onCurve = loopPoint(loop, t);
+      for (const delta of [0, 0.08, -0.08]) {
+        const d = R + delta;
+        const w: Wire = { point: scale(onCurve, d / R), dir: [0, 1, 0], current: I, radius: a };
+        const r = enclosedCurrent(loop, sources([w]));
+        expect(r.cut, `t = ${t}, δ = ${delta}`).toBe(true);
+        // Same accuracy target as the cut case above (the UI compares μ₀·I_enc with Γ to 6 digits);
+        // the reference is good to ~1e-12 here (θ ≈ 0.05 in diskInsideCircle).
+        expectNear(r.current, (I * diskInsideCircle(R, a, d)) / (Math.PI * a * a), 1e-6 * I, `I_enc, t = ${t}, δ = ${delta}`);
+      }
+    }
+  });
+
+  it('flags a thin wire crossed by a large loop between two curve samples', () => {
+    // Slider extremes of the Vectors mode: loop size R = 8 with stretch 2.5 on both axes (a circle of
+    // radius 20), wire radius a = 0.05. Evenly spaced samples of the curve, N of them, are 2π·20/N
+    // apart, more than 2a for N < 1257, so a wire can sit between two samples without touching any.
+    // The axis lies at the polar angle halfway between the samples of a 1024-point sampling, at
+    // distance d = 20 + δ from the centre: on the curve (δ = 0) and grazing it from either side.
+    const loop: ClosedLoop = { center: [0, 0, 0], normal: [0, 0, 1], radius: 8, stretch: [2.5, 2.5], bumps: [] };
+    const R = 20;
+    const a = 0.05;
+    const I = 4;
+    const mid = loopPoint(loop, Math.PI / 1024);
+    for (const delta of [0, 0.04, -0.04]) {
+      const d = R + delta;
+      const w: Wire = { point: scale(mid, d / R), dir: [0, 0, 1], current: I, radius: a };
+      const r = enclosedCurrent(loop, sources([w]));
+      expect(r.cut, `δ = ${delta}`).toBe(true);
+      // Same 1e-6·I target as above; the reference loses ε/θ² ≈ 4e-11 relative (θ ≈ 2.5e-3).
+      expectNear(r.current, (I * diskInsideCircle(R, a, d)) / (Math.PI * a * a), 1e-6 * I, `I_enc, δ = ${delta}`);
+    }
   });
 });

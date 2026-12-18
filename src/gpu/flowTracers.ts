@@ -16,6 +16,11 @@ import {
 
 export type TracerField = 'E' | 'B';
 
+/** Midpoint substeps per update at most: the bound of the shader's step loop. */
+const MAX_TRACER_SUBSTEPS = 8;
+/** Arc length per midpoint substep (cm) that update() aims for before hitting MAX_TRACER_SUBSTEPS. */
+const TRACER_SUBSTEP_CM = 0.04;
+
 export interface FlowTracersOptions {
   /** Texture side; side² tracers. */
   side: number;
@@ -80,7 +85,7 @@ void main() {
   bool respawn = age < 0.0 || age > lifeOf(slot);
   if (!respawn) {
     // Midpoint rule for dx/ds = F̂(x) at a fixed visual speed.
-    for (int j = 0; j < 8; ++j) {
+    for (int j = 0; j < ${MAX_TRACER_SUBSTEPS}; ++j) {
       if (j >= uSub) break;
       vec3 F1 = fieldF(p);
       float m1 = length(F1);
@@ -266,7 +271,7 @@ export class FlowTracers {
     const dt = Math.min(Math.max(dtSeconds, 0), 0.1);
     if (dt === 0) return;
     const ds = this.speed * dt;
-    const sub = Math.min(8, Math.max(1, Math.ceil(ds / 0.04)));
+    const sub = Math.min(MAX_TRACER_SUBSTEPS, Math.max(1, Math.ceil(ds / TRACER_SUBSTEP_CM)));
     const u = this.updateUniforms;
     u.uDt!.value = dt;
     u.uStep!.value = ds / sub;
