@@ -17,6 +17,8 @@ export interface FW {
   /** No queued steps and no unfinished work in the mode (field worker, throttled overlays, GPU steps). */
   settled(): boolean;
   quality(p: 'auto' | 'low' | 'medium' | 'high' | 'ultra'): void;
+  /** Camera at `position` looking at `target` (world units), closer than orbiting allows. */
+  camera(position: [number, number, number], target: [number, number, number]): void;
 }
 
 /**

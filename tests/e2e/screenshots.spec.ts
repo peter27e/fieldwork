@@ -61,4 +61,14 @@ test('screenshots of every scene', async ({ page }) => {
   await fw(page, (f) => f.home());
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${DIR}/${String(i++).padStart(2, '0')}-flying-out.png` });
+
+  // VISION.md, "holds up close": the default scene from 0.84 cm beside the +2 nC charge at
+  // (−3, 0, 0), looking at the −2 nC charge at (3, 0, 0). Taken last, so the shots above keep their numbers.
+  await waitState(page, 'home');
+  await fw(page, (f) => f.enter('vectors'));
+  await waitState(page, 'mode');
+  await fw(page, (f) => f.camera([-3.6, 0.3, 0.5], [3, 0, 0]));
+  await page.mouse.move(10, box.height - 10);
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${DIR}/${String(i++).padStart(2, '0')}-up-close.png` });
 });

@@ -22,6 +22,9 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - `src/render/`: shared Three.js helpers (bloom, colour maps, lines, typography)
 - `src/app/`: loop, router, transitions, quality manager, GPU resource tracker
 - `src/modes/`: one folder per mode, each implementing the `Mode` interface in `src/modes/mode.ts`
+- `src/modes/<mode>/sim/`: the mode's simulation with no view (scene state, stepping, judging, save/load,
+  "field/force at a point"); imports only `src/physics/` and its own folder (enforced by
+  `tests/unit/layering.test.ts`). The rest of the mode folder adapts it to screen, pointer and UI (VISION.md)
 - `src/ui/`: shared interface (plain TypeScript + small signals store, no framework)
 - `tests/physics/`, `tests/unit/`: Vitest; `tests/gpu/`, `tests/e2e/`: Playwright
 - `docs/contracts/`: API contracts written before tests and solvers
@@ -55,6 +58,10 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Field lines, equipotentials and the Gauss/Ampère integrals run in a Web Worker
   (`src/modes/vectors/fieldWorker.ts`) so dragging stays smooth.
 - Flow tracers are labelled an illustration (direction only), never presented as particles.
+- Vectors is split for VISION.md: `VectorsSim` (`sim/vectorsSim.ts`) runs headless in a `Region`
+  (centre, half-size in cm, `worldPerCm` as a named visual scale); `VectorsView` is a `THREE.Group`
+  placed by the region that only reads the sim; `VectorsMode` owns camera, orbit controls, worker,
+  pointer, selection and UI, and passes quality in as `VectorsDetail`. Later modes follow this pattern.
 
 ## Agent workflow
 - Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second

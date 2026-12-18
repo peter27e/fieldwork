@@ -24,10 +24,23 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 Milestone 1: Foundation + Vectors. **Code complete, waiting for your try-out** (point 6 below).
-As of 2026-12-18, after merging the bug-sweep work: typecheck clean; `npm test` 300/300; e2e and
-GPU suites not yet re-run on the merged code (first item of "Exact next step"). Before the merges:
-`npm run test:gpu` 66/66, `npm run test:e2e` 12/12, `npm run build` succeeds. Points 1–5 are met;
-point 6 needs you. Proposed next: `docs/plans/vision-alignment.md` (waiting for your OK).
+As of 2026-12-18 on `main` (3a6521b): typecheck clean, `npm test` 300/300, `npm run test:gpu` 66/66,
+`npm run test:e2e` 16/16, build succeeds. On branch `vision-alignment` (the refactor below, not yet
+merged): `npm test` 313/313, GPU 66/66, e2e 16/16, build succeeds. Points 1–5 are met; point 6 needs you.
+
+### Game readiness (milestone 1, Vectors), as of 2026-12-18
+- Reuse as is: `VectorsSim` runs headless in a `Region` (centre, half-size, `worldPerCm`) and answers
+  `fieldAt` / `fieldAtWorld` / `forceOn` at any point, steps particles, judges challenges and saves
+  and loads (format `v: 1`). `VectorsView` is one `THREE.Group` placed by the region; picking takes
+  a ray and a camera, not pixels. Quality comes in as `VectorsDetail`.
+- Holds up close (`shots/26-up-close.png`, camera 0.84 cm from the +2 nC charge): field lines and
+  labels stay sharp; the probe still lands on the charge (hit point 0.25 cm from its centre, its radius).
+- Hard in first person: up close the charge's halo sprite becomes a flat white disc over a quarter
+  of the screen (no sense of a ball); equipotential surfaces show flat facets (marching cubes at
+  72³ over 24 cm, cells of 0.33 cm); the slice heat map shows square texels (192 px over 24 cm,
+  0.125 cm each). Editing assumes an orbit camera (placing on the work plane). One region per sim;
+  several regions at once are untested. Recorded only, not fixed (plan item 6).
+- Frame time: pending your fps reading on real hardware (headless runs use SwiftShader, a CPU renderer).
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -222,6 +235,16 @@ world (specifics undecided).
     `pick` now takes the camera). Unit 312/312; e2e smoke, challenges, controls 11/11.
   - Task 5: quality comes in as `VectorsDetail { simScale, isoResolution }` (`view.setDetail`,
     `detailFor(quality)` in the mode); neither the sim nor the view reads app state. Unit 313/313.
+  - Task 6, checked against the baseline: typecheck clean, `npm test` 313/313 (baseline 300 + 13 new),
+    `test:gpu` 66/66, `test:e2e` 16/16 (7.9 min), build succeeds. GPU memory after 1 and 21 mode
+    switches: 18 geometries / 32 textures / 21 programs, the same as the baseline. All 32
+    "visibly changes" fractions of the controls check equal the baseline's to three decimals.
+    Screenshots: two runs of the baseline against each other give the noise floor (animated
+    tracers, beam, portal previews, starfield); the branch stays at it in every shot except one
+    thing: the "Conserved & checks" panel draws 1 px higher (1007 px). The DOM layout is identical
+    to 0.001 px in the same run, so this is Chromium's pixel snapping of a composited layer, not a
+    layout change. New shot `26-up-close.png` through a test-only debug call
+    `__fieldwork.camera(position, target)` (`Mode.setCamera`, optional): no existing hook could move the camera.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -239,7 +262,7 @@ Decisions taken while you were away that you should check.
 - `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
   module. Tests and solvers are both written against it. Read it before touching `src/physics/`.
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
-  (enforced by `tests/unit/layering.test.ts`). Present: `core/vec3.ts`, `vectors/types.ts`. Missing: the rest.
+  (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
   `labels.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
 - `src/gpu/`: GPU versions of heavy solvers (Boris swarm, flow tracers, GLSL fields), merged from `wip/gpu`.
@@ -250,10 +273,15 @@ Decisions taken while you were away that you should check.
 - `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
 - `src/modes/home/`: home screen (`home.ts`) and the six live portal previews (`previews.ts`).
 - `src/modes/vectors/`: Vectors mode.
-  - `vectorsMode.ts`: controller (state, time stepping, editing, controls, formulas, legends, diagnostics, challenges).
-  - `vectorsView.ts`: Three.js visuals. `fieldWorker.ts`: field lines, equipotentials, Gauss/Ampère integrals in a Web Worker.
-  - `particlesSim.ts`: CPU test particles. `sliceOverlay.ts`: heat maps. `model.ts`: scene types.
-  - `presets.ts`: presets and challenge setups. `content.ts`: explanation texts.
+  - `sim/`: the simulation with no view, imports only `src/physics/` (layering test).
+    `vectorsSim.ts` (`VectorsSim`: objects, constants, fixed step, particles, challenge judging,
+    save/load, `fieldAt` / `forceOn`), `region.ts` (`Region`, `toLocal` / `toWorld`), `model.ts`
+    (scene types), `presets.ts` (presets and challenge setups), `particlesSim.ts` (CPU test
+    particles), `fieldCompute.ts` (field lines, equipotentials, integrals; run by the worker).
+  - `vectorsMode.ts`: adapter (camera, orbit controls, scene, worker, pointer editing, selection,
+    controls, formulas, legends, diagnostics, UI side of challenges).
+  - `vectorsView.ts`: `VectorsView`, a `THREE.Group` placed by the region with every visual.
+    `fieldWorker.ts`: runs `fieldCompute` in a Web Worker. `sliceOverlay.ts`: heat maps. `content.ts`: explanation texts.
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).
@@ -313,15 +341,12 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Re-run `npm run test:e2e` and `npm run test:gpu`: the merged review work (`38fa383`…`ca7299a`)
-   passed typecheck and `npm test` 300/300, but the full e2e run was still going when the session
-   closed (see the last log line for its result, if any).
+1. Vision alignment: done on branch `vision-alignment` (plan
+   `docs/plans/2026-12-18-vision-alignment-implementation.md`, all 6 tasks), checked against the
+   baseline; whole-branch review next, then merge with the user's OK.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. Vision alignment, approved by the user and to be done first: follow
-   `docs/plans/2026-12-18-vision-alignment-implementation.md` (split a `VectorsSim` free of DOM,
-   camera and mouse; world-point probe and placement; a region instead of the global `BOUNDS`; the
-   view as a `THREE.Group`; quality passed in), then items 1–2 above.
+3. Remove the baseline worktree `.claude/worktrees/baseline` after the merge (only needed for comparison).
 4. Still waiting for the user's try-out of milestone 1: `npm run dev`, the fps read-out next to the
    Quality menu (auto and high), and feedback. Don't start milestone 2 before the user's go-ahead.

@@ -214,4 +214,9 @@ export interface Mode {
    * used by the end-to-end tests instead of waiting for screenshots to stop changing.
    */
   settled?(): boolean;
+  /**
+   * Test hook: put the camera at `position` looking at `target` (world units), closer than the
+   * orbit controls normally allow. Used by the end-to-end screenshots to look at a scene up close.
+   */
+  setCamera?(position: [number, number, number], target: [number, number, number]): void;
 }

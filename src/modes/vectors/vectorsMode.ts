@@ -337,6 +337,14 @@ export class VectorsMode implements Mode {
     this.view.resize(width, height, px.width, px.height);
   }
 
+  setCamera(position: [number, number, number], target: [number, number, number]): void {
+    this.camera.position.set(...position);
+    this.orbit.target.set(...target);
+    // the orbit keeps at least minDistance from its target; this view is meant to be closer
+    this.orbit.minDistance = Math.min(this.orbit.minDistance, this.camera.position.distanceTo(this.orbit.target));
+    this.orbit.update();
+  }
+
   settled(): boolean {
     return !this.inFlight && !this.fieldDirty && !this.sliceDirty && !this.objectsDirty && this.gpuPending === 0;
   }
