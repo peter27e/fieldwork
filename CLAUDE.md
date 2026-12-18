@@ -59,6 +59,9 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Field lines, equipotentials and the Gauss/Ampère integrals run in a Web Worker
   (`src/modes/vectors/fieldWorker.ts`) so dragging stays smooth.
 - Flow tracers are labelled an illustration (direction only), never presented as particles.
+- Matrices (milestone 2): `Mat3` is row-major; SVD uses rotations only (U, V ∈ SO(3)) with σ₃ < 0 for
+  a reflection, so it can be played as rotate, stretch, rotate; the spiral challenge is judged by
+  all Re λ < 0 and a complex pair (`flowKind`). API in `docs/contracts/milestone2-physics.md`.
 - Vectors is split for VISION.md: `VectorsSim` (`sim/vectorsSim.ts`) runs headless in a `Region`
   (centre, half-size in cm, `worldPerCm` as a named visual scale); `VectorsView` is a `THREE.Group`
   placed by the region that only reads the sim; `VectorsMode` owns camera, orbit controls, worker,

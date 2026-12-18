@@ -23,7 +23,11 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 1: Foundation + Vectors. **Code complete; tried by you, first feedback fixed; waiting for your go-ahead** (point 6 below).
+Milestone 2: Matrices. **Started 2026-12-18 with the physics contract** (`docs/contracts/milestone2-physics.md`);
+no tests or solvers yet. Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps,
+confirmed the formula-panel fix and gave the go-ahead. Its record follows.
+
+Milestone 1: Foundation + Vectors. **Done** (point 6 below).
 As of 2026-12-18 on `main` (8d1e68d, vision alignment and the formula-panel fix merged): typecheck
 clean, `npm test` 314/314, `npm run test:gpu` 68/68, `npm run test:e2e` 18/18, build succeeds.
 Points 1–5 are met; point 6: fps reported (below), first feedback (formula panel jitter) fixed;
@@ -273,6 +277,13 @@ world (specifics undecided).
   `fix-formula-jitter` (8d1e68d; PROGRESS.md conflict, both entries kept). Merged result: typecheck
   clean, unit 314/314, GPU 68/68, e2e 18/18, build succeeds. Branches and their worktrees removed,
   the baseline worktree too; `main` pushed to GitHub at the user's request.
+- User confirmed the formula fix and gave the go-ahead for milestone 2 ("just the very first part";
+  usage budget low). Written: `docs/contracts/milestone2-physics.md`: `mat3.ts` (row-major `Mat3`,
+  det, charPoly), `core/mesh.ts` (signed volume of the transformed unit cube, the independent check of
+  det), `rotation.ts` (Rodrigues and its inverse), `eigen.ts` (real/complex, defective cases,
+  backward stable), `svd.ts` (U, V rotations, σ₃ carries the reflection, plus `svdPath` for rotate,
+  stretch, rotate), `expm.ts` (Padé scaling and squaring, `flow3`, `flowKind`). Two notes for the
+  user in it: the spiral challenge in 3D, and the SVD sign convention.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -289,6 +300,7 @@ Decisions taken while you were away that you should check.
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
 - `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
   module. Tests and solvers are both written against it. Read it before touching `src/physics/`.
+- `docs/contracts/milestone2-physics.md`: the same for Matrices (`src/physics/matrices/`, `core/mesh.ts`).
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
@@ -380,8 +392,11 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 1 try-out: fps reported (auto 60, high 55–60, ultra 50–60) and the formula-panel
-   jitter fixed; more feedback welcome. Don't start milestone 2 before the user's go-ahead.
+1. Milestone 2, next part: an independent agent writes the physics tests from
+   `docs/contracts/milestone2-physics.md` (`tests/physics/matrices/`, `tests/physics/core/mesh`), a
+   second agent writes the solvers without touching the tests; review and merge. Then plan the mode
+   like the Vectors split (`MatricesSim` headless in a `Region`, a view that only reads it). The user
+   may first want to read the contract's two notes.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
