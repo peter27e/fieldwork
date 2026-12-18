@@ -169,3 +169,35 @@ export const BOUNDS = 12;
 export const MAX_CHARGES = 16;
 export const MAX_WIRES = 8;
 export const MAX_GUNS = 4;
+
+/** Keep a coordinate 0.2 cm inside the workspace. */
+export const clampToBounds = (x: number): number => Math.max(-BOUNDS + 0.2, Math.min(BOUNDS - 0.2, x));
+
+/** The point an object is placed and moved by. */
+export function anchorOf(o: VObject): Vec3 {
+  switch (o.kind) {
+    case 'wire':
+      return o.point;
+    case 'surface':
+    case 'loop':
+    case 'gate':
+      return o.center;
+    default:
+      return o.pos;
+  }
+}
+
+export function setAnchor(o: VObject, p: Vec3): void {
+  switch (o.kind) {
+    case 'wire':
+      o.point = p;
+      break;
+    case 'surface':
+    case 'loop':
+    case 'gate':
+      o.center = p;
+      break;
+    default:
+      o.pos = p;
+  }
+}

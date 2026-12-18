@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmt, fmtSI } from '../../src/ui/dom';
+import { fmt, fmtSI } from '../../src/physics/core/format';
 
 describe('fmt (instrument read-outs)', () => {
   it('shows `digits` significant digits, DIN-style exponent outside [10⁻³, 10⁵)', () => {

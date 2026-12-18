@@ -53,8 +53,18 @@ export interface Harness {
 
 export function harness(): Harness {
   const mode = new VectorsMode();
+  // The scene state lives in `mode.sim` (VectorsSim), the screen side in the mode. A member the sim
+  // has is read and written there, any other on the mode, so tests reach both through one name.
+  const owner = (key: PropertyKey): object => (key in mode.sim ? mode.sim : mode);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const priv = mode as any;
+  const priv: any = new Proxy(mode, {
+    get: (_m, key) => {
+      const t = owner(key);
+      const v = Reflect.get(t, key);
+      return typeof v === 'function' ? v.bind(t) : v;
+    },
+    set: (_m, key, value) => Reflect.set(owner(key), key, value),
+  });
   const pending: FieldRequest[] = [];
   const commits: string[] = [];
   const toasts: string[] = [];

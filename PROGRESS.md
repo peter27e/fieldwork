@@ -205,6 +205,11 @@ world (specifics undecided).
   in the main folder keeps serving untouched `main` for the user's try-out.
   - Task 1: pure files moved to `src/modes/vectors/sim/` (model, presets, particlesSim,
     fieldCompute); layering test: `src/modes/*/sim/` imports only `src/physics/` and its own folder.
+  - Task 2: `VectorsSim` (`sim/vectorsSim.ts`) holds the objects, constants, CPU particles, fixed
+    step, challenge judging and save/load, and answers `fieldAt(p)` and `forceOn(q, v, p)`; it runs
+    in Node with no stand-ins. `VectorsMode` (1458 → 1158 lines) adapts it to screen, pointer and UI.
+    The pure number formatters moved from `ui/dom.ts` to `physics/core/format.ts` (the sim words its
+    challenge progress with them). Unit 307/307; e2e smoke, challenges, routing 11/11.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

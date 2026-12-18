@@ -1,38 +1,31 @@
 import * as THREE from 'three';
 import { signal } from '../../ui/signals';
-import { fmt, fmtSI } from '../../ui/dom';
+import { fmt, fmtSI } from '../../physics/core/format';
 import type {
   ChallengeSpec, ChallengeStatus, Diagnostic, FormulaSpec, InfoContent, LegendSpec, Mode, ModeContext,
   PaletteItem, ParamGroup, ParamSpec, PresetSpec, ProbeReading, SceneInfo, TimeInfo, ChoiceSpec,
 } from '../mode';
 import type { Vec3 } from '../../physics/core/vec3';
 import { normalize, norm, sub, dot } from '../../physics/core/vec3';
-import { OUR_UNIVERSE, mu0, type Constants, type FieldSources } from '../../physics/vectors/types';
+import { mu0 } from '../../physics/vectors/types';
 import { UNITS, PARTICLES, toSI, fromSI, type ParticleKind } from '../../physics/vectors/units';
-import { electricField, electricPotential, magneticField } from '../../physics/vectors/fields';
-import { isInsideSurface } from '../../physics/vectors/gauss';
 import { planeBasis } from '../../physics/vectors/ampere';
 import { GpuSwarm } from '../../gpu/gpuSwarm';
 import { FlowTracers } from '../../gpu/flowTracers';
 import { colormapTexture } from '../../render/colormapTexture';
 import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
-import { SimParticle } from './sim/particlesSim';
 import { SliceOverlayView } from './sliceOverlay';
 import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
-  BOUNDS, DEFAULT_VIEW, MAX_CHARGES, MAX_GUNS, MAX_WIRES, fieldSources, newId,
+  BOUNDS, DEFAULT_VIEW, MAX_GUNS, anchorOf, clampToBounds, newId, setAnchor,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,
 } from './sim/model';
-import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, TRAP_RADIUS, TRAP_TIME_NS, CYCLOTRON_TARGET_NS, viewWith } from './sim/presets';
+import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, TRAP_RADIUS, viewWith } from './sim/presets';
+import { DT, NULL_CLEARANCE, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
 import { VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
 
-/** Fixed step: 0.25 · (1 cm / c) ≈ 8.34 ps. */
-const DT = 0.25;
-/** 3000 steps per real second at 1× ≈ 25 ns of simulated time per second. */
-const STEPS_PER_SECOND = 3000;
 /** GPU beam substeps per frame are capped; past it the beam runs slower than the clock (reported). */
 const GPU_STEPS_CAP = 480;
-const NULL_CLEARANCE = 0.5;
 const PASSED_KEY = 'fieldwork.vectors.passed';
 
 const ns = (t: number): number => toSI.time(t) * 1e9;
@@ -106,18 +99,11 @@ export class VectorsMode implements Mode {
   private worker!: Worker;
   private trapSphere!: THREE.LineSegments;
 
-  private objects: VObject[] = [];
+  /** The simulation itself; everything else in this class adapts it to the screen, the pointer and the UI. */
+  readonly sim = new VectorsSim({ passed: (id) => this.onPassed(id) });
   private settings: ViewSettings = { ...DEFAULT_VIEW };
-  private k: Constants = { ...OUR_UNIVERSE };
-  private src: FieldSources = fieldSources([]);
-  /** `src` and the constants as JSON, to tell edits that change a field from edits that do not. */
-  private fieldKey = '';
   private selected: string | null = null;
 
-  private sims = new Map<string, SimParticle>();
-  private simKeys = new Map<string, string>();
-  private stopAt = new Map<string, number>();
-  private stepIndex = 0;
   private gpuPending = 0;
   private gpuLagging = false;
   private gunKey = '';
@@ -126,27 +112,15 @@ export class VectorsMode implements Mode {
   private inFlight = false;
   private fieldDirty = true;
   private resp: FieldResponse | null = null;
-  /**
-   * Revision of the objects and constants, bumped by touch(). The worker answers one request at a
-   * time, so `resp` may belong to an older scene (respRev < sceneRev) while the player drags.
-   */
-  private sceneRev = 0;
+  /** Scene revision (`sim.revision`) the request in flight was made for. */
   private requestRev = -1;
-  private respRev = -1;
   private sliceDirty = true;
   private lastSliceAt = 0;
   private objectsDirty = true;
   private lastRender = performance.now();
   private frameNo = 0;
 
-  private challenge: string | null = null;
-  private passed = new Set<string>();
-  private progress = '';
   private palIds: string[] | null = null;
-  /** Flight time (natural units) at which the trap challenge's electron left the sphere. */
-  private trapEscapedAt: number | null = null;
-  /** Cyclotron challenge: turns of the velocity about B, timed lap by lap. */
-  private cyc = newLapTimer();
 
   private drag: DragState | null = null;
   private disposers: (() => void)[] = [];
@@ -190,7 +164,7 @@ export class VectorsMode implements Mode {
     };
     try {
       const saved = JSON.parse(localStorage.getItem(PASSED_KEY) ?? '[]') as string[];
-      for (const id of saved) if (CHALLENGES[id]) this.passed.add(id);
+      for (const id of saved) if (CHALLENGES[id]) this.sim.passed.add(id);
     } catch {
       /* no saved progress */
     }
@@ -208,7 +182,6 @@ export class VectorsMode implements Mode {
     this.trapSphere.geometry.dispose();
     (this.trapSphere.material as THREE.Material).dispose();
     this.view.dispose();
-    this.sims.clear();
   }
 
   currentScene(): string {
@@ -220,76 +193,29 @@ export class VectorsMode implements Mode {
   }
 
   // ------------------------------------------------------------------ scene state
-  private find(id: string | null): VObject | undefined {
-    return id ? this.objects.find((o) => o.id === id) : undefined;
-  }
-
   private bump(): void {
     this.version.value = this.version.peek() + 1;
   }
 
   /** Call after any change to the scene objects or constants. */
   private touch(): void {
-    this.src = fieldSources(this.objects);
-    this.sceneRev++;
+    this.sim.changed();
+    this.afterSimChange();
+  }
+
+  /** The sim changed: refresh the GPU systems and mark the view for an update. */
+  private afterSimChange(): void {
     this.fieldDirty = true;
     this.sliceDirty = true;
     this.objectsDirty = true;
-    this.swarm.setFields(this.src, this.k);
-    this.tracers.setFields(this.src, this.k);
-    const relaunched = this.syncSims();
+    this.swarm.setFields(this.sim.src, this.sim.k);
+    this.tracers.setFields(this.sim.src, this.sim.k);
     this.syncGuns();
-    const fieldKey = JSON.stringify([this.src, this.k]);
-    const fieldsChanged = fieldKey !== this.fieldKey;
-    this.fieldKey = fieldKey;
-    // Energy is conserved only while the fields stay fixed, so a change of the fields starts a new
-    // energy baseline. Edits that carry no field (Gauss surface, loop, gun, a uniform field's gizmo)
-    // keep it: resetting it there would hide a drift warning.
-    if (fieldsChanged) {
-      for (const sp of this.sims.values()) {
-        sp.w0 = NaN;
-        sp.maxDrift = 0;
-      }
-    }
-    // the orbit measurement restarts with new fields or a relaunched particle
-    if (fieldsChanged || relaunched) this.cyc = newLapTimer();
-  }
-
-  private particleKey(o: ParticleObj): string {
-    return JSON.stringify([o.pos, o.dir, o.speed, o.species, this.k]);
-  }
-
-  /** Launch sims for new or edited particles, drop deleted ones; true if anything changed. */
-  private syncSims(): boolean {
-    let changed = false;
-    const live = new Set<string>();
-    for (const o of this.objects) {
-      if (o.kind !== 'particle') continue;
-      live.add(o.id);
-      const key = this.particleKey(o);
-      if (this.simKeys.get(o.id) !== key) {
-        const sp = new SimParticle(o, this.src, this.k, DT, this.stepIndex);
-        this.sims.set(o.id, sp);
-        this.simKeys.set(o.id, key);
-        this.stopAt.delete(o.id);
-        if (this.challenge === 'trap') this.trapEscapedAt = null;
-        changed = true;
-      }
-    }
-    for (const id of [...this.sims.keys()]) {
-      if (!live.has(id)) {
-        this.sims.delete(id);
-        this.simKeys.delete(id);
-        this.stopAt.delete(id);
-        changed = true;
-      }
-    }
-    return changed;
   }
 
   private syncGuns(): void {
-    const guns = this.objects.filter((o): o is GunObj => o.kind === 'gun').slice(0, MAX_GUNS);
-    const key = JSON.stringify([guns, this.k]);
+    const guns = this.sim.objects.filter((o): o is GunObj => o.kind === 'gun').slice(0, MAX_GUNS);
+    const key = JSON.stringify([guns, this.sim.k]);
     if (key === this.gunKey) return;
     this.gunKey = key;
     this.swarm.setGuns(
@@ -302,16 +228,17 @@ export class VectorsMode implements Mode {
   }
 
   private setObjects(objects: VObject[], view: Partial<ViewSettings>): void {
-    this.objects = objects;
+    this.sim.load(objects);
+    this.afterLoad(view);
+  }
+
+  /** A whole new scene is in the sim: new view settings, no selection, an empty beam. */
+  private afterLoad(view: Partial<ViewSettings>): void {
     this.settings = viewWith(view);
     this.selected = null;
-    this.sims.clear();
-    this.simKeys.clear();
-    this.stopAt.clear();
-    this.stepIndex = 0;
     this.gunKey = '';
     this.swarm.reset();
-    this.touch();
+    this.afterSimChange();
     this.bump();
   }
 
@@ -328,42 +255,17 @@ export class VectorsMode implements Mode {
   }
 
   simTime(): number {
-    return this.stepIndex * DT;
+    return this.sim.time();
   }
 
   step(dt: number): void {
     const dir: 1 | -1 = dt >= 0 ? 1 : -1;
-    if (dir < 0 && this.stepIndex <= 0) return;
-    const next = this.stepIndex + dir;
-    for (const [id, sp] of this.sims) {
-      const stop = this.stopAt.get(id);
-      if (dir > 0) {
-        if (stop !== undefined) continue;
-        sp.step(this.src, this.k, 1);
-        const p = sp.s.pos;
-        if (Math.abs(p[0]) > BOUNDS || Math.abs(p[1]) > BOUNDS || Math.abs(p[2]) > BOUNDS) this.stopAt.set(id, next);
-      } else {
-        if (stop !== undefined) {
-          if (stop !== this.stepIndex) continue;
-          this.stopAt.delete(id);
-        }
-        sp.step(this.src, this.k, -1);
-      }
-    }
-    if (dir > 0) this.gpuPending++;
-    this.stepIndex = next;
-    if (dir > 0) this.judgeStep();
+    if (this.sim.step(dir) && dir > 0) this.gpuPending++;
   }
 
   reset(): void {
-    this.sims.clear();
-    this.simKeys.clear();
-    this.stopAt.clear();
-    this.stepIndex = 0;
+    this.sim.reset();
     this.swarm.reset();
-    this.trapEscapedAt = null;
-    this.syncSims();
-    this.cyc = newLapTimer();
   }
 
   // ------------------------------------------------------------------ render
@@ -379,7 +281,7 @@ export class VectorsMode implements Mode {
       this.swarm.step(n, DT);
       this.gpuPending = 0;
     }
-    this.swarm.points.visible = this.objects.some((o) => o.kind === 'gun');
+    this.swarm.points.visible = this.sim.objects.some((o) => o.kind === 'gun');
     this.tracers.points.visible = this.settings.tracers !== 'off';
     if (this.settings.tracers !== 'off') {
       this.tracers.setField(this.settings.tracers);
@@ -387,37 +289,32 @@ export class VectorsMode implements Mode {
     }
     if (this.objectsDirty) {
       this.objectsDirty = false;
-      this.view.syncObjects(this.objects, this.selected, this.src, this.k);
-      this.view.colorIntegrals(this.objects, this.src, this.k);
-      this.view.updateArrows(this.src, this.k, this.settings);
+      this.view.syncObjects(this.sim.objects, this.selected, this.sim.src, this.sim.k);
+      this.view.colorIntegrals(this.sim.objects, this.sim.src, this.sim.k);
+      this.view.updateArrows(this.sim.src, this.sim.k, this.settings);
       this.view.emphasize(this.view.emphasis);
     }
     if (this.fieldDirty && !this.inFlight) this.requestField();
     if (this.sliceDirty && now - this.lastSliceAt > 120) {
       this.sliceDirty = false;
       this.lastSliceAt = now;
-      this.slice.update(this.settings.slice, this.settings.sliceHeight, this.src, this.k);
+      this.slice.update(this.settings.slice, this.settings.sliceHeight, this.sim.src, this.sim.k);
     }
-    if (this.frameNo % 6 === 0) {
-      for (const sp of this.sims.values()) {
-        if (Number.isNaN(sp.w0)) sp.rebaseline(this.src, this.k);
-        else sp.checkEnergy(this.src, this.k);
-      }
-    }
-    this.view.updateParticles([...this.sims.values()], this.src, this.k, this.settings, this.stepIndex === 0, this.objects, this.selected);
-    this.trapSphere.visible = this.challenge === 'trap';
+    if (this.frameNo % 6 === 0) this.sim.checkEnergies();
+    this.view.updateParticles([...this.sim.sims.values()], this.sim.src, this.sim.k, this.settings, this.sim.stepIndex === 0, this.sim.objects, this.selected);
+    this.trapSphere.visible = this.sim.challenge === 'trap';
     this.view.render();
   }
 
   private requestField(): void {
     this.fieldDirty = false;
     this.inFlight = true;
-    this.requestRev = this.sceneRev;
+    this.requestRev = this.sim.revision;
     const q = this.ctx.quality.peek();
     const req: FieldRequest = {
       seq: ++this.seq,
-      src: this.src,
-      k: { ...this.k },
+      src: this.sim.src,
+      k: { ...this.sim.k },
       bounds: BOUNDS,
       eLines: this.settings.eLines,
       bLines: this.settings.bLines,
@@ -425,8 +322,8 @@ export class VectorsMode implements Mode {
       lineDensity: this.settings.lineDensity,
       equipotentials: this.settings.equipotentials,
       isoResolution: q.simScale >= 2 ? 96 : q.simScale >= 1 ? 72 : 52,
-      surfaces: this.objects.filter((o): o is SurfaceObj => o.kind === 'surface').map((s) => ({ id: s.id, s: { center: s.center, radius: s.radius, axes: s.axes, bumps: s.bumps } })),
-      loops: this.objects.filter((o): o is LoopObj => o.kind === 'loop').map((l) => ({ id: l.id, l: { center: l.center, normal: l.normal, radius: l.radius, stretch: l.stretch, bumps: l.bumps } })),
+      surfaces: this.sim.objects.filter((o): o is SurfaceObj => o.kind === 'surface').map((s) => ({ id: s.id, s: { center: s.center, radius: s.radius, axes: s.axes, bumps: s.bumps } })),
+      loops: this.sim.objects.filter((o): o is LoopObj => o.kind === 'loop').map((l) => ({ id: l.id, l: { center: l.center, normal: l.normal, radius: l.radius, stretch: l.stretch, bumps: l.bumps } })),
     };
     this.worker.postMessage(req);
   }
@@ -435,9 +332,9 @@ export class VectorsMode implements Mode {
     this.inFlight = false;
     if (r.seq !== this.seq) return;
     this.resp = r;
-    this.respRev = this.requestRev;
+    this.sim.setIntegrals(this.requestRev, r);
     this.view.setFieldGeometry(r, this.settings);
-    this.view.updateArrows(this.src, this.k, this.settings);
+    this.view.updateArrows(this.sim.src, this.sim.k, this.settings);
     this.judgeField();
   }
 
@@ -479,7 +376,7 @@ export class VectorsMode implements Mode {
       this.pendingDeselect = { x: e.clientX, y: e.clientY };
       return;
     }
-    const o = this.find(hit.id);
+    const o = this.sim.find(hit.id);
     if (!o) return;
     if (this.selected !== o.id) {
       this.selected = o.id;
@@ -552,7 +449,7 @@ export class VectorsMode implements Mode {
     if (!d) {
       if (e.buttons === 0 && e.target === this.ctx.canvas) {
         const hit = this.view.pick(e.clientX, e.clientY);
-        const o = hit ? this.find(hit.id) : undefined;
+        const o = hit ? this.sim.find(hit.id) : undefined;
         this.ctx.canvas.style.cursor = o ? (o.locked ? 'not-allowed' : hit!.part === 'handle' ? 'crosshair' : 'grab') : '';
       }
       return;
@@ -561,7 +458,7 @@ export class VectorsMode implements Mode {
     if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 3) return;
     d.moved = true;
     this.ctx.canvas.style.cursor = 'grabbing';
-    const o = this.find(d.id);
+    const o = this.sim.find(d.id);
     if (!o) return;
     const p = this.view.ray(e.clientX, e.clientY).intersectPlane(d.plane, new THREE.Vector3());
     if (!p) return;
@@ -585,7 +482,7 @@ export class VectorsMode implements Mode {
       }
     } else {
       p.add(d.offset);
-      const np: Vec3 = [clampB(p.x), clampB(p.y), clampB(p.z)];
+      const np: Vec3 = [clampToBounds(p.x), clampToBounds(p.y), clampToBounds(p.z)];
       setAnchor(o, np);
     }
     this.touch();
@@ -607,7 +504,7 @@ export class VectorsMode implements Mode {
     this.view.controls.enabled = true;
     this.ctx.canvas.style.cursor = '';
     if (d.moved) {
-      const o = this.find(d.id);
+      const o = this.sim.find(d.id);
       const label = d.part === 'deform' ? 'Deform' : d.part === 'handle' ? 'Turn' : 'Move';
       this.ctx.commit(`${label} ${o ? kindName(o.kind) : ''}`);
       this.judgeField();
@@ -633,7 +530,7 @@ export class VectorsMode implements Mode {
   place(itemId: string, clientX: number, clientY: number): void {
     if (this.palIds && !this.palIds.includes(itemId)) return;
     const p = this.view.planePoint(clientX, clientY, 0) ?? new THREE.Vector3();
-    const pos: Vec3 = [clampB(p.x), 0, clampB(p.z)];
+    const pos: Vec3 = [clampToBounds(p.x), 0, clampToBounds(p.z)];
     let o: VObject;
     switch (itemId) {
       case 'charge+':
@@ -647,7 +544,7 @@ export class VectorsMode implements Mode {
         break;
       case 'uniformE':
       case 'uniformB': {
-        const existing = this.objects.find((x) => x.kind === itemId);
+        const existing = this.sim.objects.find((x) => x.kind === itemId);
         if (existing) {
           this.selected = existing.id;
           this.objectsDirty = true;
@@ -673,26 +570,22 @@ export class VectorsMode implements Mode {
       default:
         return;
     }
-    this.objects.push(o);
+    if (!this.sim.add(o)) return;
     this.selected = o.id;
-    this.touch();
+    this.afterSimChange();
     this.bump();
     this.ctx.commit(`Add ${kindName(o.kind)}`);
   }
 
-  /**
-   * True (and a toast) if no more objects of this kind fit: the GPU field holds at most MAX_CHARGES
-   * charges and MAX_WIRES wires, the beam MAX_GUNS guns. Every way of adding an object checks this.
-   */
+  /** True (and a toast) if no more objects of this kind fit (see `VectorsSim.cap`). */
   private full(kind: VKind): boolean {
-    const cap = kind === 'charge' ? MAX_CHARGES : kind === 'wire' ? MAX_WIRES : kind === 'gun' ? MAX_GUNS : Infinity;
-    if (this.objects.filter((o) => o.kind === kind).length < cap) return false;
-    this.ctx.toast(`At most ${cap} ${kind}s`);
+    if (!this.sim.full(kind)) return false;
+    this.ctx.toast(`At most ${this.sim.cap(kind)} ${kind}s`);
     return true;
   }
 
   edit(command: 'delete' | 'duplicate' | 'deselect'): void {
-    const o = this.find(this.selected);
+    const o = this.sim.find(this.selected);
     if (command === 'deselect' || !o) {
       if (this.selected) {
         this.selected = null;
@@ -703,22 +596,19 @@ export class VectorsMode implements Mode {
     }
     if (o.locked) return this.ctx.toast('This object is fixed by the challenge');
     if (command === 'delete') {
-      this.objects = this.objects.filter((x) => x !== o);
+      this.sim.remove(o.id);
       this.selected = null;
-      this.touch();
+      this.afterSimChange();
       this.bump();
       this.ctx.commit(`Delete ${kindName(o.kind)}`);
     } else {
       if (o.kind === 'uniformE' || o.kind === 'uniformB') return this.ctx.toast('There is one uniform field of each kind; change its strength instead');
       if (this.palIds && !this.palIds.some((p) => p.startsWith(o.kind))) return;
       if (this.full(o.kind)) return;
-      const c = structuredClone(o);
-      c.id = newId(c.kind);
-      const a = anchorOf(c);
-      setAnchor(c, [clampB(a[0] + 1), a[1], clampB(a[2] + 1)]);
-      this.objects.push(c);
+      const c = this.sim.duplicate(o.id);
+      if (!c) return;
       this.selected = c.id;
-      this.touch();
+      this.afterSimChange();
       this.bump();
       this.ctx.commit(`Duplicate ${kindName(o.kind)}`);
     }
@@ -727,7 +617,7 @@ export class VectorsMode implements Mode {
   // ------------------------------------------------------------------ controls
   controls(): ParamGroup[] {
     const groups: ParamGroup[] = [];
-    const sel = this.find(this.selected);
+    const sel = this.sim.find(this.selected);
     if (sel) groups.push(this.selectionGroup(sel));
     groups.push(this.viewGroup());
     groups.push(this.whatIfGroup());
@@ -953,17 +843,17 @@ export class VectorsMode implements Mode {
       whatIf: true,
       note: 'μ₀ := 1/(ε₀·c²) follows. Particle launch speeds stay given as fractions of c.',
       params: [
-        this.p({ id: 'eps0', label: 'Vacuum permittivity', symbol: '\\varepsilon_0', unit: 'F/m', min: UNITS.eps0_SI * 0.1, max: UNITS.eps0_SI * 10, scale: 'log', digits: 4, ourValue: UNITS.eps0_SI, get: () => this.k.eps0 * UNITS.eps0_SI, set: (v) => (this.k.eps0 = v / UNITS.eps0_SI) }),
-        this.p({ id: 'c', label: 'Speed of light', symbol: 'c', unit: 'm/s', min: UNITS.c_m_per_s * 0.05, max: UNITS.c_m_per_s * 20, scale: 'log', digits: 4, ourValue: UNITS.c_m_per_s, get: () => this.k.c * UNITS.c_m_per_s, set: (v) => (this.k.c = v / UNITS.c_m_per_s) }),
+        this.p({ id: 'eps0', label: 'Vacuum permittivity', symbol: '\\varepsilon_0', unit: 'F/m', min: UNITS.eps0_SI * 0.1, max: UNITS.eps0_SI * 10, scale: 'log', digits: 4, ourValue: UNITS.eps0_SI, get: () => this.sim.k.eps0 * UNITS.eps0_SI, set: (v) => (this.sim.k.eps0 = v / UNITS.eps0_SI) }),
+        this.p({ id: 'c', label: 'Speed of light', symbol: 'c', unit: 'm/s', min: UNITS.c_m_per_s * 0.05, max: UNITS.c_m_per_s * 20, scale: 'log', digits: 4, ourValue: UNITS.c_m_per_s, get: () => this.sim.k.c * UNITS.c_m_per_s, set: (v) => (this.sim.k.c = v / UNITS.c_m_per_s) }),
       ],
     };
   }
 
   // ------------------------------------------------------------------ formulas
   formulas(): FormulaSpec[] {
-    const sel = this.find(this.selected);
-    const eps = `\\varepsilon_0 = \\htmlData{param=eps0}{${texNum(this.k.eps0 * UNITS.eps0_SI, 4)}}\\,\\mathrm{F/m}`;
-    const mu = `\\mu_0 = \\tfrac{1}{\\varepsilon_0 c^2} = ${texNum(mu0(this.k) * UNITS.mu0_SI, 4)}\\,\\mathrm{H/m}`;
+    const sel = this.sim.find(this.selected);
+    const eps = `\\varepsilon_0 = \\htmlData{param=eps0}{${texNum(this.sim.k.eps0 * UNITS.eps0_SI, 4)}}\\,\\mathrm{F/m}`;
+    const mu = `\\mu_0 = \\tfrac{1}{\\varepsilon_0 c^2} = ${texNum(mu0(this.sim.k) * UNITS.mu0_SI, 4)}\\,\\mathrm{H/m}`;
     const out: FormulaSpec[] = [];
     const qLive = sel?.kind === 'charge' && !sel.locked ? `\\qquad q = \\htmlData{param=sel-q}{${texNum(sel.q, 3)}}\\,\\mathrm{nC}` : '';
     out.push({
@@ -990,13 +880,13 @@ export class VectorsMode implements Mode {
       terms: TERM_NOTES,
     });
     const flux = this.resp?.flux[0];
-    if (this.objects.some((o) => o.kind === 'surface')) {
+    if (this.sim.objects.some((o) => o.kind === 'surface')) {
       out.push({
         id: 'gauss',
         title: 'Gauss’s law (live)',
         tex: () => {
           const live = flux
-            ? `\\\\[4pt]\\small ${texNum(toSI.efield(flux.flux) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V{\\cdot}m} \\;\\text{vs}\\; ${texNum((toSI.efield(flux.enclosed / this.k.eps0)) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V{\\cdot}m}`
+            ? `\\\\[4pt]\\small ${texNum(toSI.efield(flux.flux) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V{\\cdot}m} \\;\\text{vs}\\; ${texNum((toSI.efield(flux.enclosed / this.sim.k.eps0)) * toSI.length(1) ** 2, 5)}\\,\\mathrm{V{\\cdot}m}`
             : '';
           return `\\htmlData{term=flux}{\\oint_S \\vec E\\cdot\\mathrm d\\vec A} = \\frac{\\htmlData{term=q-enc}{Q_\\mathrm{enc}}}{\\varepsilon_0}${live}`;
         },
@@ -1004,13 +894,13 @@ export class VectorsMode implements Mode {
       });
     }
     const circ = this.resp?.circulation[0];
-    if (this.objects.some((o) => o.kind === 'loop')) {
+    if (this.sim.objects.some((o) => o.kind === 'loop')) {
       out.push({
         id: 'ampere',
         title: 'Ampère’s law (live)',
         tex: () => {
           const live = circ
-            ? `\\\\[4pt]\\small ${texNum(toSI.bfield(circ.circulation) * toSI.length(1), 5)}\\,\\mathrm{T{\\cdot}m} \\;\\text{vs}\\; ${texNum(toSI.bfield(mu0(this.k) * circ.enclosed) * toSI.length(1), 5)}\\,\\mathrm{T{\\cdot}m}`
+            ? `\\\\[4pt]\\small ${texNum(toSI.bfield(circ.circulation) * toSI.length(1), 5)}\\,\\mathrm{T{\\cdot}m} \\;\\text{vs}\\; ${texNum(toSI.bfield(mu0(this.sim.k) * circ.enclosed) * toSI.length(1), 5)}\\,\\mathrm{T{\\cdot}m}`
             : '';
           return `\\htmlData{term=circulation}{\\oint_C \\vec B\\cdot\\mathrm d\\vec s} = \\mu_0\\,\\htmlData{term=i-enc}{I_\\mathrm{enc}}${live}`;
         },
@@ -1032,23 +922,23 @@ export class VectorsMode implements Mode {
   legends(): LegendSpec[] {
     const out: LegendSpec[] = [];
     const s = this.settings;
-    const hasE = this.src.charges.length > 0 || norm(this.src.uniformE) > 0;
-    const hasB = this.src.wires.length > 0 || norm(this.src.uniformB) > 0;
+    const hasE = this.sim.src.charges.length > 0 || norm(this.sim.src.uniformE) > 0;
+    const hasB = this.sim.src.wires.length > 0 || norm(this.sim.src.uniformB) > 0;
     const r2 = (x: number): number => Number(x.toPrecision(2));
     if (s.eLines && hasE) out.push({ id: 'e', title: '|E| on solid lines', kind: 'sequential', from: LINE_CMAP_FROM, scale: 'log', unit: 'V/m', min: r2(toSI.efield(this.view.eRange.lo)), max: r2(toSI.efield(this.view.eRange.hi)) });
     if (s.bLines && hasB) out.push({ id: 'b', title: '|B| on dashed lines', kind: 'sequential', from: LINE_CMAP_FROM, scale: 'log', unit: 'T', min: r2(toSI.bfield(this.view.bRange.lo)), max: r2(toSI.bfield(this.view.bRange.hi)) });
     const sw: { color: string; label: string }[] = [];
-    if (this.objects.some((o) => o.kind === 'charge' || o.kind === 'particle' || o.kind === 'gun')) {
+    if (this.sim.objects.some((o) => o.kind === 'charge' || o.kind === 'particle' || o.kind === 'gun')) {
       sw.push({ color: hex(signColor(1)), label: 'positive' }, { color: hex(signColor(-1)), label: 'negative' });
     }
-    if (s.forces && this.sims.size) sw.push({ color: '#ffc773', label: 'force q·E' }, { color: '#73e5ff', label: 'force q·v×B' });
+    if (s.forces && this.sim.sims.size) sw.push({ color: '#ffc773', label: 'force q·E' }, { color: '#73e5ff', label: 'force q·v×B' });
     if (s.tracers !== 'off') sw.push({ color: '#c9d6e3', label: `tracers: direction of ${s.tracers} only` });
     if (sw.length) out.push({ id: 'sw', title: 'Colours', kind: 'swatches', swatches: sw });
-    if (this.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.betaMax) });
+    if (this.sim.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.betaMax) });
     // levels ±0.25 … ±4 times the reference potential, coloured on a signed log scale (isoColorT)
     if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', scale: 'asinh', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
-    if (this.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
-    if (this.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
+    if (this.sim.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
+    if (this.sim.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
     const sl = this.slice.legend;
     // The slice heat map covers the whole work plane, so its legend goes first (the legend panel scrolls).
     if (sl && s.slice !== 'none') out.unshift({ id: 'slice', title: `${sl.title}, h = ${fmt(this.slice.h, 2)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
@@ -1058,13 +948,13 @@ export class VectorsMode implements Mode {
   diagnostics(): Diagnostic[] {
     const out: Diagnostic[] = [];
     let i = 0;
-    for (const [id, sp] of this.sims) {
+    for (const [id, sp] of this.sim.sims) {
       if (i >= 6) break;
       i++;
-      const o = this.find(id) as ParticleObj | undefined;
+      const o = this.sim.find(id) as ParticleObj | undefined;
       const label = `${SPECIES.find((s) => s.value === o?.species)?.label ?? '?'} ${i} energy`;
-      const ke = toSI.energyEV(sp.kinetic(this.src, this.k));
-      const stopped = this.stopAt.has(id);
+      const ke = toSI.energyEV(sp.kinetic(this.sim.src, this.sim.k));
+      const stopped = this.sim.stopAt.has(id);
       out.push({
         id: `p-${id}`,
         label,
@@ -1076,8 +966,8 @@ export class VectorsMode implements Mode {
       });
     }
     for (const f of this.resp?.flux ?? []) {
-      const total = this.src.charges.reduce((a, c) => a + Math.abs(c.q), 0) / this.k.eps0 || 1;
-      const exp = f.enclosed / this.k.eps0;
+      const total = this.sim.src.charges.reduce((a, c) => a + Math.abs(c.q), 0) / this.sim.k.eps0 || 1;
+      const exp = f.enclosed / this.sim.k.eps0;
       out.push({
         id: `g-${f.id}`,
         label: 'Gauss: Φ − Q/ε₀',
@@ -1089,18 +979,18 @@ export class VectorsMode implements Mode {
       });
     }
     for (const c of this.resp?.circulation ?? []) {
-      const total = (this.src.wires.reduce((a, w) => a + Math.abs(w.current), 0) || 1) * mu0(this.k);
+      const total = (this.sim.src.wires.reduce((a, w) => a + Math.abs(w.current), 0) || 1) * mu0(this.sim.k);
       out.push({
         id: `a-${c.id}`,
         label: 'Ampère: ∮B·ds − μ₀I',
         value: `∮ = ${fmtSI(toSI.bfield(c.circulation) * toSI.length(1), 'T·m', 5)}`,
-        drift: Math.abs(c.circulation - mu0(this.k) * c.enclosed) / total,
+        drift: Math.abs(c.circulation - mu0(this.sim.k) * c.enclosed) / total,
         limit: 1e-6,
         driftKind: 'relative',
         detail: `Numerical circulation (adaptive quadrature, error estimate ${fmt(c.error / total, 2)} relative) minus μ₀ times the enclosed current${c.cut ? ' (a wire cross-section is cut by the loop)' : ''}. Relative to μ₀·Σ|I|.`,
       });
     }
-    if (this.objects.some((o) => o.kind === 'gun')) {
+    if (this.sim.objects.some((o) => o.kind === 'gun')) {
       out.push({
         id: 'beam',
         label: 'Beam (GPU, 32-bit)',
@@ -1116,7 +1006,7 @@ export class VectorsMode implements Mode {
   probe(clientX: number, clientY: number): ProbeReading | null {
     if (this.drag) return null;
     const hit = this.view.pick(clientX, clientY);
-    const o = hit ? this.find(hit.id) : undefined;
+    const o = hit ? this.sim.find(hit.id) : undefined;
     let p: Vec3;
     let title: string;
     if (o) {
@@ -1128,19 +1018,18 @@ export class VectorsMode implements Mode {
       p = [pt.x, pt.y, pt.z];
       title = 'Field at the slice plane';
     }
-    const E = electricField(this.src, this.k, p);
-    const B = magneticField(this.src, this.k, p);
+    const { E, B, phi } = this.sim.fieldAt(p);
     const rows: ProbeReading['rows'] = [
       { label: 'position', value: `(${fmt(p[0], 3)}, ${fmt(p[1], 3)}, ${fmt(p[2], 3)}) cm` },
       { label: '|E|', value: fmtSI(toSI.efield(norm(E)), 'V/m') },
       { label: '|B|', value: fmtSI(toSI.bfield(norm(B)), 'T') },
-      { label: 'φ', value: fmtSI(toSI.potential(electricPotential(this.src, this.k, p)), 'V') },
+      { label: 'φ', value: fmtSI(toSI.potential(phi), 'V') },
     ];
     if (o?.kind === 'charge') rows.unshift({ label: 'q', value: `${fmt(o.q, 3)} nC` });
     if (o?.kind === 'wire') rows.unshift({ label: 'I', value: fmtSI(toSI.current(o.current), 'A') });
     if (o?.kind === 'particle') {
-      const sp = this.sims.get(o.id);
-      if (sp) rows.unshift({ label: 'now β', value: fmt(sp.speed(this.src, this.k), 4) });
+      const sp = this.sim.sims.get(o.id);
+      if (sp) rows.unshift({ label: 'now β', value: fmt(sp.speed(this.sim.src, this.sim.k), 4) });
     }
     if (!o && this.settings.slice !== 'none') {
       const v = this.slice.sample(p[0], p[2]);
@@ -1176,7 +1065,7 @@ export class VectorsMode implements Mode {
   }
 
   challengeStatus(): ChallengeStatus {
-    return { active: this.challenge, passed: this.passed, progress: this.progress };
+    return { active: this.sim.challenge, passed: this.sim.passed, progress: this.sim.progress };
   }
 
   startChallenge(id: string | null): void {
@@ -1185,33 +1074,24 @@ export class VectorsMode implements Mode {
       this.bump();
       return;
     }
-    const make = CHALLENGES[id];
-    if (!make) return;
-    const s = make();
-    this.setObjects(s.objects, s.view);
-    this.challenge = id;
+    const s = this.sim.startChallenge(id);
+    if (!s) return;
+    this.afterLoad(s.view);
     this.palIds = s.palette;
-    this.progress = 'Running…';
-    this.trapEscapedAt = null;
     this.bump();
   }
 
   private endChallenge(): void {
-    this.challenge = null;
+    this.sim.endChallenge();
     this.palIds = null;
-    this.progress = '';
-    this.objects = this.objects.filter((o) => o.kind !== 'gate' && o.kind !== 'target');
-    for (const o of this.objects) delete o.locked;
-    if (!this.find(this.selected)) this.selected = null;
+    if (!this.sim.find(this.selected)) this.selected = null;
     // the markers must leave the view too (they carry no field, so touch() is not needed)
     this.objectsDirty = true;
   }
 
-  private pass(id: string): void {
-    if (this.passed.has(id)) return;
-    this.passed.add(id);
+  private onPassed(id: string): void {
     try {
-      localStorage.setItem(PASSED_KEY, JSON.stringify([...this.passed]));
+      localStorage.setItem(PASSED_KEY, JSON.stringify([...this.sim.passed]));
     } catch {
       /* storage unavailable */
     }
@@ -1219,136 +1099,27 @@ export class VectorsMode implements Mode {
     this.bump();
   }
 
-  /** Per-step judging (particle challenges). */
-  private judgeStep(): void {
-    const c = this.challenge;
-    if (!c) return;
-    const sp = this.sims.values().next().value as SimParticle | undefined;
-    if (!sp) return;
-    const t = this.stepIndex * DT;
-    if (c === 'gate') {
-      const g = this.objects.find((o) => o.kind === 'gate');
-      if (!g || g.kind !== 'gate') return;
-      const a = sub(sp.prev, g.center);
-      const b = sub(sp.s.pos, g.center);
-      const da = dot(a, g.normal);
-      const db = dot(b, g.normal);
-      if (da < 0 && db >= 0) {
-        const f = da / (da - db);
-        const hitP: Vec3 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-        const r = norm(hitP);
-        if (r <= g.radius) {
-          this.progress = `Through the gate at t = ${fmt(ns(t), 3)} ns.`;
-          this.pass('gate');
-        } else this.progress = `Crossed the gate plane ${fmt(r - g.radius, 2)} cm outside the ring.`;
-      } else if (this.stopAt.has(sp.obj.id) && !this.passed.has('gate')) {
-        this.progress = 'The electron left the box. Change the field and press R to relaunch.';
-      }
-    } else if (c === 'trap') {
-      // timed from the electron's launch: changing the constants relaunches it mid-run
-      const flight = sp.flightTime();
-      const r = norm(sp.s.pos);
-      if (this.trapEscapedAt === null && r > TRAP_RADIUS) this.trapEscapedAt = flight;
-      if (this.trapEscapedAt !== null) {
-        this.progress = `Escaped after ${fmt(ns(this.trapEscapedAt), 3)} ns. Change the fields and press R to relaunch.`;
-      } else {
-        this.progress = `Inside for ${fmt(ns(flight), 3)} ns of ${TRAP_TIME_NS} ns.`;
-        if (ns(flight) >= TRAP_TIME_NS) this.pass('trap');
-      }
-    } else if (c === 'cyclotron') {
-      const Bu = this.src.uniformB;
-      const bmag = norm(Bu);
-      if (bmag === 0) {
-        this.progress = 'There is no uniform B field.';
-        return;
-      }
-      const bh: Vec3 = [Bu[0] / bmag, Bu[1] / bmag, Bu[2] / bmag];
-      const [e1, e2] = planeBasis(bh);
-      const ang = Math.atan2(dot(sp.s.u, e2), dot(sp.s.u, e1));
-      if (Number.isNaN(this.cyc.lastAngle)) {
-        this.cyc.t0 = t; // the first sample starts the lap
-      } else {
-        this.cyc.angle += wrapAngle(ang - this.cyc.lastAngle);
-        if (Math.abs(this.cyc.angle) >= 2 * Math.PI) {
-          // interpolate the crossing of exactly one turn within the last step
-          const over = Math.abs(this.cyc.angle) - 2 * Math.PI;
-          const lastInc = Math.abs(wrapAngle(ang - this.cyc.lastAngle)) || 1;
-          const tCross = t - DT * (over / lastInc);
-          this.cyc.period = tCross - this.cyc.t0;
-          this.cyc.t0 = tCross;
-          this.cyc.angle = Math.sign(this.cyc.angle) * over;
-          this.cyc.laps++;
-        }
-      }
-      this.cyc.lastAngle = ang;
-      if (Number.isNaN(this.cyc.period)) this.progress = 'Measuring the first lap…';
-      else {
-        const T = ns(this.cyc.period);
-        const err = (T - CYCLOTRON_TARGET_NS) / CYCLOTRON_TARGET_NS;
-        this.progress = `Measured period ${fmt(T, 4)} ns (${err >= 0 ? '+' : '−'}${fmt(Math.abs(err) * 100, 2)} %).`;
-        if (Math.abs(err) <= 0.02 && this.cyc.laps >= 1) this.pass('cyclotron');
-      }
-    }
-  }
-
-  /** Judging from fields and integrals (static challenges). */
+  /** Judge static challenges, not while the player is still dragging. */
   private judgeField(): void {
-    const c = this.challenge;
-    if (!c || this.drag) return;
-    if (c === 'null') {
-      const tgt = this.objects.find((o) => o.kind === 'target');
-      const fixed = this.objects.find((o) => o.kind === 'charge' && o.locked);
-      if (!tgt || tgt.kind !== 'target' || !fixed || fixed.kind !== 'charge') return;
-      const ref = norm(electricField({ charges: [{ pos: fixed.pos, q: fixed.q, radius: fixed.radius }], wires: [], uniformE: [0, 0, 0], uniformB: [0, 0, 0] }, this.k, tgt.pos));
-      const now = norm(electricField(this.src, this.k, tgt.pos));
-      const tooClose = this.src.charges.some((q) => norm(sub(q.pos, tgt.pos)) < q.radius + NULL_CLEARANCE);
-      const ratio = now / ref;
-      this.progress = `|E| at the target: ${fmt(ratio * 100, 3)} % of the fixed charge alone${tooClose ? ' — a charge is too close to the target' : ''}.`;
-      if (ratio < 0.01 && !tooClose && this.objects.some((o) => o.kind === 'charge' && !o.locked)) this.pass('null');
-      return;
-    }
-    // The integrals below come from the worker; judge them only against the scene they were computed
-    // for. A newer request is on its way and calls judgeField again when it arrives.
-    if (this.respRev !== this.sceneRev) return;
-    if (c === 'zero-flux') {
-      const surf = this.objects.find((o): o is SurfaceObj => o.kind === 'surface');
-      const f = this.resp?.flux.find((x) => x.id === surf?.id);
-      if (!surf || !f) return;
-      const inside = this.src.charges.filter((q) => isInsideSurface(surf, q.pos)).length;
-      const total = this.src.charges.reduce((a, q) => a + Math.abs(q.q), 0) / this.k.eps0;
-      const rel = Math.abs(f.flux) / (total || 1);
-      this.progress = `Flux ${fmt(rel * 100, 3)} % of Σ|q|/ε₀ with ${inside} charge${inside === 1 ? '' : 's'} inside${f.cut ? ' (a charge is cut by the surface)' : ''}.`;
-      if (rel <= 1e-3 && inside >= 2 && !f.cut) this.pass('zero-flux');
-    } else if (c === 'ampere') {
-      const loop = this.objects.find((o): o is LoopObj => o.kind === 'loop');
-      const r = this.resp?.circulation.find((x) => x.id === loop?.id);
-      if (!loop || !r) return;
-      const threading = this.src.wires.filter((w) => wireThreadsLoop(loop, w.point, w.dir)).length;
-      const total = this.src.wires.reduce((a, w) => a + Math.abs(w.current), 0) * mu0(this.k);
-      const rel = Math.abs(r.circulation) / (total || 1);
-      this.progress = `Circulation ${fmt(rel * 100, 3)} % of μ₀·Σ|I| with ${threading} wire${threading === 1 ? '' : 's'} through the loop${r.cut ? ' (a wire touches the loop)' : ''}.`;
-      if (rel <= 1e-3 && threading >= 2 && !r.cut) this.pass('ampere');
-    }
+    if (!this.drag) this.sim.judge();
   }
 
   // ------------------------------------------------------------------ persistence
   serialize(): unknown {
-    return { v: 1, objects: this.objects, view: this.settings, constants: this.k, challenge: this.challenge, palette: this.palIds };
+    const s = this.sim.serialize();
+    return { v: 1, objects: s.objects, view: this.settings, constants: s.constants, challenge: s.challenge, palette: this.palIds };
   }
 
   deserialize(state: unknown): void {
-    const s = state as { v?: number; objects?: VObject[]; view?: Partial<ViewSettings>; constants?: Constants; challenge?: string | null; palette?: string[] | null };
+    const s = state as { v?: number; objects?: VObject[]; view?: Partial<ViewSettings>; palette?: string[] | null };
     if (!s || s.v !== 1 || !Array.isArray(s.objects)) throw new Error('not a Vectors scene');
-    const objects = structuredClone(s.objects).filter(validObject);
-    this.k = { eps0: positive(s.constants?.eps0, 1), c: positive(s.constants?.c, 1) };
-    this.challenge = s.challenge && CHALLENGES[s.challenge] ? s.challenge : null;
-    this.palIds = this.challenge ? (s.palette ?? null) : null;
-    this.progress = this.challenge ? 'Running…' : '';
-    this.setObjects(objects, s.view ?? {});
+    this.sim.deserialize(state);
+    this.palIds = this.sim.challenge ? (s.palette ?? null) : null;
+    this.afterLoad(s.view ?? {});
   }
 
   onKey(e: KeyboardEvent): boolean {
-    const o = this.find(this.selected);
+    const o = this.sim.find(this.selected);
     if (!o || o.locked) return false;
     // X flips the sign of the selected charge or current (Cmd/Ctrl+X is cut, not ours)
     if ((e.key === 'x' || e.key === 'X') && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -1369,48 +1140,7 @@ const SWARM_SIDE = 128;
 const TRACER_SIDE = 72;
 
 const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
-const clampB = (x: number): number => Math.max(-BOUNDS + 0.2, Math.min(BOUNDS - 0.2, x));
 const clampSpeed = (v: number): number => Math.max(1e-4, Math.min(0.95, v));
-
-/**
- * Lap timer of the cyclotron challenge. `angle` accumulates the turn of the velocity since `t0`, the
- * time of the first sample (or of the last completed lap); `period` is the last lap's duration.
- */
-function newLapTimer(): { angle: number; lastAngle: number; t0: number; period: number; laps: number } {
-  return { angle: 0, lastAngle: NaN, t0: NaN, period: NaN, laps: 0 };
-}
-
-function wrapAngle(a: number): number {
-  return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-}
-
-function anchorOf(o: VObject): Vec3 {
-  switch (o.kind) {
-    case 'wire':
-      return o.point;
-    case 'surface':
-    case 'loop':
-    case 'gate':
-      return o.center;
-    default:
-      return o.pos;
-  }
-}
-
-function setAnchor(o: VObject, p: Vec3): void {
-  switch (o.kind) {
-    case 'wire':
-      o.point = p;
-      break;
-    case 'surface':
-    case 'loop':
-    case 'gate':
-      o.center = p;
-      break;
-    default:
-      o.pos = p;
-  }
-}
 
 function kindName(k: VKind): string {
   return {
@@ -1426,33 +1156,3 @@ function kindName(k: VKind): string {
     target: 'target',
   }[k];
 }
-
-/** Does the infinite wire cross the loop's plane strictly inside the loop curve? */
-function wireThreadsLoop(l: LoopObj, point: Vec3, dir: Vec3): boolean {
-  const n = normalize([...l.normal] as Vec3);
-  const dn = dot(dir, n);
-  if (Math.abs(dn) < 1e-9) return false;
-  const t = dot(sub(l.center, point), n) / dn;
-  const x: Vec3 = [point[0] + dir[0] * t, point[1] + dir[1] * t, point[2] + dir[2] * t];
-  const [e1, e2] = planeBasis(n);
-  const rel = sub(x, l.center);
-  const a = dot(rel, e1) / l.stretch[0];
-  const b = dot(rel, e2) / l.stretch[1];
-  const ang = Math.atan2(b, a);
-  let r = 1;
-  for (const bp of l.bumps) {
-    const d = wrapAngle(ang - bp.angle);
-    r += bp.amplitude * Math.exp(-(d * d) / (2 * bp.width * bp.width));
-  }
-  return Math.hypot(a, b) < l.radius * r;
-}
-
-function positive(x: unknown, fallback: number): number {
-  return typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : fallback;
-}
-
-function validObject(o: VObject): boolean {
-  const kinds: VKind[] = ['charge', 'wire', 'uniformE', 'uniformB', 'particle', 'gun', 'surface', 'loop', 'gate', 'target'];
-  return !!o && typeof o === 'object' && kinds.includes(o.kind) && typeof o.id === 'string';
-}
-

@@ -1,5 +1,6 @@
 import type { ParamSpec } from '../modes/mode';
-import { h, fmt } from './dom';
+import { h } from './dom';
+import { fmt } from '../physics/core/format';
 import { renderTex } from './tex';
 
 export interface SliderHandle {
