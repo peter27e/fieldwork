@@ -201,6 +201,14 @@ world (specifics undecided).
   included. The previous e2e attempt (11:48–11:54) was cut off by the session's end mid leak test
   ("Channel closed", graceful browser shutdown), not a failure.
 - Implementation plan: `docs/plans/2026-12-18-vision-alignment-implementation.md` (6 tasks).
+- User's try-out feedback: hovering the formula panel made the whole page jitter. Cause: the term
+  note sat inside the panel, which sizes itself to its content; a long note widened it (and for
+  three terms made it taller), the centred formulas moved 30–100 px, the term left the cursor, the
+  note cleared, the panel shrank, and the cycle repeated every frame, switching the term's scene
+  highlight on and off with it. Fixed on branch `fix-formula-jitter`: the note floats just above the
+  panel, out of its layout, and the panel is stacked above the info panel so the note stays readable
+  there. New `tests/e2e/formula.spec.ts` (panel and term stay still for every term; note above the
+  info panel), both RED before the fix.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
