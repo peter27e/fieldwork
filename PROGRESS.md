@@ -284,6 +284,15 @@ world (specifics undecided).
   backward stable), `svd.ts` (U, V rotations, σ₃ carries the reflection, plus `svdPath` for rotate,
   stretch, rotate), `expm.ts` (Padé scaling and squaring, `flow3`, `flowKind`). Two notes for the
   user in it: the spiral challenge in 3D, and the SVD sign convention.
+- Game engine blueprint (`docs/plans/game-engine-blueprint.md`, Opus agent on branch `game-engine-blueprint`):
+  how the six modes' sims become one engine for the first-person game. The user answered its questions
+  (recorded in its section 7 and in VISION.md): own time scale per sim type, two-way coupling, player
+  acted on with modest response strengths, region shape follows the effect, per-region constants with
+  rule toggles, closed forms may be disturbed, black hole pulls the player in with a tunable visual warp,
+  stress set by the player, leaning WebGPU. Left to us and decided: far regions in significance tiers
+  with exact rails for closed forms (3.9); Rapier with gravity from Relativity's weak field (3.10).
+  Open: what a save holds (Q7), the final WebGPU call (before milestone 3). The user wants Fable 5.2
+  for the hardest items (two-way coupling, disturbing closed forms) once they have credits.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -400,5 +409,6 @@ Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. Before milestone 2 copies the Vectors split: decide whether the GPU glue moves from the mode into
-   the view (see "Game readiness"), and look at the deferred review minors under "Known bugs".
+3. Before the Matrices mode: the four approved changes of `docs/plans/game-engine-blueprint.md` 6.1
+   (`Region` to `src/physics/core/`, GPU glue into the view through `view.sync(sim)` for Vectors too, the
+   flow swarm on the CPU, a two-region Node test); look at the deferred review minors under "Known bugs".

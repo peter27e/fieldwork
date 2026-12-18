@@ -3,7 +3,7 @@
 > **Status: reviewed by the user (2026-12-18).** The user answered the open questions; the answers are
 > recorded in section 7 and worked into every section they change. The user approved merging this
 > document and the four Matrices changes in 6.1. It changes no code. Still open: Q7 (save) and the final
-> call on Q9 (WebGPU). Q6 and Q8 carry one recommendation each for the controller to decide.
+> call on Q9 (WebGPU). Q6 and Q8 the user left to us; they are decided in 3.9 and 3.10.
 
 Markers used throughout:
 - **[code]**: checked in the code at 164fbbd.
@@ -408,7 +408,7 @@ Up close in first person. The camera may stand inside a region. Fixes for G6, wh
 - Depth: a world in metres with millimetre detail up close needs reversed-Z or a logarithmic depth buffer.
 - Editing: tools place things along the eye ray. The sim already takes local points [code].
 
-### 3.9 Regions far away or off screen (Q6) — recommendation
+### 3.9 Regions far away or off screen (Q6) — decided (Claude, on the user's delegation, 2026-12-18)
 
 The user asked us to look at how modern games handle expensive regions in the background and decide.
 What they do:
@@ -424,7 +424,7 @@ Common pattern: a simulation distance inside a larger render distance; analytic 
 a closed form; a few explicit always-on areas; a significance score that buys detail within a budget;
 and always-on only where it is cheap (Factorio keeps it cheap by sleeping idle parts).
 
-**Recommendation: significance tiers with rails.** Every frame a significance manager scores each region
+**Decision: significance tiers with rails.** Every frame a significance manager scores each region
 (player inside or within `reach`; on screen; screen size; distance; coupled to an active region; GPU
 cost) and puts it in one of three tiers:
 
@@ -447,7 +447,7 @@ Why this one:
 - Physics is never silently wrong: a region is exact (rails), running, or visibly paused.
 - It reuses what exists: `jumpTo` for closed forms, the lag report of the beam, `setDetail` for views.
 
-### 3.10 Walking, collisions and gravity (Q8) — recommendation
+### 3.10 Walking, collisions and gravity (Q8) — decided (Claude, on the user's delegation, 2026-12-18)
 
 The user asked for what modern games do, mixed with relativity to keep it accurate. What games do:
 
@@ -463,7 +463,7 @@ Both web engines have a three.js addon in the installed three r0.187 (`examples/
 loads `@dimforge/rapier3d-compat@0.21.0`, `JoltPhysics.js` loads `jolt-physics@1.0.0`) [code: installed
 `node_modules`].
 
-**Recommendation: Rapier with its kinematic character controller, plus world gravity from Relativity's
+**Decision: Rapier with its kinematic character controller, plus world gravity from Relativity's
 weak field, plus relativistic momentum where c is slowed.**
 1. **Contacts, friction, stacking, the player capsule:** Rapier (deterministic build), Newtonian, on its
    own fixed step. Its controller has a settable up vector, so "up" can follow local gravity.
@@ -853,7 +853,7 @@ The four changes the user approved:
    numerical flow of Q12.
 4. **No worker.** Every derived quantity in Matrices costs microseconds; compute it in the sim, in sync.
 
-One more recommendation, tied to Q9 and not part of the approval: write `MatricesView` with built-in
+One more step, tied to Q9 and adopted by the main session (cheap either way): write `MatricesView` with built-in
 materials only (deformation through the group's matrix, 4.2), so it adds no GLSL to port if WebGPU is
 chosen (7.3).
 
@@ -898,8 +898,8 @@ written when the game starts, from what six real sims have in common.
 | Q3 | Does the player carry properties and get acted on? | Yes, but the response must be modest, charge in particular; strong reactions would feel bad in a crowded world. | Named response strength per property, low defaults; sims compute with the real property (3.5). |
 | Q4 | Region shape, overlap and reach | A region's shape follows its effect (a black hole gets a sphere); fields of large-effect sims may reach beyond their region. | `shape` and `reach` in `Region`; three zones; seams such as the black hole's handover to Φ (3.2). |
 | Q5 | Scope of "What if?" constants | Per region. Toggles let the player defy specific rules; without one, an impossible action is refused with "cannot do X", the reason and an alternative. | Per-region constants, `RuleToggle`, `ActionResult`, border entry rules (3.11). |
-| Q6 | Regions off screen or far away | Left to us: look at what modern games do. | Recommendation in 3.9; the controller decides (7.2). |
-| Q8 | Walking, gravity, collisions | Left to us: what modern games do, mixed with relativity to keep it accurate. | Recommendation in 3.10; the controller decides (7.2). |
+| Q6 | Regions off screen or far away | Left to us: look at what modern games do. Decided by Claude: significance tiers with rails (Active / Visible / Dormant; closed forms jump exactly on return, numerical sims pause visibly; regions whose effect reaches the player stay active). | 3.9. Revisit when the game starts, with measured costs. |
+| Q8 | Walking, gravity, collisions | Left to us: what modern games do, mixed with relativity to keep it accurate. Decided by Claude: Rapier (deterministic build) with its kinematic character controller; gravity g = −∇Φ from Relativity's weak field; relativistic momentum where c is slowed; geodesics inside a black hole's sphere. | 3.10. Jolt stays the alternative; revisit when the game starts. |
 | Q10 | Moving sources with a slowed c | Quasi-static, labelled APPROXIMATION, for now; retarded fields perhaps a future toggle. | 4.1 V1; 4.4 R6. |
 | Q11 | Black hole | The player can be pulled in; some features (vehicle, power; to be decided) let the player fly by safely. It lenses the light and the world around it, realistic-looking but not so much that the surroundings are unreadable; the amount of warping is a named setting in code, the physics stays correct. | Horizon-crossing coordinates, infalling view, thrust, world cube map, `lensScale` (4.4). |
 | Q12 | Acting on closed-form phenomena | Yes; those become numerical. | Numerical versions of Matrices flow, strings, orbitals, spin; badge EXACT → NUMERICAL while disturbed — hardest: for Fable 5.2. |
@@ -914,10 +914,8 @@ items carry the mark "hardest: for Fable 5.2" in sections 3, 4 and 6.
 
 | Item | State | Needed by |
 |---|---|---|
-| Q7: what does a save hold (setup only, or the full running state)? | The user asked what "save" means; the controller is explaining it. Costs in 5.2. | milestone 3 (ψ) |
+| Q7: what does a save hold (setup only, or the full running state)? | Explained to the user on 2026-12-18. Suggestion: full running state for every CPU sim (kilobytes); for GPU-heavy sims (beam, ψ) a snapshot on save or a restart from the setup, decided at milestone 3. Costs in 5.2. Waiting for the user. | milestone 3 (ψ) |
 | Q9: final call on WebGPU | Leaning WebGPU (7.1); cost note in 7.3. | before milestone 3 |
-| Q6: far and off-screen regions | Recommendation: significance tiers with rails (3.9). Controller decides. | game start |
-| Q8: walking, collisions, gravity | Recommendation: Rapier with its character controller, gravity from Relativity's weak field, relativistic momentum where c is slowed (3.10). Controller decides. | game start |
 | MA1: Matrices border rule | Natural rule under Q4: the map acts on the region's contents (4.2). To confirm. | game start |
 | Shape overlap | Reaches overlap by design (Q4); whether shapes may overlap is not decided. | game start |
 | Values of response strengths and `lensScale` | Named settings; values found by play-testing. | game |

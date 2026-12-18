@@ -49,6 +49,18 @@ must have an effect in the world: it pushes, bends, deforms or otherwise acts on
 player. So every simulation must run and answer queries with no visuals at all; its visuals are an
 optional layer that only reads its state. Which effects these are is undecided: don't design them yet.
 
+## Engine decisions (user, 2026-12-18)
+
+The user answered the engine questions of `docs/plans/game-engine-blueprint.md`; they are recorded in
+its section 7 and are binding for the engine. In short: each sim type keeps its own time scale; sims
+act on each other both ways; the player carries properties and is acted on, with modest, tunable
+response strengths; a region's shape follows its effect, and large effects may reach beyond it;
+"What if?" constants are per region, with toggles to defy specific rules, and an impossible action is
+refused with the reason and an alternative; the game may act on closed-form phenomena (they become
+numerical); the black hole can pull the player in, lenses the world around it, and its visual warping
+is a named setting to tune. Leaning towards WebGPU (not final). These decide no story, goals,
+progression, world structure or art direction.
+
 ## Reporting
 
 - At the end of each milestone, add a short **Game readiness** note to `PROGRESS.md`: what can be

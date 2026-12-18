@@ -66,6 +66,11 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   (centre, half-size in cm, `worldPerCm` as a named visual scale); `VectorsView` is a `THREE.Group`
   placed by the region that only reads the sim; `VectorsMode` owns camera, orbit controls, worker,
   pointer, selection and UI, and passes quality in as `VectorsDetail`. Later modes follow this pattern.
+- Game engine: `docs/plans/game-engine-blueprint.md` (the user's decisions in its section 7). For milestone 2
+  (approved): `Region` moves to `src/physics/core/region.ts` with `worldPerUnit`; the view updates itself
+  from the sim (`view.sync(sim)`), so no GPU glue stays in a mode (Vectors too); no worker for Matrices;
+  a Node test runs two sims in two regions. Leaning WebGPU: the Matrices view uses built-in materials
+  only, no new GLSL, until the WebGPU call is made (before milestone 3).
 
 ## Agent workflow
 - Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second
