@@ -124,6 +124,13 @@ export class VectorsMode implements Mode {
   private inFlight = false;
   private fieldDirty = true;
   private resp: FieldResponse | null = null;
+  /**
+   * Revision of the objects and constants, bumped by touch(). The worker answers one request at a
+   * time, so `resp` may belong to an older scene (respRev < sceneRev) while the player drags.
+   */
+  private sceneRev = 0;
+  private requestRev = -1;
+  private respRev = -1;
   private sliceDirty = true;
   private lastSliceAt = 0;
   private objectsDirty = true;
@@ -220,6 +227,7 @@ export class VectorsMode implements Mode {
   /** Call after any change to the scene objects or constants. */
   private touch(): void {
     this.src = fieldSources(this.objects);
+    this.sceneRev++;
     this.fieldDirty = true;
     this.sliceDirty = true;
     this.objectsDirty = true;
@@ -389,6 +397,7 @@ export class VectorsMode implements Mode {
   private requestField(): void {
     this.fieldDirty = false;
     this.inFlight = true;
+    this.requestRev = this.sceneRev;
     const q = this.ctx.quality.peek();
     const req: FieldRequest = {
       seq: ++this.seq,
@@ -411,6 +420,7 @@ export class VectorsMode implements Mode {
     this.inFlight = false;
     if (r.seq !== this.seq) return;
     this.resp = r;
+    this.respRev = this.requestRev;
     this.view.setFieldGeometry(r, this.settings);
     this.view.updateArrows(this.src, this.k, this.settings);
     this.judgeField();
@@ -1257,7 +1267,12 @@ export class VectorsMode implements Mode {
       const ratio = now / ref;
       this.progress = `|E| at the target: ${fmt(ratio * 100, 3)} % of the fixed charge alone${tooClose ? ' — a charge is too close to the target' : ''}.`;
       if (ratio < 0.01 && !tooClose && this.objects.some((o) => o.kind === 'charge' && !o.locked)) this.pass('null');
-    } else if (c === 'zero-flux') {
+      return;
+    }
+    // The integrals below come from the worker; judge them only against the scene they were computed
+    // for. A newer request is on its way and calls judgeField again when it arrives.
+    if (this.respRev !== this.sceneRev) return;
+    if (c === 'zero-flux') {
       const surf = this.objects.find((o): o is SurfaceObj => o.kind === 'surface');
       const f = this.resp?.flux.find((x) => x.id === surf?.id);
       if (!surf || !f) return;
