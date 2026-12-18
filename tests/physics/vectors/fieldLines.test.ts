@@ -234,6 +234,33 @@ describe('traceFieldLine: magnetic field', () => {
     }
   });
 
+  it("a curved line cut short by maxLength ends 'length' at arc length maxLength", () => {
+    // Circle of radius ρ₀ = 1 about a wire: |B| = μ₀I/(2πρ₀) ≈ 0.16 everywhere on it, far from
+    // any null. maxLength < 2π, so the line cannot close; its end must be 'length', and the end
+    // point must sit at arc length s = maxLength (dx/ds = B̂ has the arc length as parameter), i.e.
+    // at swept angle maxLength/ρ₀.
+    const w: Wire = { point: [0, 0, 0], dir: [0, 0, 1], current: 1, radius: 0.05 };
+    const src = sources([], [w]);
+    const rho0 = 1;
+    const start: Vec3 = [rho0, 0, 0.3];
+    const tol = 1e-8;
+    for (const maxLength of [1, 3, 3.7, 5]) {
+      const line = traceFieldLine(src, k, start, options({ field: 'B', tol, maxLength }));
+      expect(line.end, `maxLength = ${maxLength}`).toBe('length');
+      const pts = pointsOf(line);
+      let swept = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const a = Math.atan2(pts[i][1], pts[i][0]) - Math.atan2(pts[i - 1][1], pts[i - 1][0]);
+        swept += a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+      }
+      // The end point is the numerical solution at s = maxLength, so its along-track error is the
+      // accumulated position error, bounded by driftBudget (|∇(ρ₀·angle)| = 1 on the circle).
+      // A chord-length count instead overshoots by Σ(h − chord) ≈ Σ h³/(24ρ₀²) ≈ 4e-3 at
+      // maxLength = 3, three orders above this budget.
+      expectNear(rho0 * swept, maxLength, driftBudget(line, pts, tol, () => 1), `arc length, maxLength = ${maxLength}`);
+    }
+  });
+
   it('two parallel wires: Σ Iᵢ·ln ρᵢ is constant along each line (2D flux function A_z)', () => {
     const w1: Wire = { point: [-1, 0, 0], dir: [0, 0, 1], current: 1, radius: 0.05 };
     const w2: Wire = { point: [1, 0, 0], dir: [0, 0, 1], current: 0.5, radius: 0.05 };

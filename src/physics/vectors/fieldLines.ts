@@ -167,10 +167,13 @@ export function traceFieldLine(
     const sc = fieldScale(y);
     if (field(y) <= NULL_REL * sc) return finish('null');
     if (count >= maxPoints) return finish('length');
-    if (s >= opts.maxLength) return finish('length');
+    // s is the arc-length parameter of the ODE; the last step is cut to land on maxLength, so the
+    // remainder after it is round-off, which must not be mistaken for a step-size collapse below.
+    const remaining = opts.maxLength - s;
+    if (remaining <= hMin) return finish('length');
 
     const hc = stepCap(y);
-    let hTry = Math.min(h, hc, opts.maxLength - s);
+    let hTry = Math.min(h, hc, remaining);
     if (hTry < hMin) return finish('null');
     y0.set(y);
     dopri5Step(f, 0, y0, hTry, yn, err);
@@ -237,7 +240,9 @@ export function traceFieldLine(
     }
 
     y.set(yn);
-    s += seg;
+    // Advance the parameter by the step, not by the chord: |dx/ds| = 1, so the step is the arc
+    // length; the chord is shorter by ≈ h³·κ²/24, and counting chords let s lag behind maxLength.
+    s += hTry;
     push(y[0], y[1], y[2]);
     h = hTry * grow;
   }
