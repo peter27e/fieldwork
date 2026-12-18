@@ -178,9 +178,7 @@ Decisions taken while you were away that you should check.
 ## Branches
 - `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` are merged into it
   (2026-12-17) and can be deleted.
-- `worktree-agent-a130c48b361b4491f`: the GPU-spec agent's branch, merged; its worktree under
-  `.claude/worktrees/` is still locked by the Claude Code session and can be removed afterwards
-  (`git worktree remove .claude/worktrees/agent-a130c48b361b4491f && git branch -d worktree-agent-a130c48b361b4491f`).
+- The GPU-spec agent's worktree and branch were removed on 2026-12-18 (fully merged, no extra commits).
 
 ## Done (on `main`)
 - Scaffold, strict TS config, Vite/Vitest/Playwright configs, layering test.
