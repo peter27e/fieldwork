@@ -208,4 +208,10 @@ export interface Mode {
   resize(width: number, height: number): void;
   /** Mode-specific keys; return true if handled. */
   onKey?(e: KeyboardEvent): boolean;
+  /**
+   * True when no work the mode has started is still pending (worker replies, throttled updates,
+   * queued GPU steps), so the next frame shows the final picture of the current state. Read-only;
+   * used by the end-to-end tests instead of waiting for screenshots to stop changing.
+   */
+  settled?(): boolean;
 }

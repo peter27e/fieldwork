@@ -420,6 +420,10 @@ export class VectorsMode implements Mode {
     this.view.resize(width, height);
   }
 
+  settled(): boolean {
+    return !this.inFlight && !this.fieldDirty && !this.sliceDirty && !this.objectsDirty && this.gpuPending === 0;
+  }
+
   // ------------------------------------------------------------------ pointer editing
   private bindPointer(): void {
     const canvas = this.ctx.canvas;

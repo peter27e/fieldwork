@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { enterVectors, fw, open, watchConsole } from './helpers';
 
@@ -10,9 +11,11 @@ import { enterVectors, fw, open, watchConsole } from './helpers';
  * or moving one slider by keyboard, ten presses = 20 % of its range). Each run is paused, advanced by
  * the same number of single steps (the clock's `singleStep`, so the step count is exact and does not
  * depend on frame timing; beam emission is hashed from slot and cycle, so it is deterministic too),
- * then left until two consecutive screenshots agree (the field worker has answered). The scene area is
- * compared pixel by pixel, with HTML labels masked (their text changes with the values and would count
- * as a change without the simulation changing). The same run done twice gives the noise floor.
+ * then left until the app reports that nothing is pending (`__fieldwork.settled()`: no queued steps,
+ * field worker answered, throttled overlays and GPU beam steps done) for two frames in a row. The scene
+ * area is compared pixel by pixel, with HTML labels masked (their text changes with the values and
+ * would count as a change without the simulation changing). The same run done twice gives the noise
+ * floor.
  */
 
 /** The 3D view between the formula panel (x < 460) and the right column (x > 1275), above the transport. */
@@ -50,58 +53,128 @@ const BASE = {
 
 type Scene = typeof BASE;
 
-/** Set FW_CONTROLS_DUMP to a folder to keep every compared picture (for looking at a failure). */
-function dump(name: string, b64: string): void {
-  const dir = process.env.FW_CONTROLS_DUMP;
-  if (dir) writeFileSync(join(dir, `${name.replace(/[^\w.-]+/g, '_')}.png`), Buffer.from(b64, 'base64'));
+/** A screenshot of the view: the PNG (for dumping) and its decoded pixels (for comparing). */
+interface Shot {
+  png: Buffer;
+  width: number;
+  height: number;
+  /** Bytes per pixel: 3 (RGB) or 4 (RGBA). */
+  channels: number;
+  px: Uint8Array;
 }
 
-async function grab(page: Page): Promise<string> {
-  const png = await page.screenshot({ clip: CLIP, mask: [page.locator('.scene-label'), page.locator('.probe')], animations: 'disabled' });
-  return png.toString('base64');
-}
-
-/** Fraction of pixels whose largest channel difference exceeds PIXEL_DELTA. */
-async function changed(page: Page, a: string, b: string): Promise<number> {
-  return page.evaluate(
-    async ([a, b, delta]) => {
-      const load = async (s: string): Promise<Uint8ClampedArray> => {
-        const bm = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
-        const c = new OffscreenCanvas(bm.width, bm.height);
-        const x = c.getContext('2d')!;
-        x.drawImage(bm, 0, 0);
-        return x.getImageData(0, 0, bm.width, bm.height).data;
-      };
-      const A = await load(a as string);
-      const B = await load(b as string);
-      let n = 0;
-      for (let i = 0; i < A.length; i += 4) {
-        const d = Math.max(Math.abs(A[i]! - B[i]!), Math.abs(A[i + 1]! - B[i + 1]!), Math.abs(A[i + 2]! - B[i + 2]!));
-        if (d > (delta as number)) n++;
+/**
+ * Decodes the PNGs Chromium's screenshots are (8 bit, RGB or RGBA, not interlaced) in Node. Decoding
+ * them in the page took ~3 s per comparison (two images through the protocol, then canvas readback
+ * under SwiftShader); this takes milliseconds. Other PNG kinds are rejected, not misread.
+ */
+function decodePng(png: Buffer): Shot {
+  if (png.readUInt32BE(0) !== 0x89504e47 || png.readUInt32BE(4) !== 0x0d0a1a0a) throw new Error('not a PNG');
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const idat: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const len = png.readUInt32BE(at);
+    const type = png.toString('latin1', at + 4, at + 8);
+    const data = png.subarray(at + 8, at + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      const [depth, colour, , , interlace] = data.subarray(8, 13);
+      if (depth !== 8 || interlace !== 0 || (colour !== 2 && colour !== 6)) {
+        throw new Error(`unsupported PNG: bit depth ${depth}, colour type ${colour}, interlace ${interlace}`);
       }
-      return n / (A.length / 4);
-    },
-    [a, b, PIXEL_DELTA] as const,
-  );
+      channels = colour === 6 ? 4 : 3;
+    } else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  if (raw.length !== height * (stride + 1)) throw new Error('truncated PNG');
+  const px = new Uint8Array(height * stride);
+  // undo the per-row filters (PNG spec, section 9): a = left, b = up, c = up-left, same channel
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]!;
+    const src = y * (stride + 1) + 1;
+    const row = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? px[row + x - channels]! : 0;
+      const b = y > 0 ? px[row - stride + x]! : 0;
+      const c = x >= channels && y > 0 ? px[row - stride + x - channels]! : 0;
+      let pred: number;
+      if (filter === 0) pred = 0;
+      else if (filter === 1) pred = a;
+      else if (filter === 2) pred = b;
+      else if (filter === 3) pred = (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      } else throw new Error(`bad PNG filter ${filter}`);
+      px[row + x] = (raw[src + x]! + pred) & 255;
+    }
+  }
+  return { png, width, height, channels, px };
 }
 
-/** Wait until the picture stops changing (field worker answered, steps taken), then return it. */
-async function settled(page: Page): Promise<string> {
-  let prev = await grab(page);
-  for (let i = 0; i < 20; i++) {
-    await page.waitForTimeout(400);
-    const cur = await grab(page);
-    if ((await changed(page, prev, cur)) === 0) return cur;
-    prev = cur;
+/** Set FW_CONTROLS_DUMP to a folder to keep every compared picture (for looking at a failure). */
+function dump(name: string, shot: Shot): void {
+  const dir = process.env.FW_CONTROLS_DUMP;
+  if (dir) writeFileSync(join(dir, `${name.replace(/[^\w.-]+/g, '_')}.png`), shot.png);
+}
+
+async function grab(page: Page): Promise<Shot> {
+  const png = await page.screenshot({ clip: CLIP, mask: [page.locator('.scene-label'), page.locator('.probe')], animations: 'disabled' });
+  return decodePng(png);
+}
+
+/** Fraction of pixels whose largest colour-channel difference exceeds PIXEL_DELTA. */
+function changed(a: Shot, b: Shot): number {
+  if (a.width !== b.width || a.height !== b.height) throw new Error('compared pictures differ in size');
+  const n = a.width * a.height;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const ia = i * a.channels;
+    const ib = i * b.channels;
+    const d = Math.max(Math.abs(a.px[ia]! - b.px[ib]!), Math.abs(a.px[ia + 1]! - b.px[ib + 1]!), Math.abs(a.px[ia + 2]! - b.px[ib + 2]!));
+    if (d > PIXEL_DELTA) count++;
   }
-  throw new Error('scene never settled');
+  return count / n;
+}
+
+/**
+ * Wait until the app has nothing pending (steps taken, field worker answered, overlays and beam
+ * updated) at two animation frames in a row, so a frame of the final state has been drawn whatever
+ * the order of our callback and the app's within a frame; then take the picture.
+ */
+async function settled(page: Page): Promise<Shot> {
+  await fw(
+    page,
+    (f) =>
+      new Promise<void>((resolve, reject) => {
+        const t0 = performance.now();
+        let calm = 0;
+        const tick = (): void => {
+          calm = f.settled() ? calm + 1 : 0;
+          if (calm >= 2) resolve();
+          else if (performance.now() - t0 > 20_000) reject(new Error('scene never settled'));
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  return grab(page);
 }
 
 /**
  * One run: load `scene`, optionally place palette item `item` (1-based, at the pointer), apply
- * `action`, then advance STEPS single steps and return the settled picture.
+ * `action`, then advance `steps` single steps and return the settled picture.
  */
-async function run(page: Page, scene: Scene, item: number | null, action?: () => Promise<void>, steps = STEPS): Promise<string> {
+async function run(page: Page, scene: Scene, item: number | null, action?: () => Promise<void>, steps = STEPS): Promise<Shot> {
   await fw(page, (f) => (f.clock.paused.value = true));
   await page.evaluate((s) => (window as unknown as { __fieldwork: { deserialize(s: unknown): void } }).__fieldwork.deserialize(s), scene);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -119,10 +192,16 @@ async function run(page: Page, scene: Scene, item: number | null, action?: () =>
   return settled(page);
 }
 
+/**
+ * Ten ArrowRight presses on the focused slider. Plain key presses, not `locator.press`: the locator
+ * re-checks visibility and stability before every press, which waits for frames (~1 s per press
+ * under SwiftShader). Focus is checked afterwards, so a press that went elsewhere fails the test.
+ */
 async function nudge(page: Page, label: string, presses = 10): Promise<void> {
   const track = page.getByRole('slider', { name: label, exact: true });
   await track.focus();
-  for (let i = 0; i < presses; i++) await track.press('ArrowRight');
+  for (let i = 0; i < presses; i++) await page.keyboard.press('ArrowRight');
+  await expect(track, `slider "${label}" kept the focus for all ${presses} presses`).toBeFocused();
 }
 
 const PALETTE: { n: number; name: string; sliders: string[]; steps?: number }[] = [
@@ -150,24 +229,24 @@ test.describe('every object and slider visibly changes the simulation', () => {
     const without = await run(page, BASE, null);
     const again = await run(page, BASE, null);
     dump('base', without);
-    const noise = await changed(page, without, again);
+    const noise = changed(without, again);
     report.push(`noise floor (same run twice): ${(noise * 100).toFixed(4)} %`);
     expect(noise, 'identical runs must give (nearly) identical pictures').toBeLessThan(MIN_CHANGED / 10);
     const fails: string[] = [];
     // the scene without the new object, advanced by the same number of steps as the run it is compared to
-    const bases = new Map<number, string>([[STEPS, without]]);
+    const bases = new Map<number, Shot>([[STEPS, without]]);
     for (const p of PALETTE) {
       const steps = p.steps ?? STEPS;
       if (!bases.has(steps)) bases.set(steps, await run(page, BASE, null, undefined, steps));
       const placed = await run(page, BASE, p.n, undefined, steps);
       dump(`place-${p.n}`, placed);
-      const d = await changed(page, bases.get(steps)!, placed);
+      const d = changed(bases.get(steps)!, placed);
       report.push(`place ${p.name}: ${(d * 100).toFixed(3)} %`);
       if (d < MIN_CHANGED) fails.push(`placing ${p.name}`);
       for (const s of p.sliders) {
         const moved = await run(page, BASE, p.n, () => nudge(page, s), steps);
         dump(`place-${p.n}-${s}`, moved);
-        const ds = await changed(page, placed, moved);
+        const ds = changed(placed, moved);
         report.push(`  ${p.name} · ${s}: ${(ds * 100).toFixed(3)} %`);
         if (ds < MIN_CHANGED) fails.push(`${p.name} slider "${s}"`);
       }
@@ -184,22 +263,29 @@ test.describe('every object and slider visibly changes the simulation', () => {
     await enterVectors(page);
     const report: string[] = [];
     const fails: string[] = [];
+    // runs are deterministic, so one run without the action serves every check on the same scene
+    const before = new Map<Scene, Shot>();
     const check = async (name: string, scene: Scene, action: () => Promise<void>): Promise<void> => {
-      const a = await run(page, scene, null);
+      if (!before.has(scene)) before.set(scene, await run(page, scene, null));
+      const a = before.get(scene)!;
       const b = await run(page, scene, null, action);
-      const d = await changed(page, a, b);
+      dump(`view-${name}`, b);
+      const d = changed(a, b);
       report.push(`${name}: ${(d * 100).toFixed(3)} %`);
       if (d < MIN_CHANGED) fails.push(name);
     };
     await check('Line density', BASE, () => nudge(page, 'Line density'));
     // the slice height matters only while a slice is shown
-    await check('Slice height', { ...BASE, view: { ...BASE.view, slice: 'potential' } }, () => nudge(page, 'Slice height'));
+    const sliced = { ...BASE, view: { ...BASE.view, slice: 'potential' } };
+    await check('Slice height', sliced, () => nudge(page, 'Slice height'));
     const whatIf = async (label: string): Promise<void> => {
       await page.getByRole('button', { name: 'What if?' }).click();
       await nudge(page, label);
     };
     await check('ε₀ (what if)', BASE, () => whatIf('Vacuum permittivity'));
     await check('c (what if)', BASE, () => whatIf('Speed of light'));
+    dump('view-base', before.get(BASE)!);
+    dump('view-base-sliced', before.get(sliced)!);
     console.log(report.join('\n'));
     expect(fails, report.join('\n')).toEqual([]);
     expect(problems).toEqual([]);
