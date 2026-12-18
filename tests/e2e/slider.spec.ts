@@ -24,3 +24,21 @@ test('sliders expose their range and value to assistive technology', async ({ pa
   await expect(density).toHaveAttribute('aria-valuenow', String(before + 1));
   expect(problems).toEqual([]);
 });
+
+test('emptying the typed value and confirming leaves the slider unchanged', async ({ page }) => {
+  await open(page);
+  await enterVectors(page);
+  // Line density: min 2, so a typed 0 would be clamped to 2, a visible change from the default
+  const slider = page.locator('.slider', { has: page.getByRole('slider', { name: 'Line density' }) });
+  const track = slider.getByRole('slider');
+  const before = await track.getAttribute('aria-valuenow');
+  for (const confirm of ['Enter', 'blur']) {
+    await slider.locator('.val').click();
+    const input = slider.locator('.val input');
+    await input.fill('');
+    if (confirm === 'Enter') await input.press('Enter');
+    else await input.blur();
+    await expect(slider.locator('.val input')).toHaveCount(0);
+    await expect(track).toHaveAttribute('aria-valuenow', before ?? 'x');
+  }
+});

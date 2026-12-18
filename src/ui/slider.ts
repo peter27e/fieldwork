@@ -10,6 +10,17 @@ export interface SliderHandle {
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
 /**
+ * The number typed into a slider's value field, accepting the DIN minus (−) and a decimal comma.
+ * Null for an empty or non-numeric field, which leaves the value unchanged: Number('') is 0.
+ */
+export function parseTypedValue(text: string): number | null {
+  const t = text.trim().replace(/−/g, '-').replace(',', '.');
+  if (t === '') return null;
+  const v = Number(t);
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
  * A precise instrument slider: drag the track, use arrow keys (Shift = fine),
  * or click the value to type it. Calls `commit` once per finished change (for undo).
  */
@@ -117,9 +128,9 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
     const finish = (apply: boolean): void => {
       if (!editing) return;
       editing = false;
-      const v = Number(input.value.replace('−', '-').replace(',', '.'));
+      const v = parseTypedValue(input.value);
       input.remove();
-      if (apply && Number.isFinite(v)) {
+      if (apply && v !== null) {
         p.set(clamp(v, p.min, p.max));
         commit(`Set ${p.label}`);
       }
