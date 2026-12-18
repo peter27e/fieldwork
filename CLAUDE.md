@@ -12,7 +12,8 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - `npm test`: physics and unit tests (Vitest, node)
 - `npm run typecheck`: TypeScript strict check
 - `npm run build`: typecheck + production build into `dist/`
-- `npm run test:gpu`: CPU-vs-GPU cross-checks in headless Chromium (Playwright)
+- `npm run test:gpu`: CPU-vs-GPU cross-checks in headless Chromium (Playwright), plus a render check that
+  the floor grid moves and scales with its region
 - `npm run test:e2e`: end-to-end checks (console errors, GPU leak loop, screenshots)
 - `npm run shots`: screenshots of every scene into `shots/` (git-ignored); open and look at them
 

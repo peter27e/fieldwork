@@ -1,3 +1,4 @@
+import { makeFloorGrid } from '../../render/floorGrid';
 import * as THREE from 'three';
 import { choosePick, type RayHit } from './pickRule';
 import type { Vec3 } from '../../physics/core/vec3';
@@ -66,6 +67,17 @@ const TRACER_SIDE = 72;
 export function placeRoot(root: THREE.Object3D, r: Region): void {
   root.position.set(r.center[0], r.center[1], r.center[2]);
   root.scale.setScalar(r.worldPerCm);
+}
+
+/** A world ray in the local cm of the region group `root` (Three keeps the direction a unit vector). */
+export function localRay(root: THREE.Object3D, ray: THREE.Ray): THREE.Ray {
+  return ray.clone().applyMatrix4(root.matrixWorld.clone().invert());
+}
+
+/** Where a world ray meets the horizontal plane y = h of the region group `root`, in local cm. */
+export function planePointLocal(root: THREE.Object3D, ray: THREE.Ray, h: number): THREE.Vector3 | null {
+  const out = new THREE.Vector3();
+  return localRay(root, ray).intersectPlane(new THREE.Plane(UP, -h), out) ? out : null;
 }
 
 /**
@@ -158,30 +170,9 @@ export class VectorsView {
 
   // ------------------------------------------------------------ static scenery
   private makeGrid(): THREE.Mesh {
-    const mat = this.res.track(
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        uniforms: { uExtent: { value: this.L } },
-        vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: /* glsl */ `
-          varying vec3 vW; uniform float uExtent;
-          float gridLine(vec2 p, float s) { vec2 g = abs(fract(p / s - 0.5) - 0.5) / fwidth(p / s); return 1.0 - min(min(g.x, g.y), 1.0); }
-          void main() {
-            vec2 p = vW.xz;
-            float minor = gridLine(p, 1.0) * 0.07;
-            float major = gridLine(p, 5.0) * 0.16;
-            float axis = (1.0 - min(abs(p.x) / fwidth(p.x), 1.0)) * 0.28 + (1.0 - min(abs(p.y) / fwidth(p.y), 1.0)) * 0.28;
-            float fade = 1.0 - smoothstep(uExtent * 0.75, uExtent, max(abs(p.x), abs(p.y)));
-            float a = max(max(minor, major), axis) * fade;
-            gl_FragColor = vec4(vec3(0.55, 0.68, 0.82) * a, a);
-          }`,
-      }),
-    );
-    const m = new THREE.Mesh(this.res.track(new THREE.PlaneGeometry(2 * this.L, 2 * this.L)), mat);
-    m.rotation.x = -Math.PI / 2;
-    m.renderOrder = -1;
+    const m = makeFloorGrid(this.L);
+    this.res.track(m.geometry);
+    this.res.track(m.material as THREE.Material);
     return m;
   }
 
@@ -830,7 +821,7 @@ export class VectorsView {
 
   /** A world ray in the sim's local cm (Three keeps the direction a unit vector). */
   localRay(ray: THREE.Ray): THREE.Ray {
-    return ray.clone().applyMatrix4(this.root.matrixWorld.clone().invert());
+    return localRay(this.root, ray);
   }
 
   /**
@@ -858,8 +849,7 @@ export class VectorsView {
 
   /** Where a world ray meets the sim's horizontal plane y = h, in local cm. */
   planePoint(ray: THREE.Ray, h: number): THREE.Vector3 | null {
-    const out = new THREE.Vector3();
-    return this.localRay(ray).intersectPlane(new THREE.Plane(UP, -h), out) ? out : null;
+    return planePointLocal(this.root, ray, h);
   }
 
   // ------------------------------------------------------------ emphasis (formula hover)

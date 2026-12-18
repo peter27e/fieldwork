@@ -3,11 +3,13 @@ import type { FieldSources } from '../physics/vectors/types';
 import { GpuSwarm, type SwarmGun } from './gpuSwarm';
 import { FlowTracers } from './flowTracers';
 import { FieldSampler } from './fieldSampler';
+import { makeFloorGrid } from '../render/floorGrid';
 import {
   BORIS_CASES,
   BOUNDS,
   EMISSION_CASE,
   FIELD_CASES,
+  GRID_CASE,
   OUR,
   REVERSAL_CASES,
   TRACER_CASES,
@@ -137,6 +139,34 @@ async function leakCheck(renderer: THREE.WebGLRenderer, lut: THREE.Texture): Pro
   return { before, after, cycles };
 }
 
+/** Renders the floor grid in a region group placed at `center` with scale `s`, the camera placed to match. */
+function renderGrid(renderer: THREE.WebGLRenderer, center: [number, number, number], s: number): number[] {
+  const { size, halfSize, camera: c } = GRID_CASE;
+  const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType });
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  root.position.set(...center);
+  root.scale.setScalar(s);
+  const grid = makeFloorGrid(halfSize);
+  root.add(grid);
+  scene.add(root);
+  const world = (p: [number, number, number]) => new THREE.Vector3(center[0] + s * p[0], center[1] + s * p[1], center[2] + s * p[2]);
+  const camera = new THREE.PerspectiveCamera(c.fov, 1, c.near * s, c.far * s);
+  camera.position.copy(world(c.pos));
+  camera.lookAt(world(c.target));
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  const px = new Uint8Array(size * size * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, size, size, px);
+  grid.geometry.dispose();
+  (grid.material as THREE.Material).dispose();
+  target.dispose();
+  return Array.from(px);
+}
+
 async function run(): Promise<GpuCheckResult> {
   // An off-DOM canvas: the checks render only into float targets.
   const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
@@ -259,6 +289,11 @@ async function run(): Promise<GpuCheckResult> {
     tracers,
     leaks,
     timing: { particles, substeps: 20, frames, msPerFrame },
+    grid: {
+      size: GRID_CASE.size,
+      identity: renderGrid(renderer, [0, 0, 0], 1),
+      moved: renderGrid(renderer, GRID_CASE.moved.center, GRID_CASE.moved.worldPerCm),
+    },
   };
 }
 

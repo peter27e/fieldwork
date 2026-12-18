@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { placeRoot } from '../../src/modes/vectors/vectorsView';
+import { localRay, placeRoot, planePointLocal } from '../../src/modes/vectors/vectorsView';
 import { toWorld, type Region } from '../../src/modes/vectors/sim/region';
 import { harness } from './vectorsHarness';
 import { detailFor } from '../../src/modes/vectors/vectorsMode';
@@ -19,6 +19,29 @@ describe('Vectors view', () => {
     expect(Math.abs(viaGroup.x - viaRegion[0])).toBeLessThanOrEqual(1e-12);
     expect(Math.abs(viaGroup.y - viaRegion[1])).toBeLessThanOrEqual(1e-12);
     expect(Math.abs(viaGroup.z - viaRegion[2])).toBeLessThanOrEqual(1e-12);
+  });
+
+  // Review Focus 1: probe, placement and dragging go world ray → local cm. The sandbox region is the
+  // identity, so only a moved and scaled region can tell a missing or wrong inverse apart.
+  it('a world ray through a point of a moved and scaled region reaches that point in local cm', () => {
+    const r: Region = { center: [3, -2, 7], halfSize: 12, worldPerCm: 2.5 };
+    const root = new THREE.Group();
+    placeRoot(root, r);
+    root.updateMatrixWorld();
+    const p: [number, number, number] = [5, 0.5, 2];
+    const eye = new THREE.Vector3(...toWorld(r, [15, 13, 19]));
+    const ray = new THREE.Ray(eye, new THREE.Vector3(...toWorld(r, p)).sub(eye).normalize());
+
+    // the local ray passes through p: distance from p to the ray
+    const lr = localRay(root, ray);
+    // float64 4×4 inverse and products on numbers ≤ 60: ~1e-13; the distance itself is a difference
+    // of near-equal numbers of size ~30, so a few ulp of 30 ≈ 1e-14 more. 1e-11 leaves ~100× margin.
+    expect(lr.distanceToPoint(new THREE.Vector3(...p))).toBeLessThanOrEqual(1e-11);
+
+    // the drag and placement plane y = 0.5 is met at p
+    const hit = planePointLocal(root, ray, 0.5)!;
+    // as above, then one division by |d·n| ≈ 0.43 (the ray's slope onto the plane): ≤ 3e-13; 1e-11 bound
+    expect(hit.distanceTo(new THREE.Vector3(...p))).toBeLessThanOrEqual(1e-11);
   });
 
   it('resize sets the camera aspect', () => {

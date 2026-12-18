@@ -40,6 +40,10 @@ merged): `npm test` 313/313, GPU 66/66, e2e 16/16, build succeeds. Points 1–5 
   72³ over 24 cm, cells of 0.33 cm); the slice heat map shows square texels (192 px over 24 cm,
   0.125 cm each). Editing assumes an orbit camera (placing on the work plane). One region per sim;
   several regions at once are untested. Recorded only, not fixed (plan item 6).
+- Still in the mode, to decide before milestone 2 copies the pattern: the GPU glue (beam, tracer and
+  slice updates after a sim change), so a game reusing `VectorsView` would copy it; and the
+  zero-flux and Ampère challenges judge only after a host runs `computeField` and passes the result
+  to `sim.setIntegrals` (the mode does this through its worker).
 - Frame time (user's reading, 2026-12-18, `main`, default scene untouched, on the user's Mac):
   auto 60 fps, high 55–60, ultra 50–60. Auto holds 60 (it is capped by the display, so the headroom
   is unknown); high and ultra take a full 60 Hz frame or more (up to 18–20 ms) for one sandbox on
@@ -250,6 +254,12 @@ world (specifics undecided).
     layout change. New shot `26-up-close.png` through a test-only debug call
     `__fieldwork.camera(position, target)` (`Mode.setCamera`, optional): no existing hook could move the camera.
 - User's fps reading on `main` (default scene): auto 60, high 55–60, ultra 50–60 (Game readiness note).
+- Whole-branch review (fresh Opus reviewer): "with fixes", 0 critical, 2 important, 7 minor. Fixed:
+  the floor grid was shaded from world coordinates, so any region other than the sandbox lost it
+  (now `src/render/floorGrid.ts`, shaded from the plane's own coordinates; new GPU check renders it
+  at the sandbox and in a region moved 40 cm at half scale: identical); world ray → local cm had no
+  test (now pure `localRay` / `planePointLocal`, tested with a moved and scaled region). Minors are
+  listed under "Known bugs". Unit 314/314, GPU 68/68.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -269,7 +279,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
-  `labels.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
+  `labels.ts`, `floorGrid.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
 - `src/gpu/`: GPU versions of heavy solvers (Boris swarm, flow tracers, GLSL fields), merged from `wip/gpu`.
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
   `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
@@ -318,6 +328,11 @@ Decisions taken while you were away that you should check.
 
 ## Known bugs / open issues
 - Only one fps reading so far (default scene). Heavier scenes (a gun beam, the trap preset) are unmeasured on real hardware.
+- Review minors on the Vectors split (deferred, none visible in the sandbox): drag-plane normals assume
+  no rotated parent; `SliceOverlayView` still defaults its half-size to 12; Delete removes by id, so a
+  hand-edited file with duplicate ids loses both; `localRay` does not refresh `root.matrixWorld`;
+  `Readonly<Region>` is shallow; the v1 round-trip test has no challenge scene; a stray
+  `QualityState` literal for the default detail in `vectorsMode.ts`.
 - Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
   pixels at the default sizes (a bigger ball or wire shows more).
@@ -348,7 +363,7 @@ for Linux). Don't build that yet.
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
 1. Vision alignment: done on branch `vision-alignment` (plan
    `docs/plans/2026-12-18-vision-alignment-implementation.md`, all 6 tasks), checked against the
-   baseline; whole-branch review next, then merge with the user's OK.
+   baseline, reviewed, review fixes in; merge into `main` with the user's OK.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.

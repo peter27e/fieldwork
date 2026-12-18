@@ -287,4 +287,18 @@ export interface GpuCheckResult {
     cycles: number;
   };
   timing: { particles: number; substeps: number; frames: number; msPerFrame: number };
+  /** The floor grid rendered at the sandbox placement and at GRID_CASE.moved (RGBA bytes, row-major). */
+  grid: { size: number; identity: number[]; moved: number[] };
 }
+
+/**
+ * Floor grid placement check: the same grid and camera (in the region's local cm) rendered with the region
+ * group at the identity and moved and scaled. A grid drawn in the region's own coordinates gives the same
+ * picture; one drawn in world coordinates does not.
+ */
+export const GRID_CASE = {
+  size: 96,
+  halfSize: 12,
+  camera: { pos: [15, 13, 19] as Vec3, target: [0, 0, 0] as Vec3, fov: 42, near: 0.05, far: 400 },
+  moved: { center: [40, -3, -25] as Vec3, worldPerCm: 0.5 },
+};
