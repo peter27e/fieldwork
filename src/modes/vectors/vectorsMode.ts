@@ -1170,6 +1170,9 @@ export class VectorsMode implements Mode {
     this.progress = '';
     this.objects = this.objects.filter((o) => o.kind !== 'gate' && o.kind !== 'target');
     for (const o of this.objects) delete o.locked;
+    if (!this.find(this.selected)) this.selected = null;
+    // the markers must leave the view too (they carry no field, so touch() is not needed)
+    this.objectsDirty = true;
   }
 
   private pass(id: string): void {

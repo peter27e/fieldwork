@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { harness } from './vectorsHarness';
+import { harness, inert } from './vectorsHarness';
 import type { LoopObj, SurfaceObj } from '../../src/modes/vectors/model';
 
 /**
@@ -93,5 +93,19 @@ describe('Vectors trap challenge timing', () => {
     h.steps(100); // past 500 ns of scene time, but 100 steps (0.83 ns) after the relaunch
     expect(h.passed()).not.toContain('trap');
     expect(h.progress()).toMatch(/^Inside for 0\.8\d+ ns of 500 ns/);
+  });
+});
+
+describe('Leaving a Vectors challenge', () => {
+  it('removes the challenge markers from the view as well as from the scene', () => {
+    const h = harness();
+    const synced: string[][] = [];
+    h.priv.view = inert({ syncObjects: (objects: { kind: string }[]) => synced.push(objects.map((o) => o.kind)) });
+    h.mode.startChallenge('gate');
+    h.frame();
+    expect(synced.at(-1)).toEqual(['particle', 'gate']);
+    h.mode.startChallenge(null);
+    h.frame();
+    expect(synced.at(-1)).toEqual(['particle']);
   });
 });
