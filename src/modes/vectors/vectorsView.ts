@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { ModeContext } from '../mode';
+import { choosePick, type RayHit } from './pickRule';
 import type { Vec3 } from '../../physics/core/vec3';
 import { norm } from '../../physics/core/vec3';
 import type { Constants, FieldSources } from '../../physics/vectors/types';
@@ -797,8 +798,7 @@ export class VectorsView {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
     this.raycaster.params.Line = { threshold: 0.1 };
     const hits = this.raycaster.intersectObject(this.objectsRoot, true);
-    let surfaceHit: Pick | null = null;
-    let otherHit: Pick | null = null;
+    const rayHits: RayHit<Pick>[] = [];
     for (const h of hits) {
       if (!h.object.visible || (h.object as THREE.LineSegments).isLineSegments) continue;
       let o: THREE.Object3D | null = h.object;
@@ -806,12 +806,9 @@ export class VectorsView {
       if (!o || !o.visible) continue;
       const id = o.userData.objId as string;
       const part = (h.object.userData.part as Part | undefined) ?? 'body';
-      const pick = { id, part, point: h.point.clone() };
-      const isSurface = this.visuals.get(id)?.kind === 'surface';
-      if (isSurface) surfaceHit ??= pick;
-      else otherHit ??= pick;
+      rayHits.push({ pick: { id, part, point: h.point.clone() }, id, surface: this.visuals.get(id)?.kind === 'surface', distance: h.distance });
     }
-    return preferSurface ? (surfaceHit ?? otherHit) : (otherHit ?? surfaceHit);
+    return choosePick(rayHits, preferSurface);
   }
 
   /** Point under the cursor on the horizontal plane y = h. */

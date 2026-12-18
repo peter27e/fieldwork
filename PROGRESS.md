@@ -128,6 +128,11 @@ with its derivation, and no tolerance is loosened without a written derivation.
 - 02:20 Verified after these changes: typecheck clean, `npm test` 251/251, full `npm run test:e2e`
   12/12 in 14.1 min (controls check: every object 1.7–14 % of the view changed, every slider
   0.19–66 %; the smallest is ε₀, which scales E uniformly and so shows only in the particle's path).
+- 02:35 Fixed the known picking bug (a wire behind a Gauss surface stole clicks on it). New rule in
+  `src/modes/vectors/pickRule.ts`: an object wins only if it lies in front of or inside the nearest
+  surface, i.e. before the ray's exit hit (the surface is double-sided); Alt still prefers the
+  surface. Unit-tested (`tests/unit/pickRule.test.ts`, 7 cases). `npm test` 258/258, smoke and
+  challenge e2e 9/9.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -197,7 +202,6 @@ Decisions taken while you were away that you should check.
 3. ~~`src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts`~~ (merged 2026-12-17; CPU-vs-GPU specs pending).
 
 ## Known bugs / open issues
-- Picking prefers any object over a Gauss surface, so a long wire behind a surface wins the click.
 - No fps reading on real hardware yet (headless Chromium uses SwiftShader, a CPU renderer).
 - Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
