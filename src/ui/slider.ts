@@ -30,7 +30,13 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
   const unit = h('span.unit', {}, p.unit);
   const fill = h('div.fill');
   const thumb = h('div.thumb');
-  const track = h('div.track', { tabindex: 0, role: 'slider', 'aria-label': p.label });
+  const track = h('div.track', {
+    tabindex: 0,
+    role: 'slider',
+    'aria-label': p.label,
+    'aria-valuemin': p.min,
+    'aria-valuemax': p.max,
+  });
   if (!log && p.min < 0 && p.max > 0) track.append(h('div.zero', { style: `left:${toT(0) * 100}%` }));
   if (p.ourValue !== undefined) {
     track.append(h('div.our', { style: `left:${toT(p.ourValue) * 100}%`, title: 'Value in our universe' }));
@@ -53,7 +59,10 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
     const base = !log && p.min < 0 && p.max > 0 ? toT(0) : 0;
     fill.style.left = `${Math.min(t, base) * 100}%`;
     fill.style.width = `${Math.abs(t - base) * 100}%`;
-    if (!editing) val.textContent = fmt(v, p.digits ?? 3);
+    const text = fmt(v, p.digits ?? 3);
+    track.setAttribute('aria-valuenow', String(v));
+    track.setAttribute('aria-valuetext', p.unit ? `${text} ${p.unit}` : text);
+    if (!editing) val.textContent = text;
   };
 
   const setFromEvent = (e: PointerEvent): void => {
