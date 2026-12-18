@@ -1,8 +1,9 @@
 /**
  * Runs the Vectors mode controller (`VectorsMode`) in Node without WebGL, a DOM or a worker, so its
- * logic (time stepping, judging, editing, persistence) can be unit-tested. The Three.js view, the GPU
- * beam, the flow tracers and the slice overlay are replaced by inert stand-ins; the field worker is
- * replaced by a queue that the test answers with the worker's own computation (`computeField`).
+ * logic (time stepping, judging, editing, persistence) can be unit-tested. The Three.js view (with the
+ * GPU beam, the flow tracers and the slice overlay) and the orbit controls are replaced by inert
+ * stand-ins; the field worker is replaced by a queue that the test answers with the worker's own
+ * computation (`computeField`). The camera is real (plain Three.js maths).
  */
 import { VectorsMode } from '../../src/modes/vectors/vectorsMode';
 import { computeField, type FieldRequest, type FieldResponse } from '../../src/modes/vectors/sim/fieldCompute';
@@ -79,11 +80,9 @@ export function harness(): Harness {
     toast: (message: string) => toasts.push(message),
     uiBusy: () => false,
   };
-  priv.view = inert();
-  priv.slice = inert({ legend: null });
-  priv.swarm = inert();
-  priv.tracers = inert();
-  priv.trapSphere = inert();
+  // the view owns the GPU beam, the flow tracers, the slice overlay and the trap sphere
+  priv.view = inert({ slice: inert({ legend: null }) });
+  priv.orbit = inert();
   // postMessage copies the request (structured clone), so later edits of the scene cannot reach it
   priv.worker = { postMessage: (req: FieldRequest) => pending.push(structuredClone(req)), terminate: () => undefined };
   mode.loadPreset('empty');

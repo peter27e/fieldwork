@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
 import { fmt, fmtSI } from '../../physics/core/format';
 import type {
@@ -10,17 +11,13 @@ import { normalize, norm, sub, dot } from '../../physics/core/vec3';
 import { mu0 } from '../../physics/vectors/types';
 import { UNITS, PARTICLES, toSI, fromSI, type ParticleKind } from '../../physics/vectors/units';
 import { planeBasis } from '../../physics/vectors/ampere';
-import { GpuSwarm } from '../../gpu/gpuSwarm';
-import { FlowTracers } from '../../gpu/flowTracers';
-import { colormapTexture } from '../../render/colormapTexture';
 import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
-import { SliceOverlayView } from './sliceOverlay';
 import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
   DEFAULT_VIEW, MAX_GUNS, anchorOf, newId, setAnchor,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,
 } from './sim/model';
-import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, TRAP_RADIUS, viewWith } from './sim/presets';
+import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, viewWith } from './sim/presets';
 import { SANDBOX_REGION, clampToRegion } from './sim/region';
 import { DT, NULL_CLEARANCE, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
 import { VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
@@ -94,11 +91,11 @@ export class VectorsMode implements Mode {
 
   private ctx!: ModeContext;
   private view!: VectorsView;
-  private slice!: SliceOverlayView;
-  private swarm!: GpuSwarm;
-  private tracers!: FlowTracers;
+  /** The sandbox's own stage: the sim's view in a scene, seen by an orbiting camera. */
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
+  private orbit!: OrbitControls;
   private worker!: Worker;
-  private trapSphere!: THREE.LineSegments;
 
   /** The simulation itself; everything else in this class adapts it to the screen, the pointer and the UI. */
   readonly sim = new VectorsSim(SANDBOX_REGION, { passed: (id) => this.onPassed(id) });
@@ -132,29 +129,23 @@ export class VectorsMode implements Mode {
   init(ctx: ModeContext, sceneId: string): void {
     void sceneId;
     this.ctx = ctx;
-    const L = this.sim.region.halfSize;
-    this.view = new VectorsView(ctx, L);
-    this.slice = new SliceOverlayView(192, L);
-    this.view.addToScene(this.slice.mesh);
+    this.camera.position.set(15, 13, 19);
+    this.camera.lookAt(0, 0, 0);
+    this.orbit = new OrbitControls(this.camera, ctx.canvas);
+    this.orbit.enableDamping = true;
+    this.orbit.dampingFactor = 0.08;
+    this.orbit.minDistance = 5;
+    this.orbit.maxDistance = 70;
+    this.orbit.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.view = new VectorsView({ renderer: ctx.renderer, overlay: ctx.overlay }, this.sim.region);
+    this.scene.add(this.view.root);
     const q = ctx.quality.peek();
-    const lut = ctx.resources.track(colormapTexture('sequential'));
-    // Both GPU systems are sized for simScale = 1; setQuality scales the side by √simScale.
-    this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: lut, bounds: L });
-    this.tracers = new FlowTracers(ctx.renderer, { side: TRACER_SIDE, bounds: L });
-    this.swarm.setQuality(q.simScale);
-    this.tracers.setQuality(q.simScale);
-    this.view.addToScene(this.swarm.points);
-    this.view.addToScene(this.tracers.points);
-    this.trapSphere = new THREE.LineSegments(
-      new THREE.WireframeGeometry(new THREE.SphereGeometry(TRAP_RADIUS, 24, 12)),
-      new THREE.LineBasicMaterial({ color: 0x7fe0c0, transparent: true, opacity: 0.18, depthWrite: false }),
-    );
-    this.trapSphere.visible = false;
-    this.view.addToScene(this.trapSphere);
+    this.view.swarm.setQuality(q.simScale);
+    this.view.tracers.setQuality(q.simScale);
     this.disposers.push(
       ctx.quality.subscribe(() => {
-        this.swarm.setQuality(ctx.quality.peek().simScale);
-        this.tracers.setQuality(ctx.quality.peek().simScale);
+        this.view.swarm.setQuality(ctx.quality.peek().simScale);
+        this.view.tracers.setQuality(ctx.quality.peek().simScale);
         this.fieldDirty = true;
       }),
     );
@@ -178,12 +169,8 @@ export class VectorsMode implements Mode {
     for (const d of this.disposers) d();
     this.disposers = [];
     this.worker.terminate();
-    this.swarm.dispose();
-    this.tracers.dispose();
-    this.slice.dispose();
-    this.trapSphere.geometry.dispose();
-    (this.trapSphere.material as THREE.Material).dispose();
     this.view.dispose();
+    this.orbit.dispose();
   }
 
   currentScene(): string {
@@ -210,8 +197,8 @@ export class VectorsMode implements Mode {
     this.fieldDirty = true;
     this.sliceDirty = true;
     this.objectsDirty = true;
-    this.swarm.setFields(this.sim.src, this.sim.k);
-    this.tracers.setFields(this.sim.src, this.sim.k);
+    this.view.swarm.setFields(this.sim.src, this.sim.k);
+    this.view.tracers.setFields(this.sim.src, this.sim.k);
     this.syncGuns();
   }
 
@@ -220,13 +207,13 @@ export class VectorsMode implements Mode {
     const key = JSON.stringify([guns, this.sim.k]);
     if (key === this.gunKey) return;
     this.gunKey = key;
-    this.swarm.setGuns(
+    this.view.swarm.setGuns(
       guns.map((g) => ({ pos: g.pos, dir: normalize([...g.dir] as Vec3), speed: g.speed, q: PARTICLES[g.species].q, m: PARTICLES[g.species].m, spread: g.spread })),
     );
     // Colour range of the beam speed β: twice the fastest launch speed (fields can accelerate the
     // beam), capped at 1. The legend shows the same range.
     this.betaMax = Math.min(1, 2 * Math.max(0.005, ...guns.map((g) => g.speed)));
-    this.swarm.setBetaRange(0, this.betaMax);
+    this.view.swarm.setBetaRange(0, this.betaMax);
   }
 
   private setObjects(objects: VObject[], view: Partial<ViewSettings>): void {
@@ -239,7 +226,7 @@ export class VectorsMode implements Mode {
     this.settings = viewWith(view);
     this.selected = null;
     this.gunKey = '';
-    this.swarm.reset();
+    this.view.swarm.reset();
     this.afterSimChange();
     this.bump();
   }
@@ -267,7 +254,7 @@ export class VectorsMode implements Mode {
 
   reset(): void {
     this.sim.reset();
-    this.swarm.reset();
+    this.view.swarm.reset();
   }
 
   // ------------------------------------------------------------------ render
@@ -280,14 +267,14 @@ export class VectorsMode implements Mode {
     if (this.gpuPending > 0) {
       const n = Math.min(this.gpuPending, GPU_STEPS_CAP);
       this.gpuLagging = this.gpuPending > GPU_STEPS_CAP;
-      this.swarm.step(n, DT);
+      this.view.swarm.step(n, DT);
       this.gpuPending = 0;
     }
-    this.swarm.points.visible = this.sim.objects.some((o) => o.kind === 'gun');
-    this.tracers.points.visible = this.settings.tracers !== 'off';
+    this.view.swarm.points.visible = this.sim.objects.some((o) => o.kind === 'gun');
+    this.view.tracers.points.visible = this.settings.tracers !== 'off';
     if (this.settings.tracers !== 'off') {
-      this.tracers.setField(this.settings.tracers);
-      this.tracers.update(realDt);
+      this.view.tracers.setField(this.settings.tracers);
+      this.view.tracers.update(realDt);
     }
     if (this.objectsDirty) {
       this.objectsDirty = false;
@@ -300,12 +287,14 @@ export class VectorsMode implements Mode {
     if (this.sliceDirty && now - this.lastSliceAt > 120) {
       this.sliceDirty = false;
       this.lastSliceAt = now;
-      this.slice.update(this.settings.slice, this.settings.sliceHeight, this.sim.src, this.sim.k);
+      this.view.slice.update(this.settings.slice, this.settings.sliceHeight, this.sim.src, this.sim.k);
     }
     if (this.frameNo % 6 === 0) this.sim.checkEnergies();
     this.view.updateParticles([...this.sim.sims.values()], this.sim.src, this.sim.k, this.settings, this.sim.stepIndex === 0, this.sim.objects, this.selected);
-    this.trapSphere.visible = this.sim.challenge === 'trap';
-    this.view.render();
+    this.view.trapSphere.visible = this.sim.challenge === 'trap';
+    this.orbit.update();
+    this.view.updateLabels(this.camera);
+    this.ctx.post.render(this.scene, this.camera);
   }
 
   private requestField(): void {
@@ -341,7 +330,10 @@ export class VectorsMode implements Mode {
   }
 
   resize(width: number, height: number): void {
-    this.view.resize(width, height);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    const px = this.ctx.post.size;
+    this.view.resize(width, height, px.width, px.height);
   }
 
   settled(): boolean {
@@ -372,13 +364,28 @@ export class VectorsMode implements Mode {
     return clampToRegion(this.sim.region, x);
   }
 
+  private raycaster = new THREE.Raycaster();
+
+  /** The world ray under a pointer position. */
+  private rayAt(clientX: number, clientY: number): THREE.Ray {
+    const r = this.ctx.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    return this.raycaster.ray.clone();
+  }
+
+  /** The same ray in the sim's local cm, where drags are worked out. */
+  private localRayAt(clientX: number, clientY: number): THREE.Ray {
+    return this.view.localRay(this.rayAt(clientX, clientY));
+  }
+
   private editable(o: VObject | undefined): o is VObject {
     return !!o && !o.locked;
   }
 
   private onDown(e: PointerEvent): void {
     if (e.button !== 0 || this.ctx.uiBusy()) return;
-    const hit = this.view.pick(e.clientX, e.clientY, e.altKey);
+    const hit = this.view.pick(this.rayAt(e.clientX, e.clientY), this.camera, e.altKey);
     if (!hit) {
       this.pendingDeselect = { x: e.clientX, y: e.clientY };
       return;
@@ -392,7 +399,7 @@ export class VectorsMode implements Mode {
     }
     if (!this.editable(o)) return;
     // own this drag: keep OrbitControls out of it
-    this.view.controls.enabled = false;
+    this.orbit.enabled = false;
     e.stopPropagation();
     this.drag = this.startDrag(o, hit, e);
   }
@@ -401,7 +408,7 @@ export class VectorsMode implements Mode {
 
   private startDrag(o: VObject, hit: Pick, e: PointerEvent): DragState {
     const camDir = new THREE.Vector3();
-    this.view.camera.getWorldDirection(camDir);
+    this.camera.getWorldDirection(camDir);
     const anchor = v3(anchorOf(o));
     const base: DragState = { id: o.id, part: hit.part, pointerId: e.pointerId, plane: new THREE.Plane(), offset: new THREE.Vector3(), moved: false, startX: e.clientX, startY: e.clientY };
     if (e.altKey && (o.kind === 'surface' || o.kind === 'loop')) {
@@ -446,7 +453,7 @@ export class VectorsMode implements Mode {
     } else {
       base.plane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), anchor);
     }
-    const p = this.view.ray(e.clientX, e.clientY).intersectPlane(base.plane, new THREE.Vector3());
+    const p = this.localRayAt(e.clientX, e.clientY).intersectPlane(base.plane, new THREE.Vector3());
     if (p) base.offset.copy(anchor).sub(p);
     return base;
   }
@@ -455,7 +462,7 @@ export class VectorsMode implements Mode {
     const d = this.drag;
     if (!d) {
       if (e.buttons === 0 && e.target === this.ctx.canvas) {
-        const hit = this.view.pick(e.clientX, e.clientY);
+        const hit = this.view.pick(this.rayAt(e.clientX, e.clientY), this.camera);
         const o = hit ? this.sim.find(hit.id) : undefined;
         this.ctx.canvas.style.cursor = o ? (o.locked ? 'not-allowed' : hit!.part === 'handle' ? 'crosshair' : 'grab') : '';
       }
@@ -467,7 +474,7 @@ export class VectorsMode implements Mode {
     this.ctx.canvas.style.cursor = 'grabbing';
     const o = this.sim.find(d.id);
     if (!o) return;
-    const p = this.view.ray(e.clientX, e.clientY).intersectPlane(d.plane, new THREE.Vector3());
+    const p = this.localRayAt(e.clientX, e.clientY).intersectPlane(d.plane, new THREE.Vector3());
     if (!p) return;
     if (d.part === 'deform') {
       const amp = (d.bumpAmp0 ?? 0) + p.clone().sub(d.bumpStart!).dot(d.bumpNormal!) / Math.max(0.5, (o as SurfaceObj | LoopObj).radius);
@@ -508,7 +515,7 @@ export class VectorsMode implements Mode {
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
     this.drag = null;
-    this.view.controls.enabled = true;
+    this.orbit.enabled = true;
     this.ctx.canvas.style.cursor = '';
     if (d.moved) {
       const o = this.sim.find(d.id);
@@ -536,7 +543,7 @@ export class VectorsMode implements Mode {
 
   place(itemId: string, clientX: number, clientY: number): void {
     if (this.palIds && !this.palIds.includes(itemId)) return;
-    const p = this.view.planePoint(clientX, clientY, 0) ?? new THREE.Vector3();
+    const p = this.view.planePoint(this.rayAt(clientX, clientY), 0) ?? new THREE.Vector3();
     const pos: Vec3 = [this.clamp(p.x), 0, this.clamp(p.z)];
     let o: VObject;
     switch (itemId) {
@@ -946,9 +953,9 @@ export class VectorsMode implements Mode {
     if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', scale: 'asinh', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
     if (this.sim.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
     if (this.sim.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
-    const sl = this.slice.legend;
+    const sl = this.view.slice.legend;
     // The slice heat map covers the whole work plane, so its legend goes first (the legend panel scrolls).
-    if (sl && s.slice !== 'none') out.unshift({ id: 'slice', title: `${sl.title}, h = ${fmt(this.slice.h, 2)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
+    if (sl && s.slice !== 'none') out.unshift({ id: 'slice', title: `${sl.title}, h = ${fmt(this.view.slice.h, 2)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
     return out;
   }
 
@@ -1001,7 +1008,7 @@ export class VectorsMode implements Mode {
       out.push({
         id: 'beam',
         label: 'Beam (GPU, 32-bit)',
-        value: `${this.swarm.count.toLocaleString('en')} slots${this.gpuLagging ? ' · slower than the clock' : ''}`,
+        value: `${this.view.swarm.count.toLocaleString('en')} slots${this.gpuLagging ? ' · slower than the clock' : ''}`,
         detail: this.gpuLagging
           ? `At this speed more than ${GPU_STEPS_CAP} steps per frame are needed; the beam advances ${GPU_STEPS_CAP} per frame, so it runs slower than the clock. Single particles are unaffected.`
           : 'Each beam particle is pushed by the same Boris step on the GPU in 32-bit floats; cross-checked against the 64-bit CPU pusher in the test suite.',
@@ -1012,7 +1019,8 @@ export class VectorsMode implements Mode {
 
   probe(clientX: number, clientY: number): ProbeReading | null {
     if (this.drag) return null;
-    const hit = this.view.pick(clientX, clientY);
+    const ray = this.rayAt(clientX, clientY);
+    const hit = this.view.pick(ray, this.camera);
     const o = hit ? this.sim.find(hit.id) : undefined;
     let p: Vec3;
     let title: string;
@@ -1020,7 +1028,7 @@ export class VectorsMode implements Mode {
       p = [hit!.point.x, hit!.point.y, hit!.point.z];
       title = kindName(o.kind);
     } else {
-      const pt = this.view.planePoint(clientX, clientY, this.settings.sliceHeight);
+      const pt = this.view.planePoint(ray, this.settings.sliceHeight);
       const L = this.sim.region.halfSize;
       if (!pt || Math.abs(pt.x) > L || Math.abs(pt.z) > L) return null;
       p = [pt.x, pt.y, pt.z];
@@ -1040,8 +1048,8 @@ export class VectorsMode implements Mode {
       if (sp) rows.unshift({ label: 'now β', value: fmt(sp.speed(this.sim.src, this.sim.k), 4) });
     }
     if (!o && this.settings.slice !== 'none') {
-      const v = this.slice.sample(p[0], p[2]);
-      const lg = this.slice.legend;
+      const v = this.view.slice.sample(p[0], p[2]);
+      const lg = this.view.slice.legend;
       if (v !== null && lg) {
         const conv = { potential: toSI.potential, div: (x: number) => toSI.efield(x) / toSI.length(1), curl: (x: number) => toSI.bfield(x) / toSI.length(1), grad: toSI.efield, none: (x: number) => x }[this.settings.slice];
         rows.push({ label: lg.title.replace(' (slice)', ''), value: fmtSI(conv(v), lg.unit) });
@@ -1143,9 +1151,6 @@ export class VectorsMode implements Mode {
 }
 
 // ------------------------------------------------------------------ helpers
-/** GPU beam slots at simScale = 1 (side² = 16 384) and flow tracers (side² = 5184). */
-const SWARM_SIDE = 128;
-const TRACER_SIDE = 72;
 
 const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const clampSpeed = (v: number): number => Math.max(1e-4, Math.min(0.95, v));

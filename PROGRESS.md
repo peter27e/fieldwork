@@ -214,6 +214,12 @@ world (specifics undecided).
     worldPerCm }` (`SANDBOX_REGION` = origin, 12 cm, 1); the sim works in local cm, `fieldAtWorld`
     maps world points. Particle stop, clamping, worker, slice, view and GPU beam/tracer bounds all
     read `halfSize`. Unit 310/310.
+  - Task 4: `VectorsView` is a `THREE.Group` (`root`) placed by the region (`placeRoot`); it owns
+    every visual (lines, objects, GPU beam, tracers, slice, trap sphere, labels) and takes rays,
+    not pixels. The mode owns scene, camera and orbit controls and renders; probe and placement go
+    pixel → world ray → local point → `sim.fieldAt` / `sim.add`. The controls check caught one
+    regression on the way (picking without the camera cannot raycast the charges' halo sprites;
+    `pick` now takes the camera). Unit 312/312; e2e smoke, challenges, controls 11/11.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

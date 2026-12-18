@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { ModeContext } from '../mode';
 import { choosePick, type RayHit } from './pickRule';
 import type { Vec3 } from '../../physics/core/vec3';
 import { norm } from '../../physics/core/vec3';
@@ -10,6 +8,11 @@ import { surfacePoint, surfaceNormalArea } from '../../physics/vectors/gauss';
 import { loopPoint, loopTangent } from '../../physics/vectors/ampere';
 import { PARTICLES } from '../../physics/vectors/units';
 import { ResourceTracker } from '../../app/resources';
+import { GpuSwarm } from '../../gpu/gpuSwarm';
+import { FlowTracers } from '../../gpu/flowTracers';
+import { SliceOverlayView } from './sliceOverlay';
+import { TRAP_RADIUS } from './sim/presets';
+import type { Region } from './sim/region';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
@@ -18,6 +21,7 @@ import { type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from '
 import type { SimParticle } from './sim/particlesSim';
 
 export type Part = 'body' | 'handle';
+/** An object under a ray; `point` in the sim's local cm. */
 export interface Pick {
   id: string;
   part: Part;
@@ -51,15 +55,38 @@ export interface MagRange {
 const logT = (m: number, r: MagRange): number =>
   r.hi > r.lo ? (Math.log10(Math.max(m, 1e-30)) - Math.log10(r.lo)) / (Math.log10(r.hi) - Math.log10(r.lo)) : 0.5;
 
-/** All Three.js visuals of Vectors mode. */
 /** Field lines sit on black: their colour map starts here, where it is already visibly lit. */
 export const LINE_CMAP_FROM = 0.3;
 
+/** GPU beam slots at simScale = 1 (side² = 16 384) and flow tracers (side² = 5184). */
+const SWARM_SIDE = 128;
+const TRACER_SIDE = 72;
+
+/** Place a sim's visuals in the world: its local cm cube at `center`, scaled by `worldPerCm`. */
+export function placeRoot(root: THREE.Object3D, r: Region): void {
+  root.position.set(r.center[0], r.center[1], r.center[2]);
+  root.scale.setScalar(r.worldPerCm);
+}
+
+export interface ViewContext {
+  renderer: THREE.WebGLRenderer;
+  /** DOM layer above the canvas for labels. */
+  overlay: HTMLElement;
+}
+
+/**
+ * All Three.js visuals of Vectors mode, in one group (`root`) that the host adds to its scene. Inside
+ * `root` everything is in the sim's local cm; `placeRoot` puts it in the world. It reads the sim's
+ * state and never changes it; the camera, controls and rendering belong to the host.
+ */
 export class VectorsView {
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
-  readonly controls: OrbitControls;
+  readonly root = new THREE.Group();
   readonly labels: LabelLayer;
+  /** GPU beam (float32 Boris), flow tracers (illustration) and the slice heat map. */
+  readonly slice: SliceOverlayView;
+  readonly swarm: GpuSwarm;
+  readonly tracers: FlowTracers;
+  readonly trapSphere: THREE.LineSegments;
   private res = new ResourceTracker();
   private visuals = new Map<string, Visual>();
   private objectsRoot = new THREE.Group();
@@ -80,35 +107,42 @@ export class VectorsView {
   width = 1;
   height = 1;
 
-  /** @param L half-size of the sim's cube in cm (the region's halfSize) */
-  constructor(
-    private ctx: ModeContext,
-    private L = 12,
-  ) {
-    this.camera.position.set(15, 13, 19);
-    this.camera.lookAt(0, 0, 0);
-    this.controls = new OrbitControls(this.camera, ctx.canvas);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 5;
-    this.controls.maxDistance = 70;
-    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+  /** Half-size of the sim's cube in cm. */
+  private L: number;
+
+  constructor(ctx: ViewContext, region: Readonly<Region>) {
+    this.L = region.halfSize;
+    placeRoot(this.root, region);
+    this.root.updateMatrixWorld();
     this.labels = new LabelLayer(ctx.overlay);
     this.sphereGeo = this.res.track(new THREE.SphereGeometry(1, 32, 16));
     this.haloTex = this.res.track(haloTexture());
     this.grid = this.makeGrid();
-    this.scene.add(this.grid, this.objectsRoot, this.isoGroup);
+    this.root.add(this.grid, this.objectsRoot, this.isoGroup);
     for (const l of [this.eLines, this.bLines, this.trails, this.forces, this.velocities]) {
       this.res.track(l);
-      this.scene.add(l.object);
+      this.root.add(l.object);
     }
     this.arrows = this.makeArrows();
-    this.scene.add(this.arrows);
+    this.root.add(this.arrows);
     this.particleDots = new THREE.InstancedMesh(this.sphereGeo, this.res.track(new THREE.MeshBasicMaterial({ color: 0xffffff })), 64);
     this.particleDots.count = 0;
     this.particleDots.frustumCulled = false;
-    this.scene.add(this.particleDots);
-    this.scene.add(this.makeBoundsBox());
+    this.root.add(this.particleDots);
+    this.root.add(this.makeBoundsBox());
+    // created in this order before the split too (Three breaks sorting ties by creation order)
+    this.slice = new SliceOverlayView(192, this.L);
+    this.root.add(this.slice.mesh);
+    // Both GPU systems are sized for simScale = 1; setQuality scales the side by √simScale.
+    this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: this.lut('sequential'), bounds: this.L });
+    this.tracers = new FlowTracers(ctx.renderer, { side: TRACER_SIDE, bounds: this.L });
+    this.root.add(this.swarm.points, this.tracers.points);
+    this.trapSphere = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.SphereGeometry(TRAP_RADIUS, 24, 12)),
+      new THREE.LineBasicMaterial({ color: 0x7fe0c0, transparent: true, opacity: 0.18, depthWrite: false }),
+    );
+    this.trapSphere.visible = false;
+    this.root.add(this.trapSphere);
   }
 
   // ------------------------------------------------------------ static scenery
@@ -177,7 +211,7 @@ export class VectorsView {
       this.placeVisual(o, vis, o.id === selected);
       const label = this.labelFor(o, src, k);
       if (label) {
-        this.labels.set(o.id, label.pos, label.html, { offsetY: label.dy });
+        this.labels.set(o.id, this.root.localToWorld(v3(label.pos)), label.html, { offsetY: label.dy });
         labelKeep.add(o.id);
       }
     }
@@ -782,22 +816,20 @@ export class VectorsView {
 
   // ------------------------------------------------------------ picking & helpers
   private raycaster = new THREE.Raycaster();
-  private ndc(clientX: number, clientY: number): THREE.Vector2 {
-    const r = this.ctx.canvas.getBoundingClientRect();
-    return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
-  }
 
-  ray(clientX: number, clientY: number): THREE.Ray {
-    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
-    return this.raycaster.ray.clone();
+  /** A world ray in the sim's local cm (Three keeps the direction a unit vector). */
+  localRay(ray: THREE.Ray): THREE.Ray {
+    return ray.clone().applyMatrix4(this.root.matrixWorld.clone().invert());
   }
 
   /**
    * Object under the cursor. Gauss surfaces enclose other objects, so by default a hit
    * on anything else wins over a surface in front of it; `preferSurface` (Alt-drag) inverts that.
    */
-  pick(clientX: number, clientY: number, preferSurface = false): Pick | null {
-    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+  pick(ray: THREE.Ray, camera: THREE.Camera, preferSurface = false): Pick | null {
+    this.raycaster.set(ray.origin, ray.direction);
+    // sprites (the charges' halos) face the camera, so raycasting them needs it
+    this.raycaster.camera = camera;
     this.raycaster.params.Line = { threshold: 0.1 };
     const hits = this.raycaster.intersectObject(this.objectsRoot, true);
     const rayHits: RayHit<Pick>[] = [];
@@ -808,16 +840,15 @@ export class VectorsView {
       if (!o || !o.visible) continue;
       const id = o.userData.objId as string;
       const part = (h.object.userData.part as Part | undefined) ?? 'body';
-      rayHits.push({ pick: { id, part, point: h.point.clone() }, id, surface: this.visuals.get(id)?.kind === 'surface', distance: h.distance });
+      rayHits.push({ pick: { id, part, point: this.root.worldToLocal(h.point.clone()) }, id, surface: this.visuals.get(id)?.kind === 'surface', distance: h.distance });
     }
     return choosePick(rayHits, preferSurface);
   }
 
-  /** Point under the cursor on the horizontal plane y = h. */
-  planePoint(clientX: number, clientY: number, h: number): THREE.Vector3 | null {
-    const ray = this.ray(clientX, clientY);
+  /** Where a world ray meets the sim's horizontal plane y = h, in local cm. */
+  planePoint(ray: THREE.Ray, h: number): THREE.Vector3 | null {
     const out = new THREE.Vector3();
-    return ray.intersectPlane(new THREE.Plane(UP, -h), out) ? out : null;
+    return this.localRay(ray).intersectPlane(new THREE.Plane(UP, -h), out) ? out : null;
   }
 
   // ------------------------------------------------------------ emphasis (formula hover)
@@ -871,29 +902,22 @@ export class VectorsView {
   }
 
   // ------------------------------------------------------------ frame
-  resize(w: number, h: number): void {
+  /** CSS size of the view and the size in device pixels it is rendered at (line widths are in pixels). */
+  resize(w: number, h: number, pixelWidth: number, pixelHeight: number): void {
     this.width = w;
     this.height = h;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    const { width, height } = this.ctx.post.size;
-    const dpr = width / Math.max(1, w);
-    for (const l of [this.eLines, this.bLines, this.trails, this.forces, this.velocities]) l.setResolution(width, height, dpr);
+    const dpr = pixelWidth / Math.max(1, w);
+    for (const l of [this.eLines, this.bLines, this.trails, this.forces, this.velocities]) l.setResolution(pixelWidth, pixelHeight, dpr);
   }
 
-  render(): void {
-    this.controls.update();
-    this.labels.update(this.camera, this.width, this.height);
-    this.ctx.post.render(this.scene, this.camera);
+  /** Pin the DOM labels to their objects as seen by `camera`. */
+  updateLabels(camera: THREE.Camera): void {
+    this.labels.update(camera, this.width, this.height);
   }
 
   /** Colormap texture for a legend or shader. */
   lut(kind: 'sequential' | 'diverging' | 'cyclic'): THREE.DataTexture {
     return this.res.track(colormapTexture(kind));
-  }
-
-  addToScene(o: THREE.Object3D): void {
-    this.scene.add(o);
   }
 
   dispose(): void {
@@ -903,7 +927,11 @@ export class VectorsView {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
-    this.controls.dispose();
+    this.swarm.dispose();
+    this.tracers.dispose();
+    this.slice.dispose();
+    this.trapSphere.geometry.dispose();
+    (this.trapSphere.material as THREE.Material).dispose();
     this.labels.dispose();
     this.res.disposeAll();
   }
