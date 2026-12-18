@@ -27,6 +27,7 @@ const NULL_REL = 1e-6;
  * (local error of the embedded solution, 5th-order accurate result kept), step also limited to
  * 0.2× the distance to the nearest source so curved lines stay well resolved. Terminal steps
  * (bounds, absorbing ball, maxLength) are shortened by root-finding so the line ends on the boundary.
+ * A line that starts outside the bounds cube is just its start point, ending 'bounds'.
  */
 export function traceFieldLine(
   src: FieldSources,
@@ -128,6 +129,9 @@ export function traceFieldLine(
   push(sx, sy, sz);
 
   const maxAbs = (a: Float64Array): number => Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2]));
+  // A start outside the cube (a seed on a ball that sticks out of it) has no part inside: end at
+  // once. The boundary search below needs an inside start and would otherwise land behind it.
+  if (maxAbs(y) > opts.bounds) return finish('bounds');
 
   /** Root of g(h) on (0, hHi] where g(0) < 0 ≤ g(hHi), by Illinois false position; leaves yt = y(h*). */
   const shorten = (g: (v: Float64Array) => number, hHi: number, gHi: number, absTol: number): void => {

@@ -197,6 +197,19 @@ describe('traceFieldLine: electric field', () => {
     expect(norm(pts[pts.length - 1])).toBeLessThan(0.01);
   });
 
+  it("a line starting outside the cube ends 'bounds' at once, with no point behind its start", () => {
+    // A ball near a face of the workspace can stick out of it, so seeds on its surface can lie
+    // outside. Such a line has nothing inside the cube from its start onwards; the boundary root
+    // search assumes an inside start (g(0) < 0) and, without one, lands on the face *behind* the
+    // start, against the tracing direction (here at (12, −1.67, 0) for E ∝ (0.3, 1, 0)).
+    const src = sources([], [], [0.3, 1, 0]);
+    const start: Vec3 = [12.5, 0, 0];
+    const line = traceFieldLine(src, k, start, options({ bounds: 12 }));
+    expect(line.end).toBe('bounds');
+    expect(line.count).toBe(1);
+    expect([line.points[0], line.points[1], line.points[2]]).toEqual(start);
+  });
+
   it('respects maxPoints', () => {
     const c: PointCharge = { pos: [0, 0, 0], q: 1, radius: 0.1 };
     const line = traceFieldLine(sources([c]), k, [0, 0.1, 0], options({ maxPoints: 5, bounds: 1e6, maxLength: 1e6 }));
