@@ -140,6 +140,16 @@ with its derivation, and no tolerance is loosened without a written derivation.
   Final state of this session: typecheck clean; `npm test` 258/258 (19 files); `npm run test:gpu`
   66/66; `npm run test:e2e` 12/12; `npm run build` succeeds. Milestone 1 waits for your try-out.
 
+Session 2026-12-18. User's decisions: clear up bugs and unclear code before anything bigger; make the
+controls check faster and the ∇·E / ∇×B slices fuller, in parallel; agents now run on Opus, not Sonnet.
+Merged `wip/*` branches stay until the user decides.
+- Removed the finished GPU-spec agent's worktree and branch (fully merged).
+- Five Opus agents started in git worktrees, each on its own branch, none pushing to `main`:
+  three review agents (A: `src/physics` + `src/gpu`; B: `src/modes/vectors`; C: `src/app`, `src/ui`,
+  `src/render`, `src/modes/home`, `src/modes/mode.ts`), each fixing confirmed bugs test-first and
+  making small clarity edits; D: faster controls check (same coverage and thresholds); E: fuller
+  ∇·E / ∇×B slices (still honest). The main session reviews each branch before merging.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 1. `tests/physics/vectors/fields.test.ts`, "E = −∇φ": the truncation bound used r = |p − charge|,
@@ -195,15 +205,6 @@ Decisions taken while you were away that you should check.
   surface, Ampère loop; editing in the scene; field lines, equipotentials, arrow grid, flow tracers,
   slice heat maps; live Gauss/Ampère checks and energy drift; 8 presets; 6 challenges; "What if?" ε₀ and c.
 - Playwright specs for console errors, GPU leaks, share links, challenge solvability, screenshots.
-
-## Missing pieces (why `main` doesn't compile)
-1. ~~Physics solvers~~ (done 2026-12-17, merged): `core/ode.ts`, `core/quadrature.ts`, `core/fft.ts`,
-   `core/isosurface.ts`, `vectors/units.ts`, `vectors/fields.ts`, `vectors/boris.ts`,
-   `vectors/fieldLines.ts`, `vectors/operators.ts`, `vectors/gauss.ts`, `vectors/ampere.ts`,
-   `previews/linear2d.ts`, `previews/rigidBody.ts`, `previews/wave1d.ts`, `previews/pointLens.ts`,
-   `previews/stringLoop.ts`. All specified in the contract.
-2. ~~`src/render/colormaps.ts`~~ (done 2026-12-17).
-3. ~~`src/gpu/gpuSwarm.ts` and `src/gpu/flowTracers.ts`~~ (merged 2026-12-17; CPU-vs-GPU specs pending).
 
 ## Known bugs / open issues
 - No fps reading on real hardware yet (headless Chromium uses SwiftShader, a CPU renderer).
