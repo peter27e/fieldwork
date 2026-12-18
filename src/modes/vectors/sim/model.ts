@@ -1,6 +1,6 @@
-import type { Vec3 } from '../../physics/core/vec3';
-import type { ParticleKind } from '../../physics/vectors/units';
-import type { Constants, FieldSources, SurfaceBump, LoopBump } from '../../physics/vectors/types';
+import type { Vec3 } from '../../../physics/core/vec3';
+import type { ParticleKind } from '../../../physics/vectors/units';
+import type { Constants, FieldSources, SurfaceBump, LoopBump } from '../../../physics/vectors/types';
 
 /**
  * Scene model of Vectors mode. Everything is stored in natural units

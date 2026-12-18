@@ -201,6 +201,10 @@ world (specifics undecided).
   included. The previous e2e attempt (11:48–11:54) was cut off by the session's end mid leak test
   ("Channel closed", graceful browser shutdown), not a failure.
 - Implementation plan: `docs/plans/2026-12-18-vision-alignment-implementation.md` (6 tasks).
+- Executing it on branch `vision-alignment` (worktree `.claude/worktrees/vision`), so `npm run dev`
+  in the main folder keeps serving untouched `main` for the user's try-out.
+  - Task 1: pure files moved to `src/modes/vectors/sim/` (model, presets, particlesSim,
+    fieldCompute); layering test: `src/modes/*/sim/` imports only `src/physics/` and its own folder.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

@@ -7,7 +7,7 @@ import { divergenceFD, curlFD, gradientFD } from '../../physics/vectors/operator
 import { colormapLUT } from '../../render/colormapTexture';
 import type { ColormapKind } from '../../render/colormaps';
 import { toSI } from '../../physics/vectors/units';
-import { BOUNDS, type SliceOverlay as SliceKind } from './model';
+import { BOUNDS, type SliceOverlay as SliceKind } from './sim/model';
 
 export interface SliceLegend {
   title: string;

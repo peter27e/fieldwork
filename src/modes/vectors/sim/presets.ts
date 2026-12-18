@@ -1,5 +1,5 @@
-import type { Vec3 } from '../../physics/core/vec3';
-import { normalize } from '../../physics/core/vec3';
+import type { Vec3 } from '../../../physics/core/vec3';
+import { normalize } from '../../../physics/core/vec3';
 import { DEFAULT_VIEW, newId, type VObject, type ViewSettings, type VKind } from './model';
 
 /** Natural units throughout: cm, nC, I₀ ≈ 29.98 A, B₀ ≈ 3.767 mT, E₀ ≈ 1.129 MV/m, speeds as β. */

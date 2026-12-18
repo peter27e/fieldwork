@@ -4,7 +4,7 @@
  * (`fieldCompute.ts`) run here so dragging stays smooth. One request at a time; see `requestField`
  * in vectorsMode.ts.
  */
-import { computeField, transferables, type FieldRequest } from './fieldCompute';
+import { computeField, transferables, type FieldRequest } from './sim/fieldCompute';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 

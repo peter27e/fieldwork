@@ -13,9 +13,9 @@ import { ResourceTracker } from '../../app/resources';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
-import type { FieldResponse, LineBundle } from './fieldCompute';
-import { BOUNDS, type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './model';
-import type { SimParticle } from './particlesSim';
+import type { FieldResponse, LineBundle } from './sim/fieldCompute';
+import { BOUNDS, type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './sim/model';
+import type { SimParticle } from './sim/particlesSim';
 
 export type Part = 'body' | 'handle';
 export interface Pick {

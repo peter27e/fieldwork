@@ -5,9 +5,9 @@
  * replaced by a queue that the test answers with the worker's own computation (`computeField`).
  */
 import { VectorsMode } from '../../src/modes/vectors/vectorsMode';
-import { computeField, type FieldRequest, type FieldResponse } from '../../src/modes/vectors/fieldCompute';
+import { computeField, type FieldRequest, type FieldResponse } from '../../src/modes/vectors/sim/fieldCompute';
 import { signal } from '../../src/ui/signals';
-import type { VObject } from '../../src/modes/vectors/model';
+import type { VObject } from '../../src/modes/vectors/sim/model';
 
 /** Stand-in for any Three.js or GPU object: every property is another stand-in, every call returns undefined. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

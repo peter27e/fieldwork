@@ -16,14 +16,14 @@ import { GpuSwarm } from '../../gpu/gpuSwarm';
 import { FlowTracers } from '../../gpu/flowTracers';
 import { colormapTexture } from '../../render/colormapTexture';
 import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
-import { SimParticle } from './particlesSim';
+import { SimParticle } from './sim/particlesSim';
 import { SliceOverlayView } from './sliceOverlay';
-import type { FieldRequest, FieldResponse } from './fieldCompute';
+import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
   BOUNDS, DEFAULT_VIEW, MAX_CHARGES, MAX_GUNS, MAX_WIRES, fieldSources, newId,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,
-} from './model';
-import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, TRAP_RADIUS, TRAP_TIME_NS, CYCLOTRON_TARGET_NS, viewWith } from './presets';
+} from './sim/model';
+import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, TRAP_RADIUS, TRAP_TIME_NS, CYCLOTRON_TARGET_NS, viewWith } from './sim/presets';
 import { VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
 
 /** Fixed step: 0.25 · (1 cm / c) ≈ 8.34 ps. */

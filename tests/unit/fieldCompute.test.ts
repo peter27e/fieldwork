@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { uniformSeeds } from '../../src/modes/vectors/fieldCompute';
+import { uniformSeeds } from '../../src/modes/vectors/sim/fieldCompute';
 import type { Vec3 } from '../../src/physics/core/vec3';
 
 /**

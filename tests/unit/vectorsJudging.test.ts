@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harness, inert } from './vectorsHarness';
-import type { LoopObj, SurfaceObj } from '../../src/modes/vectors/model';
+import type { LoopObj, SurfaceObj } from '../../src/modes/vectors/sim/model';
 import { PARTICLES } from '../../src/physics/vectors/units';
 
 /**

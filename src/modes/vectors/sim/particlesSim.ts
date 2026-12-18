@@ -1,7 +1,7 @@
-import type { Vec3 } from '../../physics/core/vec3';
-import type { Constants, FieldSources, ParticleState } from '../../physics/vectors/types';
-import { PARTICLES } from '../../physics/vectors/units';
-import { borisInit, borisStep, gammaFromU, particleEnergy, synchronizedU } from '../../physics/vectors/boris';
+import type { Vec3 } from '../../../physics/core/vec3';
+import type { Constants, FieldSources, ParticleState } from '../../../physics/vectors/types';
+import { PARTICLES } from '../../../physics/vectors/units';
+import { borisInit, borisStep, gammaFromU, particleEnergy, synchronizedU } from '../../../physics/vectors/boris';
 import type { ParticleObj } from './model';
 
 const TRAIL_EVERY = 4;

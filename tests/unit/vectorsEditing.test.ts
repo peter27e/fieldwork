@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { harness } from './vectorsHarness';
-import { MAX_CHARGES, MAX_GUNS, MAX_WIRES, type VObject } from '../../src/modes/vectors/model';
+import { MAX_CHARGES, MAX_GUNS, MAX_WIRES, type VObject } from '../../src/modes/vectors/sim/model';
 import { MAX_FIELD_CHARGES, MAX_FIELD_WIRES } from '../../src/gpu/fieldsGLSL';
 import { MAX_SWARM_GUNS } from '../../src/gpu/gpuSwarm';
 

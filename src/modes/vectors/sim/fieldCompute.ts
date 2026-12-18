@@ -3,14 +3,14 @@
  * equipotential surfaces, and the Gauss flux / Ampère circulation integrals. Pure physics, float64,
  * no worker or DOM globals, so it also runs (and is tested) outside a worker.
  */
-import type { ClosedLoop, ClosedSurface, Constants, FieldSources } from '../../physics/vectors/types';
-import type { Vec3 } from '../../physics/core/vec3';
-import { norm } from '../../physics/core/vec3';
-import { electricField, electricPotential, magneticField } from '../../physics/vectors/fields';
-import { traceFieldLine, seedElectricLines, seedMagneticLines, type FieldLine } from '../../physics/vectors/fieldLines';
-import { sampleGrid, extractIsosurface } from '../../physics/core/isosurface';
-import { electricFlux, enclosedCharge } from '../../physics/vectors/gauss';
-import { magneticCirculation, enclosedCurrent } from '../../physics/vectors/ampere';
+import type { ClosedLoop, ClosedSurface, Constants, FieldSources } from '../../../physics/vectors/types';
+import type { Vec3 } from '../../../physics/core/vec3';
+import { norm } from '../../../physics/core/vec3';
+import { electricField, electricPotential, magneticField } from '../../../physics/vectors/fields';
+import { traceFieldLine, seedElectricLines, seedMagneticLines, type FieldLine } from '../../../physics/vectors/fieldLines';
+import { sampleGrid, extractIsosurface } from '../../../physics/core/isosurface';
+import { electricFlux, enclosedCharge } from '../../../physics/vectors/gauss';
+import { magneticCirculation, enclosedCurrent } from '../../../physics/vectors/ampere';
 import type { LineMode } from './model';
 
 export interface FieldRequest {
