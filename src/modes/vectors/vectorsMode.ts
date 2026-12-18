@@ -630,16 +630,15 @@ export class VectorsMode implements Mode {
     if (this.palIds && !this.palIds.includes(itemId)) return;
     const p = this.view.planePoint(clientX, clientY, 0) ?? new THREE.Vector3();
     const pos: Vec3 = [clampB(p.x), 0, clampB(p.z)];
-    const count = (k: VKind): number => this.objects.filter((o) => o.kind === k).length;
     let o: VObject;
     switch (itemId) {
       case 'charge+':
       case 'charge-':
-        if (count('charge') >= MAX_CHARGES) return this.ctx.toast(`At most ${MAX_CHARGES} charges`);
+        if (this.full('charge')) return;
         o = { kind: 'charge', id: newId('charge'), pos, q: itemId === 'charge+' ? 1 : -1, radius: 0.25 };
         break;
       case 'wire':
-        if (count('wire') >= MAX_WIRES) return this.ctx.toast(`At most ${MAX_WIRES} wires`);
+        if (this.full('wire')) return;
         o = { kind: 'wire', id: newId('wire'), point: pos, dir: [0, 1, 0], current: 1, radius: 0.12 };
         break;
       case 'uniformE':
@@ -658,7 +657,7 @@ export class VectorsMode implements Mode {
         o = { kind: 'particle', id: newId('particle'), pos, dir: [1, 0, 0], speed: 0.02, species: 'electron' };
         break;
       case 'gun':
-        if (count('gun') >= MAX_GUNS) return this.ctx.toast(`At most ${MAX_GUNS} guns`);
+        if (this.full('gun')) return;
         o = { kind: 'gun', id: newId('gun'), pos, dir: [1, 0, 0], speed: 0.02, species: 'electron', spread: 0.08 };
         break;
       case 'surface':
@@ -675,6 +674,17 @@ export class VectorsMode implements Mode {
     this.touch();
     this.bump();
     this.ctx.commit(`Add ${kindName(o.kind)}`);
+  }
+
+  /**
+   * True (and a toast) if no more objects of this kind fit: the GPU field holds at most MAX_CHARGES
+   * charges and MAX_WIRES wires, the beam MAX_GUNS guns. Every way of adding an object checks this.
+   */
+  private full(kind: VKind): boolean {
+    const cap = kind === 'charge' ? MAX_CHARGES : kind === 'wire' ? MAX_WIRES : kind === 'gun' ? MAX_GUNS : Infinity;
+    if (this.objects.filter((o) => o.kind === kind).length < cap) return false;
+    this.ctx.toast(`At most ${cap} ${kind}s`);
+    return true;
   }
 
   edit(command: 'delete' | 'duplicate' | 'deselect'): void {
@@ -697,6 +707,7 @@ export class VectorsMode implements Mode {
     } else {
       if (o.kind === 'uniformE' || o.kind === 'uniformB') return this.ctx.toast('There is one uniform field of each kind; change its strength instead');
       if (this.palIds && !this.palIds.some((p) => p.startsWith(o.kind))) return;
+      if (this.full(o.kind)) return;
       const c = structuredClone(o);
       c.id = newId(c.kind);
       const a = anchorOf(c);
