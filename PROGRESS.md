@@ -23,10 +23,11 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 1: Foundation + Vectors. **Code complete; fps reported, waiting for your feedback and go-ahead** (point 6 below).
-As of 2026-12-18 on `main` (3a6521b): typecheck clean, `npm test` 300/300, `npm run test:gpu` 66/66,
-`npm run test:e2e` 16/16, build succeeds. On branch `vision-alignment` (the refactor below, not yet
-merged): `npm test` 313/313, GPU 66/66, e2e 16/16, build succeeds. Points 1–5 are met; point 6: fps reported (below), feedback still to come.
+Milestone 1: Foundation + Vectors. **Code complete; tried by you, first feedback fixed; waiting for your go-ahead** (point 6 below).
+As of 2026-12-18 on `main` (8d1e68d, vision alignment and the formula-panel fix merged): typecheck
+clean, `npm test` 314/314, `npm run test:gpu` 68/68, `npm run test:e2e` 18/18, build succeeds.
+Points 1–5 are met; point 6: fps reported (below), first feedback (formula panel jitter) fixed;
+more feedback welcome.
 
 ### Game readiness (milestone 1, Vectors), as of 2026-12-18
 - Reuse as is: `VectorsSim` runs headless in a `Region` (centre, half-size, `worldPerCm`) and answers
@@ -268,6 +269,10 @@ world (specifics undecided).
   panel, out of its layout, and the panel is stacked above the info panel so the note stays readable
   there. New `tests/e2e/formula.spec.ts` (panel and term stay still for every term; note above the
   info panel), both RED before the fix.
+- Both branches merged into `main` locally (user's choice): `vision-alignment` fast-forwarded, then
+  `fix-formula-jitter` (8d1e68d; PROGRESS.md conflict, both entries kept). Merged result: typecheck
+  clean, unit 314/314, GPU 68/68, e2e 18/18, build succeeds. Branches and their worktrees removed,
+  the baseline worktree too; `main` pushed to GitHub at the user's request.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -317,6 +322,8 @@ Decisions taken while you were away that you should check.
   their committed work is merged; one worktree holds an uncommitted benchmark spec. Remove them after
   the open tasks are done (`docs/plans/open-agent-tasks.md`).
 - The GPU-spec agent's worktree and branch were removed on 2026-12-18 (fully merged, no extra commits).
+- `vision-alignment` and `fix-formula-jitter` were merged into `main` and deleted on 2026-12-18, with
+  their worktrees and the comparison worktree `.claude/worktrees/baseline`.
 
 ## Done (on `main`)
 - Scaffold, strict TS config, Vite/Vitest/Playwright configs, layering test.
@@ -333,6 +340,10 @@ Decisions taken while you were away that you should check.
   surface, Ampère loop; editing in the scene; field lines, equipotentials, arrow grid, flow tracers,
   slice heat maps; live Gauss/Ampère checks and energy drift; 8 presets; 6 challenges; "What if?" ε₀ and c.
 - Playwright specs for console errors, GPU leaks, share links, challenge solvability, screenshots.
+- Vision alignment (2026-12-18): Vectors split into a headless `VectorsSim` running in a `Region`, a
+  `VectorsView` that is one `THREE.Group`, and quality passed in as `VectorsDetail`; layering rule for
+  `src/modes/*/sim/`; checked against the old version and reviewed.
+- Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
 - Only one fps reading so far (default scene). Heavier scenes (a gun beam, the trap preset) are unmeasured on real hardware.
@@ -369,12 +380,10 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Vision alignment: done on branch `vision-alignment` (plan
-   `docs/plans/2026-12-18-vision-alignment-implementation.md`, all 6 tasks), checked against the
-   baseline, reviewed, review fixes in; merge into `main` with the user's OK.
+1. Milestone 1 try-out: fps reported (auto 60, high 55–60, ultra 50–60) and the formula-panel
+   jitter fixed; more feedback welcome. Don't start milestone 2 before the user's go-ahead.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. Remove the baseline worktree `.claude/worktrees/baseline` after the merge (only needed for comparison).
-4. Milestone 1 try-out: fps reported (auto 60, high 55–60, ultra 50–60); still waiting for the
-   user's feedback. Don't start milestone 2 before the user's go-ahead.
+3. Before milestone 2 copies the Vectors split: decide whether the GPU glue moves from the mode into
+   the view (see "Game readiness"), and look at the deferred review minors under "Known bugs".
