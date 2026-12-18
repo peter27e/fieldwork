@@ -18,7 +18,7 @@ import { colormapTexture } from '../../render/colormapTexture';
 import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
 import { SimParticle } from './particlesSim';
 import { SliceOverlayView } from './sliceOverlay';
-import type { FieldRequest, FieldResponse } from './fieldWorker';
+import type { FieldRequest, FieldResponse } from './fieldCompute';
 import {
   BOUNDS, DEFAULT_VIEW, MAX_CHARGES, MAX_GUNS, MAX_WIRES, fieldSources, newId,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,
@@ -110,6 +110,8 @@ export class VectorsMode implements Mode {
   private settings: ViewSettings = { ...DEFAULT_VIEW };
   private k: Constants = { ...OUR_UNIVERSE };
   private src: FieldSources = fieldSources([]);
+  /** `src` and the constants as JSON, to tell edits that change a field from edits that do not. */
+  private fieldKey = '';
   private selected: string | null = null;
 
   private sims = new Map<string, SimParticle>();
@@ -124,6 +126,13 @@ export class VectorsMode implements Mode {
   private inFlight = false;
   private fieldDirty = true;
   private resp: FieldResponse | null = null;
+  /**
+   * Revision of the objects and constants, bumped by touch(). The worker answers one request at a
+   * time, so `resp` may belong to an older scene (respRev < sceneRev) while the player drags.
+   */
+  private sceneRev = 0;
+  private requestRev = -1;
+  private respRev = -1;
   private sliceDirty = true;
   private lastSliceAt = 0;
   private objectsDirty = true;
@@ -134,8 +143,10 @@ export class VectorsMode implements Mode {
   private passed = new Set<string>();
   private progress = '';
   private palIds: string[] | null = null;
+  /** Flight time (natural units) at which the trap challenge's electron left the sphere. */
   private trapEscapedAt: number | null = null;
-  private cyc = { angle: 0, lastAngle: NaN, t0: 0, period: NaN, laps: 0 };
+  /** Cyclotron challenge: turns of the velocity about B, timed lap by lap. */
+  private cyc = newLapTimer();
 
   private drag: DragState | null = null;
   private disposers: (() => void)[] = [];
@@ -220,39 +231,49 @@ export class VectorsMode implements Mode {
   /** Call after any change to the scene objects or constants. */
   private touch(): void {
     this.src = fieldSources(this.objects);
+    this.sceneRev++;
     this.fieldDirty = true;
     this.sliceDirty = true;
     this.objectsDirty = true;
     this.swarm.setFields(this.src, this.k);
     this.tracers.setFields(this.src, this.k);
-    this.syncSims();
+    const relaunched = this.syncSims();
     this.syncGuns();
-    // a changed field invalidates the energy baseline and the orbit measurement
-    for (const sp of this.sims.values()) {
-      sp.w0 = NaN;
-      sp.maxDrift = 0;
+    const fieldKey = JSON.stringify([this.src, this.k]);
+    const fieldsChanged = fieldKey !== this.fieldKey;
+    this.fieldKey = fieldKey;
+    // Energy is conserved only while the fields stay fixed, so a change of the fields starts a new
+    // energy baseline. Edits that carry no field (Gauss surface, loop, gun, a uniform field's gizmo)
+    // keep it: resetting it there would hide a drift warning.
+    if (fieldsChanged) {
+      for (const sp of this.sims.values()) {
+        sp.w0 = NaN;
+        sp.maxDrift = 0;
+      }
     }
-    this.cyc = { angle: 0, lastAngle: NaN, t0: this.stepIndex * DT, period: NaN, laps: 0 };
+    // the orbit measurement restarts with new fields or a relaunched particle
+    if (fieldsChanged || relaunched) this.cyc = newLapTimer();
   }
 
   private particleKey(o: ParticleObj): string {
     return JSON.stringify([o.pos, o.dir, o.speed, o.species, this.k]);
   }
 
-  private syncSims(): void {
+  /** Launch sims for new or edited particles, drop deleted ones; true if anything changed. */
+  private syncSims(): boolean {
+    let changed = false;
     const live = new Set<string>();
     for (const o of this.objects) {
       if (o.kind !== 'particle') continue;
       live.add(o.id);
       const key = this.particleKey(o);
       if (this.simKeys.get(o.id) !== key) {
-        const sp = new SimParticle(o, this.src, this.k, DT);
-        sp.steps = this.stepIndex;
-        sp.trailStep[0] = this.stepIndex;
+        const sp = new SimParticle(o, this.src, this.k, DT, this.stepIndex);
         this.sims.set(o.id, sp);
         this.simKeys.set(o.id, key);
         this.stopAt.delete(o.id);
         if (this.challenge === 'trap') this.trapEscapedAt = null;
+        changed = true;
       }
     }
     for (const id of [...this.sims.keys()]) {
@@ -260,8 +281,10 @@ export class VectorsMode implements Mode {
         this.sims.delete(id);
         this.simKeys.delete(id);
         this.stopAt.delete(id);
+        changed = true;
       }
     }
+    return changed;
   }
 
   private syncGuns(): void {
@@ -340,7 +363,7 @@ export class VectorsMode implements Mode {
     this.swarm.reset();
     this.trapEscapedAt = null;
     this.syncSims();
-    this.cyc = { angle: 0, lastAngle: NaN, t0: 0, period: NaN, laps: 0 };
+    this.cyc = newLapTimer();
   }
 
   // ------------------------------------------------------------------ render
@@ -389,6 +412,7 @@ export class VectorsMode implements Mode {
   private requestField(): void {
     this.fieldDirty = false;
     this.inFlight = true;
+    this.requestRev = this.sceneRev;
     const q = this.ctx.quality.peek();
     const req: FieldRequest = {
       seq: ++this.seq,
@@ -411,6 +435,7 @@ export class VectorsMode implements Mode {
     this.inFlight = false;
     if (r.seq !== this.seq) return;
     this.resp = r;
+    this.respRev = this.requestRev;
     this.view.setFieldGeometry(r, this.settings);
     this.view.updateArrows(this.src, this.k, this.settings);
     this.judgeField();
@@ -605,16 +630,15 @@ export class VectorsMode implements Mode {
     if (this.palIds && !this.palIds.includes(itemId)) return;
     const p = this.view.planePoint(clientX, clientY, 0) ?? new THREE.Vector3();
     const pos: Vec3 = [clampB(p.x), 0, clampB(p.z)];
-    const count = (k: VKind): number => this.objects.filter((o) => o.kind === k).length;
     let o: VObject;
     switch (itemId) {
       case 'charge+':
       case 'charge-':
-        if (count('charge') >= MAX_CHARGES) return this.ctx.toast(`At most ${MAX_CHARGES} charges`);
+        if (this.full('charge')) return;
         o = { kind: 'charge', id: newId('charge'), pos, q: itemId === 'charge+' ? 1 : -1, radius: 0.25 };
         break;
       case 'wire':
-        if (count('wire') >= MAX_WIRES) return this.ctx.toast(`At most ${MAX_WIRES} wires`);
+        if (this.full('wire')) return;
         o = { kind: 'wire', id: newId('wire'), point: pos, dir: [0, 1, 0], current: 1, radius: 0.12 };
         break;
       case 'uniformE':
@@ -633,7 +657,7 @@ export class VectorsMode implements Mode {
         o = { kind: 'particle', id: newId('particle'), pos, dir: [1, 0, 0], speed: 0.02, species: 'electron' };
         break;
       case 'gun':
-        if (count('gun') >= MAX_GUNS) return this.ctx.toast(`At most ${MAX_GUNS} guns`);
+        if (this.full('gun')) return;
         o = { kind: 'gun', id: newId('gun'), pos, dir: [1, 0, 0], speed: 0.02, species: 'electron', spread: 0.08 };
         break;
       case 'surface':
@@ -650,6 +674,17 @@ export class VectorsMode implements Mode {
     this.touch();
     this.bump();
     this.ctx.commit(`Add ${kindName(o.kind)}`);
+  }
+
+  /**
+   * True (and a toast) if no more objects of this kind fit: the GPU field holds at most MAX_CHARGES
+   * charges and MAX_WIRES wires, the beam MAX_GUNS guns. Every way of adding an object checks this.
+   */
+  private full(kind: VKind): boolean {
+    const cap = kind === 'charge' ? MAX_CHARGES : kind === 'wire' ? MAX_WIRES : kind === 'gun' ? MAX_GUNS : Infinity;
+    if (this.objects.filter((o) => o.kind === kind).length < cap) return false;
+    this.ctx.toast(`At most ${cap} ${kind}s`);
+    return true;
   }
 
   edit(command: 'delete' | 'duplicate' | 'deselect'): void {
@@ -672,6 +707,7 @@ export class VectorsMode implements Mode {
     } else {
       if (o.kind === 'uniformE' || o.kind === 'uniformB') return this.ctx.toast('There is one uniform field of each kind; change its strength instead');
       if (this.palIds && !this.palIds.some((p) => p.startsWith(o.kind))) return;
+      if (this.full(o.kind)) return;
       const c = structuredClone(o);
       c.id = newId(c.kind);
       const a = anchorOf(c);
@@ -1005,7 +1041,8 @@ export class VectorsMode implements Mode {
     if (s.tracers !== 'off') sw.push({ color: '#c9d6e3', label: `tracers: direction of ${s.tracers} only` });
     if (sw.length) out.push({ id: 'sw', title: 'Colours', kind: 'swatches', swatches: sw });
     if (this.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.betaMax) });
-    if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
+    // levels ±0.25 … ±4 times the reference potential, coloured on a signed log scale (isoColorT)
+    if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', scale: 'asinh', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
     if (this.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
     if (this.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
     const sl = this.slice.legend;
@@ -1031,7 +1068,7 @@ export class VectorsMode implements Mode {
         drift: Number.isNaN(sp.w0) ? 0 : sp.maxDrift,
         limit: 1e-3,
         driftKind: 'relative',
-        detail: 'Total energy (kinetic + q·φ) compared with its value at launch, relative to the largest kinetic energy so far. The Boris method keeps this error bounded in static fields; it grows only where the step is too coarse (very close passes).',
+        detail: 'Total energy (kinetic + q·φ) compared with its value at launch or at the last change of the fields (energy is conserved only while they stay fixed), relative to the largest kinetic energy since then. The Boris method keeps this error bounded in static fields; it grows only where the step is too coarse (very close passes).',
       });
     }
     for (const f of this.resp?.flux ?? []) {
@@ -1161,6 +1198,9 @@ export class VectorsMode implements Mode {
     this.progress = '';
     this.objects = this.objects.filter((o) => o.kind !== 'gate' && o.kind !== 'target');
     for (const o of this.objects) delete o.locked;
+    if (!this.find(this.selected)) this.selected = null;
+    // the markers must leave the view too (they carry no field, so touch() is not needed)
+    this.objectsDirty = true;
   }
 
   private pass(id: string): void {
@@ -1201,13 +1241,15 @@ export class VectorsMode implements Mode {
         this.progress = 'The electron left the box. Change the field and press R to relaunch.';
       }
     } else if (c === 'trap') {
+      // timed from the electron's launch: changing the constants relaunches it mid-run
+      const flight = sp.flightTime();
       const r = norm(sp.s.pos);
-      if (this.trapEscapedAt === null && r > TRAP_RADIUS) this.trapEscapedAt = t;
+      if (this.trapEscapedAt === null && r > TRAP_RADIUS) this.trapEscapedAt = flight;
       if (this.trapEscapedAt !== null) {
         this.progress = `Escaped after ${fmt(ns(this.trapEscapedAt), 3)} ns. Change the fields and press R to relaunch.`;
       } else {
-        this.progress = `Inside for ${fmt(ns(t), 3)} ns of ${TRAP_TIME_NS} ns.`;
-        if (ns(t) >= TRAP_TIME_NS) this.pass('trap');
+        this.progress = `Inside for ${fmt(ns(flight), 3)} ns of ${TRAP_TIME_NS} ns.`;
+        if (ns(flight) >= TRAP_TIME_NS) this.pass('trap');
       }
     } else if (c === 'cyclotron') {
       const Bu = this.src.uniformB;
@@ -1219,7 +1261,9 @@ export class VectorsMode implements Mode {
       const bh: Vec3 = [Bu[0] / bmag, Bu[1] / bmag, Bu[2] / bmag];
       const [e1, e2] = planeBasis(bh);
       const ang = Math.atan2(dot(sp.s.u, e2), dot(sp.s.u, e1));
-      if (!Number.isNaN(this.cyc.lastAngle)) {
+      if (Number.isNaN(this.cyc.lastAngle)) {
+        this.cyc.t0 = t; // the first sample starts the lap
+      } else {
         this.cyc.angle += wrapAngle(ang - this.cyc.lastAngle);
         if (Math.abs(this.cyc.angle) >= 2 * Math.PI) {
           // interpolate the crossing of exactly one turn within the last step
@@ -1257,7 +1301,12 @@ export class VectorsMode implements Mode {
       const ratio = now / ref;
       this.progress = `|E| at the target: ${fmt(ratio * 100, 3)} % of the fixed charge alone${tooClose ? ' — a charge is too close to the target' : ''}.`;
       if (ratio < 0.01 && !tooClose && this.objects.some((o) => o.kind === 'charge' && !o.locked)) this.pass('null');
-    } else if (c === 'zero-flux') {
+      return;
+    }
+    // The integrals below come from the worker; judge them only against the scene they were computed
+    // for. A newer request is on its way and calls judgeField again when it arrives.
+    if (this.respRev !== this.sceneRev) return;
+    if (c === 'zero-flux') {
       const surf = this.objects.find((o): o is SurfaceObj => o.kind === 'surface');
       const f = this.resp?.flux.find((x) => x.id === surf?.id);
       if (!surf || !f) return;
@@ -1297,8 +1346,8 @@ export class VectorsMode implements Mode {
   onKey(e: KeyboardEvent): boolean {
     const o = this.find(this.selected);
     if (!o || o.locked) return false;
-    // X flips the sign of the selected charge or current
-    if (e.key === 'x' || e.key === 'X') {
+    // X flips the sign of the selected charge or current (Cmd/Ctrl+X is cut, not ours)
+    if ((e.key === 'x' || e.key === 'X') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (o.kind === 'charge') o.q = -o.q;
       else if (o.kind === 'wire') o.current = -o.current;
       else return false;
@@ -1318,6 +1367,14 @@ const TRACER_SIDE = 72;
 const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const clampB = (x: number): number => Math.max(-BOUNDS + 0.2, Math.min(BOUNDS - 0.2, x));
 const clampSpeed = (v: number): number => Math.max(1e-4, Math.min(0.95, v));
+
+/**
+ * Lap timer of the cyclotron challenge. `angle` accumulates the turn of the velocity since `t0`, the
+ * time of the first sample (or of the last completed lap); `period` is the last lap's duration.
+ */
+function newLapTimer(): { angle: number; lastAngle: number; t0: number; period: number; laps: number } {
+  return { angle: 0, lastAngle: NaN, t0: NaN, period: NaN, laps: 0 };
+}
 
 function wrapAngle(a: number): number {
   return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));

@@ -13,7 +13,7 @@ import { ResourceTracker } from '../../app/resources';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
-import type { FieldResponse, LineBundle } from './fieldWorker';
+import type { FieldResponse, LineBundle } from './fieldCompute';
 import { BOUNDS, type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './model';
 import type { SimParticle } from './particlesSim';
 
@@ -610,9 +610,7 @@ export class VectorsView {
         geo.setAttribute('position', new THREE.BufferAttribute(s.positions, 3));
         geo.setIndex(new THREE.BufferAttribute(s.indices, 1));
         geo.computeVertexNormals();
-        const f = s.level / r.isoScale;
-        const t = 0.5 + 0.5 * Math.sign(f) * ((Math.log2(Math.abs(f)) + 3) / 5);
-        sampleColormap('diverging', t, tmpC);
+        sampleColormap('diverging', isoColorT(s.level / r.isoScale), tmpC);
         const mat = new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
@@ -905,6 +903,14 @@ export class VectorsView {
     this.labels.dispose();
     this.res.disposeAll();
   }
+}
+
+/**
+ * Position on the diverging map of the equipotential at φ = f·s (s the worker's reference potential,
+ * levels |f| = 0.25 … 4): a signed logarithm, |f| = 4 at the ends and |f| = 1/8 at the centre.
+ */
+export function isoColorT(f: number): number {
+  return 0.5 + 0.5 * Math.sign(f) * ((Math.log2(Math.abs(f)) + 3) / 5);
 }
 
 /** Arrow as line segments: shaft a→b plus a two-stroke head. */
