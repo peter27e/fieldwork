@@ -210,6 +210,10 @@ world (specifics undecided).
     in Node with no stand-ins. `VectorsMode` (1458 → 1158 lines) adapts it to screen, pointer and UI.
     The pure number formatters moved from `ui/dom.ts` to `physics/core/format.ts` (the sim words its
     challenge progress with them). Unit 307/307; e2e smoke, challenges, routing 11/11.
+  - Task 3: the global `BOUNDS = 12` is gone. `sim/region.ts`: `Region { center, halfSize,
+    worldPerCm }` (`SANDBOX_REGION` = origin, 12 cm, 1); the sim works in local cm, `fieldAtWorld`
+    maps world points. Particle stop, clamping, worker, slice, view and GPU beam/tracer bounds all
+    read `halfSize`. Unit 310/310.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

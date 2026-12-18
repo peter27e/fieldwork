@@ -14,7 +14,7 @@ import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
 import type { FieldResponse, LineBundle } from './sim/fieldCompute';
-import { BOUNDS, type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './sim/model';
+import { type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './sim/model';
 import type { SimParticle } from './sim/particlesSim';
 
 export type Part = 'body' | 'handle';
@@ -80,7 +80,11 @@ export class VectorsView {
   width = 1;
   height = 1;
 
-  constructor(private ctx: ModeContext) {
+  /** @param L half-size of the sim's cube in cm (the region's halfSize) */
+  constructor(
+    private ctx: ModeContext,
+    private L = 12,
+  ) {
     this.camera.position.set(15, 13, 19);
     this.camera.lookAt(0, 0, 0);
     this.controls = new OrbitControls(this.camera, ctx.canvas);
@@ -114,7 +118,7 @@ export class VectorsView {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        uniforms: { uExtent: { value: BOUNDS } },
+        uniforms: { uExtent: { value: this.L } },
         vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: /* glsl */ `
           varying vec3 vW; uniform float uExtent;
@@ -130,14 +134,14 @@ export class VectorsView {
           }`,
       }),
     );
-    const m = new THREE.Mesh(this.res.track(new THREE.PlaneGeometry(2 * BOUNDS, 2 * BOUNDS)), mat);
+    const m = new THREE.Mesh(this.res.track(new THREE.PlaneGeometry(2 * this.L, 2 * this.L)), mat);
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = -1;
     return m;
   }
 
   private makeBoundsBox(): THREE.LineSegments {
-    const geo = this.res.track(new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * BOUNDS, 2 * BOUNDS, 2 * BOUNDS)));
+    const geo = this.res.track(new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * this.L, 2 * this.L, 2 * this.L)));
     return new THREE.LineSegments(geo, this.res.track(new THREE.LineBasicMaterial({ color: 0x1c242e })));
   }
 
@@ -242,7 +246,7 @@ export class VectorsView {
         break;
       }
       case 'wire': {
-        const len = BOUNDS * 3.6;
+        const len = this.L * 3.6;
         const rod = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, len, 12, 1, true), this.basic(0x6f6658, { transparent: true, opacity: 0.85 }));
         rod.name = 'rod';
         tag(rod);
@@ -653,7 +657,7 @@ export class VectorsView {
       return;
     }
     const n = 17;
-    const span = BOUNDS * 0.9;
+    const span = this.L * 0.9;
     const E: Vec3 = [0, 0, 0];
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -697,7 +701,7 @@ export class VectorsView {
     const fcol: number[] = [];
     for (const sp of sims) {
       const p = sp.s.pos;
-      const inside = Math.abs(p[0]) < BOUNDS && Math.abs(p[1]) < BOUNDS && Math.abs(p[2]) < BOUNDS;
+      const inside = Math.abs(p[0]) < this.L && Math.abs(p[1]) < this.L && Math.abs(p[2]) < this.L;
       const sign = sp.s.q > 0 ? 1 : -1;
       signColor(sign, tmpC);
       if (inside && n < 64) {
@@ -712,7 +716,7 @@ export class VectorsView {
         for (let i = 1; i < cnt; i++) {
           const a = tr.slice((i - 1) * 3, i * 3);
           const b = tr.slice(i * 3, i * 3 + 3);
-          if (Math.max(Math.abs(b[0]!), Math.abs(b[1]!), Math.abs(b[2]!)) > BOUNDS) continue;
+          if (Math.max(Math.abs(b[0]!), Math.abs(b[1]!), Math.abs(b[2]!)) > this.L) continue;
           tpos.push(...a, ...b);
           const fa = 0.15 + 0.85 * ((i - 1) / cnt) ** 1.5;
           const fb = 0.15 + 0.85 * (i / cnt) ** 1.5;

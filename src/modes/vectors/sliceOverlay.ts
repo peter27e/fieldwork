@@ -7,7 +7,7 @@ import { divergenceFD, curlFD, gradientFD } from '../../physics/vectors/operator
 import { colormapLUT } from '../../render/colormapTexture';
 import type { ColormapKind } from '../../render/colormaps';
 import { toSI } from '../../physics/vectors/units';
-import { BOUNDS, type SliceOverlay as SliceKind } from './sim/model';
+import type { SliceOverlay as SliceKind } from './sim/model';
 
 export interface SliceLegend {
   title: string;
@@ -31,7 +31,11 @@ export class SliceOverlayView {
   /** Finite-difference step in cm (shown in the legend note). */
   h = 0;
 
-  constructor(private n = 192) {
+  /** @param L half-size of the square slice in cm (the sim region's halfSize) */
+  constructor(
+    private n = 192,
+    private L = 12,
+  ) {
     this.data = new Uint8Array(n * n * 4);
     this.values = new Float64Array(n * n);
     this.tex = new THREE.DataTexture(this.data, n, n, THREE.RGBAFormat);
@@ -39,7 +43,7 @@ export class SliceOverlayView {
     this.tex.magFilter = THREE.LinearFilter;
     this.tex.minFilter = THREE.LinearFilter;
     const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * BOUNDS, 2 * BOUNDS), mat);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * this.L, 2 * this.L), mat);
     this.mesh.rotation.x = -Math.PI / 2;
     this.mesh.renderOrder = -0.5;
     this.mesh.visible = false;
@@ -52,7 +56,7 @@ export class SliceOverlayView {
       return;
     }
     const n = this.n;
-    const spacing = (2 * BOUNDS) / n;
+    const spacing = (2 * this.L) / n;
     // Step well below the pixel size so the smearing of sharp features stays sub-pixel,
     // but far above float64 round-off (relative error of a central difference ≈ ε/h²·f + h²·f‴).
     this.h = spacing * 0.25;
@@ -65,9 +69,9 @@ export class SliceOverlayView {
     const vals = this.values;
     for (let j = 0; j < n; j++) {
       // texture row j=0 is at the bottom of the plane (local −y), which is world +z after the rotation
-      p[2] = BOUNDS - (j + 0.5) * spacing;
+      p[2] = this.L - (j + 0.5) * spacing;
       for (let i = 0; i < n; i++) {
-        p[0] = -BOUNDS + (i + 0.5) * spacing;
+        p[0] = -this.L + (i + 0.5) * spacing;
         let v: number;
         switch (kind) {
           case 'potential':
@@ -108,9 +112,9 @@ export class SliceOverlayView {
   sample(x: number, z: number): number | null {
     if (!this.mesh.visible) return null;
     const n = this.n;
-    const spacing = (2 * BOUNDS) / n;
-    const i = Math.floor((x + BOUNDS) / spacing);
-    const j = Math.floor((BOUNDS - z) / spacing);
+    const spacing = (2 * this.L) / n;
+    const i = Math.floor((x + this.L) / spacing);
+    const j = Math.floor((this.L - z) / spacing);
     if (i < 0 || j < 0 || i >= n || j >= n) return null;
     return this.values[j * n + i]!;
   }

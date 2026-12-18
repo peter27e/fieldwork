@@ -17,10 +17,11 @@ import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView
 import { SliceOverlayView } from './sliceOverlay';
 import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
-  BOUNDS, DEFAULT_VIEW, MAX_GUNS, anchorOf, clampToBounds, newId, setAnchor,
+  DEFAULT_VIEW, MAX_GUNS, anchorOf, newId, setAnchor,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,
 } from './sim/model';
 import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, TRAP_RADIUS, viewWith } from './sim/presets';
+import { SANDBOX_REGION, clampToRegion } from './sim/region';
 import { DT, NULL_CLEARANCE, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
 import { VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
 
@@ -100,7 +101,7 @@ export class VectorsMode implements Mode {
   private trapSphere!: THREE.LineSegments;
 
   /** The simulation itself; everything else in this class adapts it to the screen, the pointer and the UI. */
-  readonly sim = new VectorsSim({ passed: (id) => this.onPassed(id) });
+  readonly sim = new VectorsSim(SANDBOX_REGION, { passed: (id) => this.onPassed(id) });
   private settings: ViewSettings = { ...DEFAULT_VIEW };
   private selected: string | null = null;
 
@@ -131,14 +132,15 @@ export class VectorsMode implements Mode {
   init(ctx: ModeContext, sceneId: string): void {
     void sceneId;
     this.ctx = ctx;
-    this.view = new VectorsView(ctx);
-    this.slice = new SliceOverlayView(192);
+    const L = this.sim.region.halfSize;
+    this.view = new VectorsView(ctx, L);
+    this.slice = new SliceOverlayView(192, L);
     this.view.addToScene(this.slice.mesh);
     const q = ctx.quality.peek();
     const lut = ctx.resources.track(colormapTexture('sequential'));
     // Both GPU systems are sized for simScale = 1; setQuality scales the side by √simScale.
-    this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: lut });
-    this.tracers = new FlowTracers(ctx.renderer, { side: TRACER_SIDE });
+    this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: lut, bounds: L });
+    this.tracers = new FlowTracers(ctx.renderer, { side: TRACER_SIDE, bounds: L });
     this.swarm.setQuality(q.simScale);
     this.tracers.setQuality(q.simScale);
     this.view.addToScene(this.swarm.points);
@@ -315,7 +317,7 @@ export class VectorsMode implements Mode {
       seq: ++this.seq,
       src: this.sim.src,
       k: { ...this.sim.k },
-      bounds: BOUNDS,
+      bounds: this.sim.region.halfSize,
       eLines: this.settings.eLines,
       bLines: this.settings.bLines,
       lineMode: this.settings.lineMode,
@@ -363,6 +365,11 @@ export class VectorsMode implements Mode {
       window.removeEventListener('pointercancel', up);
       canvas.style.cursor = '';
     });
+  }
+
+  /** Keep a coordinate 0.2 cm inside the sim's region. */
+  private clamp(x: number): number {
+    return clampToRegion(this.sim.region, x);
   }
 
   private editable(o: VObject | undefined): o is VObject {
@@ -482,7 +489,7 @@ export class VectorsMode implements Mode {
       }
     } else {
       p.add(d.offset);
-      const np: Vec3 = [clampToBounds(p.x), clampToBounds(p.y), clampToBounds(p.z)];
+      const np: Vec3 = [this.clamp(p.x), this.clamp(p.y), this.clamp(p.z)];
       setAnchor(o, np);
     }
     this.touch();
@@ -530,7 +537,7 @@ export class VectorsMode implements Mode {
   place(itemId: string, clientX: number, clientY: number): void {
     if (this.palIds && !this.palIds.includes(itemId)) return;
     const p = this.view.planePoint(clientX, clientY, 0) ?? new THREE.Vector3();
-    const pos: Vec3 = [clampToBounds(p.x), 0, clampToBounds(p.z)];
+    const pos: Vec3 = [this.clamp(p.x), 0, this.clamp(p.z)];
     let o: VObject;
     switch (itemId) {
       case 'charge+':
@@ -1014,7 +1021,8 @@ export class VectorsMode implements Mode {
       title = kindName(o.kind);
     } else {
       const pt = this.view.planePoint(clientX, clientY, this.settings.sliceHeight);
-      if (!pt || Math.abs(pt.x) > BOUNDS || Math.abs(pt.z) > BOUNDS) return null;
+      const L = this.sim.region.halfSize;
+      if (!pt || Math.abs(pt.x) > L || Math.abs(pt.z) > L) return null;
       p = [pt.x, pt.y, pt.z];
       title = 'Field at the slice plane';
     }

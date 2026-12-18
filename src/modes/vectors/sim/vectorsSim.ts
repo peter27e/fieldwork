@@ -10,9 +10,10 @@ import { fmt } from '../../../physics/core/format';
 import { SimParticle } from './particlesSim';
 import type { FieldResponse } from './fieldCompute';
 import {
-  BOUNDS, MAX_CHARGES, MAX_GUNS, MAX_WIRES, anchorOf, clampToBounds, fieldSources, newId, setAnchor,
+  MAX_CHARGES, MAX_GUNS, MAX_WIRES, anchorOf, fieldSources, newId, setAnchor,
   type LoopObj, type ParticleObj, type SurfaceObj, type VKind, type VObject,
 } from './model';
+import { SANDBOX_REGION, clampToRegion, toLocal, type Region } from './region';
 import { CHALLENGES, CYCLOTRON_TARGET_NS, TRAP_RADIUS, TRAP_TIME_NS, type ChallengeSetup } from './presets';
 
 /** Fixed step: 0.25 · (1 cm / c) ≈ 8.34 ps. */
@@ -80,7 +81,13 @@ export class VectorsSim {
   private fieldKey = '';
   private integrals: (Integrals & { revision: number }) | null = null;
 
-  constructor(private events: SimEvents = {}) {}
+  /**
+   * @param region where the sim's cube sits in the world (it works in local cm throughout)
+   */
+  constructor(
+    readonly region: Readonly<Region> = SANDBOX_REGION,
+    private events: SimEvents = {},
+  ) {}
 
   // ------------------------------------------------------------------ scene
   find(id: string | null): VObject | undefined {
@@ -149,7 +156,7 @@ export class VectorsSim {
     const c = structuredClone(o);
     c.id = newId(c.kind);
     const a = anchorOf(c);
-    setAnchor(c, [clampToBounds(a[0] + 1), a[1], clampToBounds(a[2] + 1)]);
+    setAnchor(c, [clampToRegion(this.region, a[0] + 1), a[1], clampToRegion(this.region, a[2] + 1)]);
     this.objects.push(c);
     this.changed();
     return c;
@@ -202,7 +209,8 @@ export class VectorsSim {
         if (stop !== undefined) continue;
         sp.step(this.src, this.k, 1);
         const p = sp.s.pos;
-        if (Math.abs(p[0]) > BOUNDS || Math.abs(p[1]) > BOUNDS || Math.abs(p[2]) > BOUNDS) this.stopAt.set(id, next);
+        const L = this.region.halfSize;
+        if (Math.abs(p[0]) > L || Math.abs(p[1]) > L || Math.abs(p[2]) > L) this.stopAt.set(id, next);
       } else {
         if (stop !== undefined) {
           if (stop !== this.stepIndex) continue;
@@ -238,6 +246,11 @@ export class VectorsSim {
   // ------------------------------------------------------------------ queries
   fieldAt(p: Vec3): FieldSample {
     return { E: electricField(this.src, this.k, p), B: magneticField(this.src, this.k, p), phi: electricPotential(this.src, this.k, p) };
+  }
+
+  /** Fields at a world point (the region maps it to the sim's local cm). */
+  fieldAtWorld(world: Vec3): FieldSample {
+    return this.fieldAt(toLocal(this.region, world));
   }
 
   /** Lorentz force q·(E + v×B) on a charge q moving with velocity v at p. */

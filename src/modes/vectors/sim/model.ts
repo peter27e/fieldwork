@@ -164,14 +164,9 @@ export function fieldSources(objects: VObject[]): FieldSources {
   return src;
 }
 
-/** Workspace: an axis-aligned cube of half-size BOUNDS cm around the origin. */
-export const BOUNDS = 12;
 export const MAX_CHARGES = 16;
 export const MAX_WIRES = 8;
 export const MAX_GUNS = 4;
-
-/** Keep a coordinate 0.2 cm inside the workspace. */
-export const clampToBounds = (x: number): number => Math.max(-BOUNDS + 0.2, Math.min(BOUNDS - 0.2, x));
 
 /** The point an object is placed and moved by. */
 export function anchorOf(o: VObject): Vec3 {

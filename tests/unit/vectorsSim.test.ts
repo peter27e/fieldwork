@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
+import { DT, VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
+import { SANDBOX_REGION, toLocal, toWorld, type Region } from '../../src/modes/vectors/sim/region';
 import { MAX_CHARGES, type VObject } from '../../src/modes/vectors/sim/model';
 import { electricField, electricPotential, magneticField } from '../../src/physics/vectors/fields';
 import type { Vec3 } from '../../src/physics/core/vec3';
@@ -63,7 +64,7 @@ describe('VectorsSim, headless', () => {
 
   it('passed event: solving the null challenge reports it once', () => {
     const passed = vi.fn();
-    const sim = new VectorsSim({ passed });
+    const sim = new VectorsSim(SANDBOX_REGION, { passed });
     expect(sim.startChallenge('null')).not.toBeNull();
     // fixed +2 nC at (−3, 0, 0), target at (2, 0, 2): the same charge at the mirror point (7, 0, 4)
     // cancels E at the target up to rounding; its clearance √29 ≈ 5.4 cm exceeds 0.25 + 0.5 cm.
@@ -72,5 +73,56 @@ describe('VectorsSim, headless', () => {
     sim.judge();
     expect(passed).toHaveBeenCalledTimes(1);
     expect(passed).toHaveBeenCalledWith('null');
+  });
+});
+
+/**
+ * VISION.md: a simulation runs in a limited region at a chosen position and scale. The sim works in
+ * local cm around its own origin; the region maps that cube into the world.
+ */
+describe('VectorsSim region', () => {
+  const r: Region = { center: [100, 0, -50], halfSize: 12, worldPerCm: 0.01 };
+  // 100.05 is stored with an error ≤ ½ ulp(100) ≈ 7.1e-15; dividing by 0.01 scales it to ≈ 7.1e-13
+  // (plus a few ulp of the result). toBeCloseTo(x, 10) allows 5e-11.
+  it('toLocal and toWorld map the region', () => {
+    const p = toLocal(r, [100.05, 0, -50]);
+    expect(p[0]).toBeCloseTo(5, 10);
+    expect(p[1]).toBeCloseTo(0, 10);
+    expect(p[2]).toBeCloseTo(0, 10);
+    const w = toWorld(r, toLocal(r, [100.05, 0.02, -49.97]));
+    expect(w[0]).toBeCloseTo(100.05, 10);
+    expect(w[1]).toBeCloseTo(0.02, 10);
+    expect(w[2]).toBeCloseTo(-49.97, 10);
+  });
+
+  it('fieldAtWorld is fieldAt at the local point', () => {
+    const sim = new VectorsSim(r);
+    sim.load([
+      { kind: 'charge', id: 'a', pos: [-3, 0, 0], q: 2, radius: 0.25 },
+      { kind: 'wire', id: 'w', point: [0, 0, -4], dir: [0, 1, 0], current: 1, radius: 0.12 },
+    ]);
+    const local: Vec3 = [1, 2, -3];
+    const atWorld = sim.fieldAtWorld(toWorld(r, local));
+    const atLocal = sim.fieldAt(local);
+    // the round trip moves the point by ≲ 1e-12 cm, far below the fields' scale of change (≳ 1 cm),
+    // so the relative difference stays ≲ 1e-11
+    for (let i = 0; i < 3; i++) {
+      expect(Math.abs(atWorld.E[i]! - atLocal.E[i]!)).toBeLessThanOrEqual(1e-11 * Math.hypot(...atLocal.E));
+      expect(Math.abs(atWorld.B[i]! - atLocal.B[i]!)).toBeLessThanOrEqual(1e-11 * Math.hypot(...atLocal.B));
+    }
+  });
+
+  it("a particle stops at the region's edge", () => {
+    const sim = new VectorsSim({ center: [0, 0, 0], halfSize: 2, worldPerCm: 1 });
+    sim.load([{ kind: 'particle', id: 'e', pos: [0, 0, 0], dir: [1, 0, 0], speed: 0.1, species: 'electron' }]);
+    // no fields: x = 0.1·c·t with c = 1, so |x| > 2 after ⌈2 / (0.1·DT)⌉ = 80 steps (± 1 for rounding at the edge)
+    const expected = Math.ceil(2 / (0.1 * DT));
+    let n = 0;
+    while (!sim.stopAt.has('e') && n < 200) {
+      sim.step(1);
+      n++;
+    }
+    expect(sim.stopAt.has('e')).toBe(true);
+    expect(Math.abs(n - expected)).toBeLessThanOrEqual(1);
   });
 });
