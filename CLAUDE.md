@@ -1,6 +1,8 @@
 # FIELDWORK
 
-At the start of every session, read PROMPT.md, PROGRESS.md and the recent git log.
+At the start of every session, read PROMPT.md, VISION.md, PROGRESS.md and the recent git log.
+VISION.md says where the project is going (a first-person game built on these simulations); if it
+conflicts with PROMPT.md, ask the user before acting.
 Update PROGRESS.md before every commit.
 
 Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it before changing behaviour.

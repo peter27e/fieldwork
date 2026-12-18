@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 Milestone 1: Foundation + Vectors. **Code complete, all suites green, waiting for your try-out**
-(point 6 below). As of 2026-12-18: typecheck clean; `npm test` 258/258; `npm run test:gpu` 66/66;
+(point 6 below). As of 2026-12-18: typecheck clean; `npm test` 300/300; `npm run test:gpu` 66/66;
 `npm run test:e2e` green (console errors, GPU leak loop, share link, 6 challenges, screenshots, and
 the controls check for point 4); `npm run build` succeeds. Points 1–5 are met; point 6 needs you.
 
@@ -149,6 +149,47 @@ The merged `wip/*` branches were deleted (user's go-ahead).
   `src/render`, `src/modes/home`, `src/modes/mode.ts`), each fixing confirmed bugs test-first and
   making small clarity edits; D: faster controls check (same coverage and thresholds); E: fuller
   ∇·E / ∇×B slices (still honest). The main session reviews each branch before merging.
+- The network dropped twice and every agent was resumed; then the 5-hour usage limit (resets
+  11:40 Europe/Zurich) stopped all five mid-task. Their committed work was reviewed and merged
+  (`38fa383`, `95c479c`, `494b224`, `ca7299a`); typecheck clean, `npm test` 300/300 (29 files).
+  Bugs fixed, each with a test written first:
+  - Physics (A): a curved field line stopped by `maxLength` ended 'null' instead of 'length' (the
+    arc parameter advanced by the chord, not the step); a line seeded outside the cube got a point
+    behind its start; Ampère's enclosed current missed a thin wire cut by the loop (an adaptive rule
+    over [0, 2π] can miss the narrow window, so it now integrates only over the window, found by
+    bisection) and missed cuts between two curve samples of a large loop (rim test added). Clarity:
+    named step caps and substep constants, corrected Boris "symplectic" comment and Gauss tolerance
+    comment.
+  - App/UI (C): a share link with valid JSON that is not a scene threw an unhandled rejection (now a
+    toast); an unknown scene id from a URL or file wiped the undo history (now ignored); auto quality
+    never raised the render scale again on a 60 Hz display (frames at the refresh rate now count as
+    headroom; a raise is a probe that is reverted if it makes frames slow, with growing waits);
+    home previews ran faster at high refresh rates (fixed steps with a carried remainder);
+    `fmt`/`fmtSI` printed 10.00·10⁵ and 1000 m (round before choosing exponent and prefix);
+    an emptied slider type-in set 0 (now unchanged); sliders expose aria-valuenow/-min/-max/-text;
+    cyclic colour maps had period (n − 1)/n instead of 1.
+  - Vectors (B): the field worker is split into a pure `fieldCompute.ts` (tested in Node) and a thin
+    worker shell; the zero-flux and Ampère challenges could pass on integrals of an older scene
+    (now judged only when the reply belongs to the current scene revision); the trap challenge was
+    timed from t = 0 instead of the electron's launch; the cyclotron's first lap was timed from the
+    wrong start; edits that change no field (surface, loop, gun) reset the energy baseline and hid
+    drift warnings; leaving a challenge left its gate/target drawn; duplicating ignored the charge,
+    wire and gun caps; Cmd/Ctrl+X flipped the selected charge; uniform-field lines left the box
+    when the field was nearly vertical; the equipotential legend was linear while the surfaces are
+    coloured on a signed log scale.
+  - Controls check (D, first step): the old check spent 214 s comparing PNGs in the page, 234 s
+    polling screenshots for "settled" and 249 s in `locator.press` waits. Now: a read-only
+    `__fieldwork.settled()` (no queued steps; the mode's optional `settled()` reports no pending
+    worker reply, slice, object sync or GPU steps), comparison in Node, plain key presses. All 33
+    changed fractions are identical to the old check's.
+- Not finished when the limit hit (worktrees kept under `.claude/worktrees/`, branches
+  `worktree-agent-*`): A was probing whether the Gauss flux quadrature misses the narrow peak of a
+  ball close to a large surface (R = 10); C was checking the legend's middle tick for asinh scales;
+  B was mid-review; D had an uncommitted benchmark spec (`tests/e2e/zz-bench.spec.ts`, not merged)
+  and had not yet measured the new total time; E (fuller slices) had made no changes yet.
+- Added `VISION.md` (the game this engine is for: first person, phenomena as world and tools) at the
+  user's request; `CLAUDE.md` now tells every session to read it and to ask if it conflicts with
+  `PROMPT.md`. The code was checked against it; proposed changes wait for the user's OK.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -212,7 +253,8 @@ Decisions taken while you were away that you should check.
 - Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
   pixels at the default sizes (a bigger ball or wire shows more).
-- The controls e2e check takes ~10 min in headless Chromium (≈ 40 deterministic runs).
+- The controls e2e check took ~10 min; the first speed-up step is merged, the new time is not yet
+  measured.
 
 ## Decisions and why
 - Plain TypeScript UI with signals, no framework: small and fast next to WebGL.
@@ -235,6 +277,8 @@ After the web version works, package it as a desktop app with Electron (.app for
 for Linux). Don't build that yet.
 
 ## Exact next step
+0. After the usage limit resets: finish the open agent work listed in the 2026-12-18 log (fuller
+   ∇·E / ∇×B slices; controls-check timing; the three reviews' remaining leads), merge, re-run all suites.
 1. User: run `npm run dev`, open http://localhost:5173, try Vectors (presets, challenges, What if?),
    and report the fps read-out next to the Quality menu (with Quality on auto and on high) plus
    feedback. Also check the "Needs your review" list above.
