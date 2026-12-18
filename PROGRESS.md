@@ -23,10 +23,10 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 1: Foundation + Vectors. **Code complete, waiting for your try-out** (point 6 below).
+Milestone 1: Foundation + Vectors. **Code complete; fps reported, waiting for your feedback and go-ahead** (point 6 below).
 As of 2026-12-18 on `main` (3a6521b): typecheck clean, `npm test` 300/300, `npm run test:gpu` 66/66,
 `npm run test:e2e` 16/16, build succeeds. On branch `vision-alignment` (the refactor below, not yet
-merged): `npm test` 313/313, GPU 66/66, e2e 16/16, build succeeds. Points 1–5 are met; point 6 needs you.
+merged): `npm test` 313/313, GPU 66/66, e2e 16/16, build succeeds. Points 1–5 are met; point 6: fps reported (below), feedback still to come.
 
 ### Game readiness (milestone 1, Vectors), as of 2026-12-18
 - Reuse as is: `VectorsSim` runs headless in a `Region` (centre, half-size, `worldPerCm`) and answers
@@ -40,7 +40,11 @@ merged): `npm test` 313/313, GPU 66/66, e2e 16/16, build succeeds. Points 1–5 
   72³ over 24 cm, cells of 0.33 cm); the slice heat map shows square texels (192 px over 24 cm,
   0.125 cm each). Editing assumes an orbit camera (placing on the work plane). One region per sim;
   several regions at once are untested. Recorded only, not fixed (plan item 6).
-- Frame time: pending your fps reading on real hardware (headless runs use SwiftShader, a CPU renderer).
+- Frame time (user's reading, 2026-12-18, `main`, default scene untouched, on the user's Mac):
+  auto 60 fps, high 55–60, ultra 50–60. Auto holds 60 (it is capped by the display, so the headroom
+  is unknown); high and ultra take a full 60 Hz frame or more (up to 18–20 ms) for one sandbox on
+  its own. For the game, one Vectors region must fit in a share of the frame next to everything
+  else: that budget is the open question, not reached yet.
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -245,6 +249,7 @@ world (specifics undecided).
     to 0.001 px in the same run, so this is Chromium's pixel snapping of a composited layer, not a
     layout change. New shot `26-up-close.png` through a test-only debug call
     `__fieldwork.camera(position, target)` (`Mode.setCamera`, optional): no existing hook could move the camera.
+- User's fps reading on `main` (default scene): auto 60, high 55–60, ultra 50–60 (Game readiness note).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -312,7 +317,7 @@ Decisions taken while you were away that you should check.
 - Playwright specs for console errors, GPU leaks, share links, challenge solvability, screenshots.
 
 ## Known bugs / open issues
-- No fps reading on real hardware yet (headless Chromium uses SwiftShader, a CPU renderer).
+- Only one fps reading so far (default scene). Heavier scenes (a gun beam, the trap preset) are unmeasured on real hardware.
 - Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
   pixels at the default sizes (a bigger ball or wire shows more).
@@ -348,5 +353,5 @@ Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
 3. Remove the baseline worktree `.claude/worktrees/baseline` after the merge (only needed for comparison).
-4. Still waiting for the user's try-out of milestone 1: `npm run dev`, the fps read-out next to the
-   Quality menu (auto and high), and feedback. Don't start milestone 2 before the user's go-ahead.
+4. Milestone 1 try-out: fps reported (auto 60, high 55–60, ultra 50–60); still waiting for the
+   user's feedback. Don't start milestone 2 before the user's go-ahead.
