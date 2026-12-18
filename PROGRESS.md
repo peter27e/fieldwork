@@ -293,6 +293,12 @@ world (specifics undecided).
   with exact rails for closed forms (3.9); Rapier with gravity from Relativity's weak field (3.10).
   Open: what a save holds (Q7), the final WebGPU call (before milestone 3). The user wants Fable 5.2
   for the hardest items (two-way coupling, disturbing closed forms) once they have credits.
+- User chose the WebGPU switch now (2026-12-18). Checked first: headless Playwright Chromium gets a WebGPU
+  device (SwiftShader) with `--enable-unsafe-webgpu`; Electron 45.8.2 gets WebGPU on the user's Mac (Metal),
+  compute and GPU timing work in both. Plan `docs/plans/2026-12-18-webgpu-switch.md` (branch `webgpu`):
+  renderer and field kernels with the GPU harness; Boris swarm and tracers as compute shaders; view layer,
+  leaks, device loss and a baseline comparison. User also decided: saves hold the full running state, to be
+  reconsidered when the heavy GPU sims arrive.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
