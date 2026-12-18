@@ -13,7 +13,9 @@ export interface FW {
   deserialize(s: unknown): void;
   diagnostics(): { id: string; label: string; value: string; drift?: number; limit?: number }[];
   ui: { info(b?: boolean): void; formula(b?: boolean): void; collapse(b: boolean): void };
-  clock: { paused: { value: boolean }; speedIndex: { value: number }; reverse: { value: boolean } };
+  clock: { paused: { value: boolean }; speedIndex: { value: number }; reverse: { value: boolean }; singleStep(): void };
+  /** No queued steps and no unfinished work in the mode (field worker, throttled overlays, GPU steps). */
+  settled(): boolean;
   quality(p: 'auto' | 'low' | 'medium' | 'high' | 'ultra'): void;
 }
 

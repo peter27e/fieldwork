@@ -20,6 +20,11 @@ export class SimClock {
     return SPEEDS[this.speedIndex.value] ?? 1;
   }
 
+  /** Single steps requested but not yet taken (they are all taken in the next frame). */
+  get pendingSteps(): number {
+    return this.pendingSingleSteps;
+  }
+
   singleStep(): void {
     this.paused.value = true;
     this.pendingSingleSteps++;
