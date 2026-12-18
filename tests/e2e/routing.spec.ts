@@ -38,3 +38,17 @@ test('a malformed share link opened inside the mode shows a toast, never an erro
   // The scene is untouched.
   expect(await fw(page, (f) => JSON.stringify(f.serialize()))).toBe(before);
 });
+
+test('an unknown scene id in the URL is ignored and keeps the undo history', async ({ page }) => {
+  const problems = watchConsole(page);
+  await open(page);
+  await enterVectors(page);
+  await fw(page, (f) => f.preset('gauss'));
+  const undo = page.locator('button[title="Undo (⌘Z)"]');
+  await expect(undo).toBeEnabled();
+  await setHash(page, '#/vectors/no-such-scene');
+  await page.waitForTimeout(300); // the undo button's state is refreshed every 100 ms
+  await expect(undo).toBeEnabled();
+  expect(await page.evaluate(() => (window as unknown as { __fieldwork: { scene(): string } }).__fieldwork.scene())).toBe('sandbox');
+  expect(problems).toEqual([]);
+});

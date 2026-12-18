@@ -21,6 +21,8 @@ interface SavedScene {
   state: unknown;
 }
 
+const hasScene = (mode: Mode, id: string): boolean => mode.scenes.some((s) => s.id === id);
+
 /** Owns the renderer, the loop, the active mode and the transitions between modes and home. */
 export class App {
   readonly canvas: HTMLCanvasElement;
@@ -179,7 +181,7 @@ export class App {
       toast: (m) => this.toast(m),
       uiBusy: () => this.uiBusy,
     };
-    mode.init(ctx, scene ?? mode.scenes[0]!.id);
+    mode.init(ctx, scene !== null && hasScene(mode, scene) ? scene : mode.scenes[0]!.id);
     mode.resize(this.width, this.height);
     if (state) {
       try {
@@ -261,8 +263,9 @@ export class App {
     delete document.documentElement.dataset.mode;
   }
 
+  /** `id` may come from a URL or a saved file: an unknown id is ignored (it would wipe the undo history). */
   private switchScene(id: string): void {
-    if (!this.mode || this.mode.currentScene() === id) return;
+    if (!this.mode || this.mode.currentScene() === id || !hasScene(this.mode, id)) return;
     this.mode.setScene(id);
     this.history.reset(this.mode.serialize());
     this.clock.reset();
