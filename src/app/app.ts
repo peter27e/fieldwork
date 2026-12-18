@@ -128,17 +128,26 @@ export class App {
       this.setHash('#/');
       return;
     }
+    const unreadable = 'Could not read the shared scene in this link';
     let state: unknown = null;
     if (r.state) {
       try {
         state = await decodeState(r.state);
       } catch {
-        this.toast('Could not read the shared scene in this link');
+        this.toast(unreadable);
       }
     }
     if (this.mode?.id === r.mode) {
       if (r.scene && r.scene !== this.mode.currentScene()) this.switchScene(r.scene);
-      if (state) this.applyState(state);
+      // A link can decode to valid JSON that is still not a scene of this mode; deserialize then
+      // throws, and inside this async handler that would be an unhandled rejection.
+      if (state) {
+        try {
+          this.applyState(state);
+        } catch {
+          this.toast(unreadable);
+        }
+      }
       return;
     }
     if (initial) this.startModeDirect(r.mode, r.scene, state);
