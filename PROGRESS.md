@@ -192,9 +192,19 @@ The merged `wip/*` branches were deleted (user's go-ahead).
   user's request; `CLAUDE.md` now tells every session to read it and to ask if it conflicts with
   `PROMPT.md`. The code was checked against it; proposed changes wait for the user's OK.
 
+Session 2026-12-18, afternoon. User's decisions: do the vision alignment first, before the open
+agent tasks, "so we don't go too far away from the goal"; new rule in `VISION.md` ("Visible or not"):
+in Vectors, Matrices and Tensors a phenomenon need not be visible in the game but must act on the
+world (specifics undecided).
+- Baseline run of every suite on untouched `main` (3a6521b) started in a detached worktree
+  `.claude/worktrees/baseline` (port 5210), so the refactor can be compared with it, screenshots
+  included. The previous e2e attempt (11:48–11:54) was cut off by the session's end mid leak test
+  ("Channel closed", graceful browser shutdown), not a failure.
+- Implementation plan: `docs/plans/2026-12-18-vision-alignment-implementation.md` (6 tasks).
+
 ## Needs your review
 Decisions taken while you were away that you should check.
-0. `docs/plans/vision-alignment.md`: how I'd change the code for `VISION.md`. Nothing is built yet.
+0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
 1. `tests/physics/vectors/fields.test.ts`, "E = −∇φ": the truncation bound used r = |p − charge|,
    but the 5th derivative is evaluated anywhere on the ±2h stencil, so r must be |p − charge| − 2h.
    Changed; the tolerance grows by at most ~8 % at the closest points. Derivation in the comment.
@@ -288,9 +298,9 @@ Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. `docs/plans/vision-alignment.md` proposes changes for `VISION.md` (split a `VectorsSim` free of
-   DOM, camera and mouse; world-point probe and placement; a region instead of the global `BOUNDS`;
-   the view as a `THREE.Group`; quality passed in). It is waiting for the user's OK: do not start it
-   without that. Ask the user about it.
+3. Vision alignment, approved by the user and to be done first: follow
+   `docs/plans/2026-12-18-vision-alignment-implementation.md` (split a `VectorsSim` free of DOM,
+   camera and mouse; world-point probe and placement; a region instead of the global `BOUNDS`; the
+   view as a `THREE.Group`; quality passed in), then items 1–2 above.
 4. Still waiting for the user's try-out of milestone 1: `npm run dev`, the fps read-out next to the
    Quality menu (auto and high), and feedback. Don't start milestone 2 before the user's go-ahead.

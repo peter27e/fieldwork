@@ -1,5 +1,7 @@
-> **Status: PROPOSED, waiting for the user's OK (2026-12-18). Do not start any of this without it.**
-> Written after checking the code against `VISION.md`. The user has not commented yet.
+> **Status: APPROVED by the user (2026-12-18), to be done before anything else.** The user added one
+> rule (now in `VISION.md`, "Visible or not"): in Vectors, Matrices and Tensors a phenomenon need not be
+> visible in the game, but it must act on the world. Implementation plan:
+> `docs/plans/2026-12-18-vision-alignment-implementation.md`.
 
 # Checking the code against VISION.md: what I'd change
 

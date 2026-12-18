@@ -42,6 +42,13 @@ comes first. But build every simulation so the game can reuse it:
 Don't over-engineer this. Use the simplest structure that keeps these options open, and add no
 feature that only the future game would need.
 
+## Visible or not (user's decision, 2026-12-18)
+
+In Vectors, Matrices and Tensors the phenomena don't have to be visible in the game, but each one
+must have an effect in the world: it pushes, bends, deforms or otherwise acts on objects or the
+player. So every simulation must run and answer queries with no visuals at all; its visuals are an
+optional layer that only reads its state. Which effects these are is undecided: don't design them yet.
+
 ## Reporting
 
 - At the end of each milestone, add a short **Game readiness** note to `PROGRESS.md`: what can be
