@@ -1345,8 +1345,8 @@ export class VectorsMode implements Mode {
   onKey(e: KeyboardEvent): boolean {
     const o = this.find(this.selected);
     if (!o || o.locked) return false;
-    // X flips the sign of the selected charge or current
-    if (e.key === 'x' || e.key === 'X') {
+    // X flips the sign of the selected charge or current (Cmd/Ctrl+X is cut, not ours)
+    if ((e.key === 'x' || e.key === 'X') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (o.kind === 'charge') o.q = -o.q;
       else if (o.kind === 'wire') o.current = -o.current;
       else return false;

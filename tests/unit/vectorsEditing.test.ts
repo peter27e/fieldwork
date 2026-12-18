@@ -35,3 +35,29 @@ describe('Vectors object caps', () => {
     });
   }
 });
+
+describe('Vectors keyboard', () => {
+  function withCharge() {
+    const h = harness();
+    const s = h.state();
+    s.objects.push({ kind: 'charge', id: 'q', pos: [0, 0, 0], q: 2, radius: 0.25 });
+    h.mode.deserialize(s);
+    h.priv.selected = 'q';
+    const q = () => (h.mode.serialize() as { objects: { q: number }[] }).objects[0]!.q;
+    return { h, q };
+  }
+
+  it('X flips the sign of the selected charge', () => {
+    const { h, q } = withCharge();
+    expect(h.mode.onKey!({ key: 'x', metaKey: false, ctrlKey: false, altKey: false } as KeyboardEvent)).toBe(true);
+    expect(q()).toBe(-2);
+  });
+
+  it('Cmd+X and Ctrl+X (cut) do not', () => {
+    const { h, q } = withCharge();
+    expect(h.mode.onKey!({ key: 'x', metaKey: true, ctrlKey: false, altKey: false } as KeyboardEvent)).toBe(false);
+    expect(h.mode.onKey!({ key: 'x', metaKey: false, ctrlKey: true, altKey: false } as KeyboardEvent)).toBe(false);
+    expect(q()).toBe(2);
+    expect(h.commits).toEqual([]);
+  });
+});
