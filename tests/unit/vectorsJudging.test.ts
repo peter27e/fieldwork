@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { harness, inert } from './vectorsHarness';
 import type { LoopObj, SurfaceObj } from '../../src/modes/vectors/model';
+import { PARTICLES } from '../../src/physics/vectors/units';
 
 /**
  * Challenges judged from the worker's integrals must use integrals of the scene as it is now.
@@ -107,5 +108,63 @@ describe('Leaving a Vectors challenge', () => {
     h.mode.startChallenge(null);
     h.frame();
     expect(synced.at(-1)).toEqual(['particle']);
+  });
+});
+
+/**
+ * The cyclotron challenge measures the orbit period from the angle of the velocity. In a uniform B
+ * the Boris step rotates u by exactly θ = 2·arctan(|q|·Δt·B/(2·m·γ)) per step (|u|, so γ, is conserved
+ * by the rotation), so the discrete orbit has period T = 2π·Δt/θ, and the linear interpolation of the
+ * lap crossing is exact for a constant increment.
+ */
+describe('Vectors cyclotron challenge period', () => {
+  function borisPeriod(B: number, beta: number): number {
+    const e = PARTICLES.electron;
+    const dt = 0.25;
+    const gamma = 1 / Math.sqrt(1 - beta * beta);
+    const theta = 2 * Math.atan((Math.abs(e.q) * dt * B) / (2 * e.m * gamma));
+    return (2 * Math.PI * dt) / theta;
+  }
+
+  // Tolerance: at B = 0.2 B₀ a lap is T/Δt ≈ 5700 increments, each from atan2 and a wrapped difference
+  // with a rounding error of a few ulp of π (~1e-15 rad); the sum is off by < 1e-11 rad, which shifts
+  // the crossing by Δt·1e-11/θ with θ = 2π/5700, i.e. 2.3e-9 natural units of T ≈ 1420: 2e-12 relative.
+  // 1e-9 leaves a wide margin and is still far below a one-step error Δt/T ≈ 1.8e-4 (4e-4 at 0.45 B₀).
+  const REL = 1e-9;
+
+  it('the first lap measures the period of the simulated orbit', () => {
+    const h = harness();
+    h.mode.startChallenge('cyclotron'); // uniform B = 0.2 B₀ along +y, electron at β = 0.02
+    const T = borisPeriod(0.2, 0.02);
+    let n = 0;
+    while (h.priv.cyc.laps < 1 && n < 3 * T / 0.25) {
+      h.steps(1);
+      n++;
+    }
+    expect(h.priv.cyc.laps).toBe(1);
+    expect(Math.abs(h.priv.cyc.period - T) / T).toBeLessThan(REL);
+  });
+
+  it('after a change of B the next lap measures the new orbit', () => {
+    const h = harness();
+    h.mode.startChallenge('cyclotron');
+    h.steps(300);
+    const s = h.state();
+    const b = s.objects.find((o) => o.kind === 'uniformB')!;
+    if (b.kind === 'uniformB') b.magnitude = 0.3;
+    h.mode.deserialize(s); // restarts at t = 0
+    h.steps(500); // part of a lap in the new field, then a further change mid-run
+    h.priv.selected = h.priv.objects.find((o: { kind: string }) => o.kind === 'uniformB').id;
+    const strength = h.mode.controls().flatMap((g) => g.params).find((p) => p.id === 'sel-B0')!;
+    strength.set(strength.get() * 1.5); // B = 0.45 B₀, set by the slider while the electron circles
+    const B = h.priv.src.uniformB[1];
+    const T = borisPeriod(B, 0.02);
+    let n = 0;
+    while (h.priv.cyc.laps < 1 && n < 3 * T / 0.25) {
+      h.steps(1);
+      n++;
+    }
+    expect(h.priv.cyc.laps).toBe(1);
+    expect(Math.abs(h.priv.cyc.period - T) / T).toBeLessThan(REL);
   });
 });

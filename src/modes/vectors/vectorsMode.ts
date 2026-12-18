@@ -145,7 +145,8 @@ export class VectorsMode implements Mode {
   private palIds: string[] | null = null;
   /** Flight time (natural units) at which the trap challenge's electron left the sphere. */
   private trapEscapedAt: number | null = null;
-  private cyc = { angle: 0, lastAngle: NaN, t0: 0, period: NaN, laps: 0 };
+  /** Cyclotron challenge: turns of the velocity about B, timed lap by lap. */
+  private cyc = newLapTimer();
 
   private drag: DragState | null = null;
   private disposers: (() => void)[] = [];
@@ -251,7 +252,7 @@ export class VectorsMode implements Mode {
       }
     }
     // the orbit measurement restarts with new fields or a relaunched particle
-    if (fieldsChanged || relaunched) this.cyc = { angle: 0, lastAngle: NaN, t0: this.stepIndex * DT, period: NaN, laps: 0 };
+    if (fieldsChanged || relaunched) this.cyc = newLapTimer();
   }
 
   private particleKey(o: ParticleObj): string {
@@ -362,7 +363,7 @@ export class VectorsMode implements Mode {
     this.swarm.reset();
     this.trapEscapedAt = null;
     this.syncSims();
-    this.cyc = { angle: 0, lastAngle: NaN, t0: 0, period: NaN, laps: 0 };
+    this.cyc = newLapTimer();
   }
 
   // ------------------------------------------------------------------ render
@@ -1248,7 +1249,9 @@ export class VectorsMode implements Mode {
       const bh: Vec3 = [Bu[0] / bmag, Bu[1] / bmag, Bu[2] / bmag];
       const [e1, e2] = planeBasis(bh);
       const ang = Math.atan2(dot(sp.s.u, e2), dot(sp.s.u, e1));
-      if (!Number.isNaN(this.cyc.lastAngle)) {
+      if (Number.isNaN(this.cyc.lastAngle)) {
+        this.cyc.t0 = t; // the first sample starts the lap
+      } else {
         this.cyc.angle += wrapAngle(ang - this.cyc.lastAngle);
         if (Math.abs(this.cyc.angle) >= 2 * Math.PI) {
           // interpolate the crossing of exactly one turn within the last step
@@ -1352,6 +1355,14 @@ const TRACER_SIDE = 72;
 const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const clampB = (x: number): number => Math.max(-BOUNDS + 0.2, Math.min(BOUNDS - 0.2, x));
 const clampSpeed = (v: number): number => Math.max(1e-4, Math.min(0.95, v));
+
+/**
+ * Lap timer of the cyclotron challenge. `angle` accumulates the turn of the velocity since `t0`, the
+ * time of the first sample (or of the last completed lap); `period` is the last lap's duration.
+ */
+function newLapTimer(): { angle: number; lastAngle: number; t0: number; period: number; laps: number } {
+  return { angle: 0, lastAngle: NaN, t0: NaN, period: NaN, laps: 0 };
+}
 
 function wrapAngle(a: number): number {
   return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
