@@ -142,7 +142,7 @@ with its derivation, and no tolerance is loosened without a written derivation.
 
 Session 2026-12-18. User's decisions: clear up bugs and unclear code before anything bigger; make the
 controls check faster and the ∇·E / ∇×B slices fuller, in parallel; agents now run on Opus, not Sonnet.
-Merged `wip/*` branches stay until the user decides.
+The merged `wip/*` branches were deleted (user's go-ahead).
 - Removed the finished GPU-spec agent's worktree and branch (fully merged).
 - Five Opus agents started in git worktrees, each on its own branch, none pushing to `main`:
   three review agents (A: `src/physics` + `src/gpu`; B: `src/modes/vectors`; C: `src/app`, `src/ui`,
@@ -186,8 +186,9 @@ Decisions taken while you were away that you should check.
 - `tests/physics/`, `tests/unit/`: Vitest, one file per contract module.
 
 ## Branches
-- `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` are merged into it
-  (2026-12-17) and can be deleted.
+- `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` were merged into it
+  (2026-12-17) and deleted on 2026-12-18, locally and on GitHub.
+- `worktree-agent-*`: this session's Opus agents, one per task; merged into `main` as they finish.
 - The GPU-spec agent's worktree and branch were removed on 2026-12-18 (fully merged, no extra commits).
 
 ## Done (on `main`)
