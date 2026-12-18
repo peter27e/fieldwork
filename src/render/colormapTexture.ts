@@ -34,17 +34,18 @@ export function colormapTexture(kind: ColormapKind, n = 256): THREE.DataTexture 
 }
 
 /**
- * Linear-space colour for t ∈ [0, 1] (clamped; cyclic maps wrap), written into `out`.
+ * Linear-space colour for t ∈ [0, 1] (clamped), written into `out`. Cyclic maps have period 1:
+ * their n entries sit at t = k/n, and t between (n − 1)/n and 1 blends the last entry into the first.
  * Use for vertex colours, which three.js treats as linear.
  */
 export function sampleColormap(kind: ColormapKind, t: number, out: THREE.Color = new THREE.Color()): THREE.Color {
   const lut = colormapLUT(kind);
   const n = lut.length / 3;
-  let x = kind === 'cyclic' ? ((t % 1) + 1) % 1 : Math.min(1, Math.max(0, t));
-  x *= n - 1;
-  const i = Math.floor(x);
+  const cyclic = kind === 'cyclic';
+  const x = cyclic ? (((t % 1) + 1) % 1) * n : Math.min(1, Math.max(0, t)) * (n - 1);
+  const i = Math.min(n - 1, Math.floor(x));
   const f = x - i;
-  const j = kind === 'cyclic' ? (i + 1) % n : Math.min(n - 1, i + 1);
+  const j = cyclic ? (i + 1) % n : Math.min(n - 1, i + 1);
   const r = (lut[i * 3] ?? 0) * (1 - f) + (lut[j * 3] ?? 0) * f;
   const g = (lut[i * 3 + 1] ?? 0) * (1 - f) + (lut[j * 3 + 1] ?? 0) * f;
   const b = (lut[i * 3 + 2] ?? 0) * (1 - f) + (lut[j * 3 + 2] ?? 0) * f;
