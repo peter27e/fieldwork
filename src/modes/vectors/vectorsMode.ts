@@ -11,7 +11,8 @@ import { normalize, norm, sub, dot } from '../../physics/core/vec3';
 import { mu0 } from '../../physics/vectors/types';
 import { UNITS, PARTICLES, toSI, fromSI, type ParticleKind } from '../../physics/vectors/units';
 import { planeBasis } from '../../physics/vectors/ampere';
-import { LINE_CMAP_FROM, VectorsView, signColor, type Pick } from './vectorsView';
+import { LINE_CMAP_FROM, VectorsView, signColor, type Pick, type VectorsDetail } from './vectorsView';
+import type { QualityState } from '../../app/quality';
 import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
   DEFAULT_VIEW, MAX_GUNS, anchorOf, newId, setAnchor,
@@ -95,6 +96,8 @@ export class VectorsMode implements Mode {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
   private orbit!: OrbitControls;
+  /** Detail of the visuals, from the app's quality setting. */
+  private detail: VectorsDetail = detailFor({ preset: 'high', dprCap: 1.5, renderScale: 1, simScale: 1, bloom: true });
   private worker!: Worker;
 
   /** The simulation itself; everything else in this class adapts it to the screen, the pointer and the UI. */
@@ -139,13 +142,12 @@ export class VectorsMode implements Mode {
     this.orbit.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     this.view = new VectorsView({ renderer: ctx.renderer, overlay: ctx.overlay }, this.sim.region);
     this.scene.add(this.view.root);
-    const q = ctx.quality.peek();
-    this.view.swarm.setQuality(q.simScale);
-    this.view.tracers.setQuality(q.simScale);
+    this.detail = detailFor(ctx.quality.peek());
+    this.view.setDetail(this.detail);
     this.disposers.push(
       ctx.quality.subscribe(() => {
-        this.view.swarm.setQuality(ctx.quality.peek().simScale);
-        this.view.tracers.setQuality(ctx.quality.peek().simScale);
+        this.detail = detailFor(ctx.quality.peek());
+        this.view.setDetail(this.detail);
         this.fieldDirty = true;
       }),
     );
@@ -301,7 +303,6 @@ export class VectorsMode implements Mode {
     this.fieldDirty = false;
     this.inFlight = true;
     this.requestRev = this.sim.revision;
-    const q = this.ctx.quality.peek();
     const req: FieldRequest = {
       seq: ++this.seq,
       src: this.sim.src,
@@ -312,7 +313,7 @@ export class VectorsMode implements Mode {
       lineMode: this.settings.lineMode,
       lineDensity: this.settings.lineDensity,
       equipotentials: this.settings.equipotentials,
-      isoResolution: q.simScale >= 2 ? 96 : q.simScale >= 1 ? 72 : 52,
+      isoResolution: this.detail.isoResolution,
       surfaces: this.sim.objects.filter((o): o is SurfaceObj => o.kind === 'surface').map((s) => ({ id: s.id, s: { center: s.center, radius: s.radius, axes: s.axes, bumps: s.bumps } })),
       loops: this.sim.objects.filter((o): o is LoopObj => o.kind === 'loop').map((l) => ({ id: l.id, l: { center: l.center, normal: l.normal, radius: l.radius, stretch: l.stretch, bumps: l.bumps } })),
     };
@@ -1154,6 +1155,11 @@ export class VectorsMode implements Mode {
 
 const v3 = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const clampSpeed = (v: number): number => Math.max(1e-4, Math.min(0.95, v));
+
+/** The app's quality setting as detail for the Vectors visuals. */
+export function detailFor(q: QualityState): VectorsDetail {
+  return { simScale: q.simScale, isoResolution: q.simScale >= 2 ? 96 : q.simScale >= 1 ? 72 : 52 };
+}
 
 function kindName(k: VKind): string {
   return {

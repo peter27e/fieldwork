@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { placeRoot } from '../../src/modes/vectors/vectorsView';
 import { toWorld, type Region } from '../../src/modes/vectors/sim/region';
 import { harness } from './vectorsHarness';
+import { detailFor } from '../../src/modes/vectors/vectorsMode';
 
 /** The view is a THREE.Group that its host places; the mode owns the camera. */
 describe('Vectors view', () => {
@@ -24,5 +25,13 @@ describe('Vectors view', () => {
     const h = harness();
     h.mode.resize(800, 400);
     expect(h.priv.camera.aspect).toBe(2);
+  });
+
+  it('quality reaches the view as detail settings (same iso grids as before)', () => {
+    const q = (simScale: number) => ({ preset: 'high' as const, dprCap: 1.5, renderScale: 1, simScale, bloom: true });
+    expect(detailFor(q(0.5))).toEqual({ simScale: 0.5, isoResolution: 52 });
+    expect(detailFor(q(0.75))).toEqual({ simScale: 0.75, isoResolution: 52 });
+    expect(detailFor(q(1))).toEqual({ simScale: 1, isoResolution: 72 });
+    expect(detailFor(q(2))).toEqual({ simScale: 2, isoResolution: 96 });
   });
 });

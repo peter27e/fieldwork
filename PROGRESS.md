@@ -220,6 +220,8 @@ world (specifics undecided).
     pixel → world ray → local point → `sim.fieldAt` / `sim.add`. The controls check caught one
     regression on the way (picking without the camera cannot raycast the charges' halo sprites;
     `pick` now takes the camera). Unit 312/312; e2e smoke, challenges, controls 11/11.
+  - Task 5: quality comes in as `VectorsDetail { simScale, isoResolution }` (`view.setDetail`,
+    `detailFor(quality)` in the mode); neither the sim nor the view reads app state. Unit 313/313.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

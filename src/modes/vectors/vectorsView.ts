@@ -68,6 +68,17 @@ export function placeRoot(root: THREE.Object3D, r: Region): void {
   root.scale.setScalar(r.worldPerCm);
 }
 
+/**
+ * How much detail the visuals get. The host chooses it (from the app's quality setting, or lower for
+ * a sim far away); neither the sim nor the view reads app state.
+ */
+export interface VectorsDetail {
+  /** Scales the GPU beam's and the flow tracers' particle counts (the side by √simScale). */
+  simScale: number;
+  /** Grid points per axis for the equipotential surfaces. */
+  isoResolution: number;
+}
+
 export interface ViewContext {
   renderer: THREE.WebGLRenderer;
   /** DOM layer above the canvas for labels. */
@@ -908,6 +919,11 @@ export class VectorsView {
     this.height = h;
     const dpr = pixelWidth / Math.max(1, w);
     for (const l of [this.eLines, this.bLines, this.trails, this.forces, this.velocities]) l.setResolution(pixelWidth, pixelHeight, dpr);
+  }
+
+  setDetail(d: VectorsDetail): void {
+    this.swarm.setQuality(d.simScale);
+    this.tracers.setQuality(d.simScale);
   }
 
   /** Pin the DOM labels to their objects as seen by `camera`. */
