@@ -24,7 +24,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 Milestone 2: Matrices. **Started 2026-12-18 with the physics contract** (`docs/contracts/milestone2-physics.md`);
-no tests or solvers yet. Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps,
+physics tests and solvers done on 2026-12-20 (from Codex's draft, reviewed and ported; see the session log
+and "Needs your review" 3). Next: the mode itself. Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps,
 confirmed the formula-panel fix and gave the go-ahead. Its record follows.
 
 Milestone 1: Foundation + Vectors. **Done** (point 6 below).
@@ -294,6 +295,25 @@ world (specifics undecided).
   Open: what a save holds (Q7), the final WebGPU call (before milestone 3). The user wants Fable 5.2
   for the hardest items (two-way coupling, disturbing closed forms) once they have credits.
 
+Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's milestone 2 physics draft
+(`codex_physics/`, untracked, its own empty git repo) and bring it into our code.
+- Reviewed every solver against the contract: Padé [13/13] coefficients and θ₁₃ match Higham 2005; the
+  Francis double-shift first column and the deflation are right; one-sided Jacobi SVD with frames completed
+  by cross products (both proper) and σ₃'s sign from (u₃·Av₃); Rodrigues with 1 − cos = 2·sin²(θ/2) and the
+  half-turn axis from the symmetric part; cube winding checked by hand (all normals outward). No physics bug.
+- Ported, not copied: Codex used `{x, y, z}` vectors and `node:test`; ours are `[x, y, z]` tuples and Vitest.
+  New: `src/physics/matrices/{mat3,rotation,eigen,svd,expm}.ts`, `src/physics/core/mesh.ts`;
+  tests `tests/physics/matrices/{mat3,rotation,svd,eigen,expm}.test.ts`, `tests/physics/core/mesh.test.ts`,
+  shared matrices in `tests/physics/matrices/cases.ts`. Changes on the way: `svdPath` clamps s to [0, 3]
+  (contract updated); `mulVec3` safe when out aliases x (tested); the block test now uses `expm2` from
+  `previews/linear2d.ts` as the contract asks (Codex had its own copy, the module was not in its folder);
+  tolerance comments rewritten as derivations (the mesh bound became the worst case 260u·‖A‖³ instead of
+  an unexplained 96u, a derived widening, not one to make a test pass: it passed at 96u).
+- Extra stress run (throwaway, not committed): 4000+ matrices (rotated Jordan blocks, near-defective splits
+  of 1e-9, permutations, entries over six decades, 1e±300): worst eigen residual 19u·‖A‖, SVD 8u·‖A‖,
+  e^(At)·e^(−At) = I to 2u; no throw, no improper frame, σ₃'s sign always that of det A.
+- Unit 336/336 (314 + 22), typecheck clean. No UI change, so GPU/e2e not rerun.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -304,12 +324,21 @@ Decisions taken while you were away that you should check.
    (fields), least-squares slope bias 12·r_g/(Ω·T²) not 6·… (Boris E×B), operator and quadrature
    tolerances that had no derivation, rigid-body energy estimate (|ω|² ≈ 0.70, not |ω| ≲ 0.7).
    All test files are now reviewed, the previews and colour maps included.
+3. Milestone 2 physics tests were not written by an independent agent: Codex wrote tests and solvers
+   together, and I (main session) reviewed both and widened the test set with a stress run. If you want
+   the strict workflow, a fresh agent can write a second test file from the contract alone.
+   Also: `eigen3` throws on NaN/Infinity input (the QR iteration cannot converge); the Matrices sim must
+   validate the matrix the player types before calling it.
+4. `codex_physics/` is still in the repo folder, untracked (Codex's draft, now ported). Delete it when
+   you no longer need it; it is not committed.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
 - `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
   module. Tests and solvers are both written against it. Read it before touching `src/physics/`.
 - `docs/contracts/milestone2-physics.md`: the same for Matrices (`src/physics/matrices/`, `core/mesh.ts`).
+- `src/physics/matrices/`: `mat3` (row-major), `rotation` (Rodrigues), `eigen` (Francis QR), `svd`
+  (Jacobi, rotations only, `svdPath`), `expm` (Padé, `flow3`, `flowKind`). `src/physics/core/mesh.ts`: cube, signed volume.
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
@@ -401,11 +430,9 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 2, next part: an independent agent writes the physics tests from
-   `docs/contracts/milestone2-physics.md` (`tests/physics/matrices/`, `tests/physics/core/mesh`), a
-   second agent writes the solvers without touching the tests; review and merge. Then plan the mode
-   like the Vectors split (`MatricesSim` headless in a `Region`, a view that only reads it). The user
-   may first want to read the contract's two notes.
+1. Milestone 2, next part: plan the Matrices mode like the Vectors split (`MatricesSim` headless in a
+   `Region`, a view that only reads it via `view.sync(sim)`, built-in materials only), after the
+   blueprint 6.1 changes in step 3. The physics (`src/physics/matrices/`) is done and tested.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.

@@ -82,7 +82,7 @@ shown when it occurs.
 ```ts
 export interface Svd3 { U: Mat3; sigma: Vec3; V: Mat3; reflection: boolean } // reflection := σ₃ < 0
 export function svd3(A: Mat3): Svd3;
-/** The SVD played as a path, s ∈ [0, 3]: s ∈ [0, 1] rotates by Vᵀ (axis-angle, uniform speed),
+/** The SVD played as a path, s ∈ [0, 3] (outside values are clamped): s ∈ [0, 1] rotates by Vᵀ (axis-angle, uniform speed),
  *  s ∈ [1, 2] stretches linearly from I to Σ, s ∈ [2, 3] rotates by U. pathSvd(svd, 0) = I,
  *  pathSvd(svd, 3) = A; the three stages compose as U(s)·Σ(s)·Vᵀ(s). */
 export function svdPath(svd: Svd3, s: number, out?: Mat3): Mat3;
