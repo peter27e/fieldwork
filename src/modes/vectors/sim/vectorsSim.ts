@@ -13,7 +13,12 @@ import {
   MAX_CHARGES, MAX_GUNS, MAX_WIRES, anchorOf, fieldSources, newId, setAnchor,
   type LoopObj, type ParticleObj, type SurfaceObj, type VKind, type VObject,
 } from './model';
-import { SANDBOX_REGION, clampToRegion, toLocal, type Region } from './region';
+import { clampToRegion, toLocal, type Region } from '../../../physics/core/region';
+
+/** The sandbox: a 24 cm cube at the world origin, 1 world unit = 1 cm (Vectors' local unit). */
+export const SANDBOX_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 12, worldPerUnit: 1 };
+/** Objects stay this far (cm) inside the region's cube. */
+export const REGION_MARGIN_CM = 0.2;
 import { CHALLENGES, CYCLOTRON_TARGET_NS, TRAP_RADIUS, TRAP_TIME_NS, type ChallengeSetup } from './presets';
 
 /** Fixed step: 0.25 · (1 cm / c) ≈ 8.34 ps. */
@@ -63,6 +68,10 @@ export class VectorsSim {
   src: FieldSources = fieldSources([]);
   /** Bumped by every `changed()`: integrals computed for an older revision are not judged. */
   revision = 0;
+  /** Bumped by `load()` and `reset()`: anything that cannot be stepped back (the GPU beam) starts over. */
+  epoch = 0;
+  /** Forward steps taken since construction (never decreases): views advance the beam by its growth. */
+  forwardSteps = 0;
 
   sims = new Map<string, SimParticle>();
   stopAt = new Map<string, number>();
@@ -123,6 +132,7 @@ export class VectorsSim {
     this.simKeys.clear();
     this.stopAt.clear();
     this.stepIndex = 0;
+    this.epoch++;
     this.changed();
   }
 
@@ -156,7 +166,7 @@ export class VectorsSim {
     const c = structuredClone(o);
     c.id = newId(c.kind);
     const a = anchorOf(c);
-    setAnchor(c, [clampToRegion(this.region, a[0] + 1), a[1], clampToRegion(this.region, a[2] + 1)]);
+    setAnchor(c, [clampToRegion(this.region, a[0] + 1, REGION_MARGIN_CM), a[1], clampToRegion(this.region, a[2] + 1, REGION_MARGIN_CM)]);
     this.objects.push(c);
     this.changed();
     return c;
@@ -220,7 +230,10 @@ export class VectorsSim {
       }
     }
     this.stepIndex = next;
-    if (dir > 0) this.judgeStep();
+    if (dir > 0) {
+      this.forwardSteps++;
+      this.judgeStep();
+    }
     return true;
   }
 
@@ -230,6 +243,7 @@ export class VectorsSim {
     this.simKeys.clear();
     this.stopAt.clear();
     this.stepIndex = 0;
+    this.epoch++;
     this.trapEscapedAt = null;
     this.syncSims();
     this.cyc = newLapTimer();

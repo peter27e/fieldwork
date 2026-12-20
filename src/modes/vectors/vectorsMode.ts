@@ -9,22 +9,21 @@ import type {
 import type { Vec3 } from '../../physics/core/vec3';
 import { normalize, norm, sub, dot } from '../../physics/core/vec3';
 import { mu0 } from '../../physics/vectors/types';
-import { UNITS, PARTICLES, toSI, fromSI, type ParticleKind } from '../../physics/vectors/units';
+import { UNITS, toSI, fromSI, type ParticleKind } from '../../physics/vectors/units';
 import { planeBasis } from '../../physics/vectors/ampere';
-import { LINE_CMAP_FROM, VectorsView, signColor, type Pick, type VectorsDetail } from './vectorsView';
+import { GPU_STEPS_CAP, LINE_CMAP_FROM, VectorsView, signColor, type Pick, type VectorsDetail } from './vectorsView';
 import type { QualityState } from '../../app/quality';
 import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
-  DEFAULT_VIEW, MAX_GUNS, anchorOf, newId, setAnchor,
-  type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj, type GunObj,
+  DEFAULT_VIEW, anchorOf, newId, setAnchor,
+  type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj,
 } from './sim/model';
 import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, viewWith } from './sim/presets';
-import { SANDBOX_REGION, clampToRegion } from './sim/region';
-import { DT, NULL_CLEARANCE, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
+import { clampToRegion } from '../../physics/core/region';
+import { DT, NULL_CLEARANCE, REGION_MARGIN_CM, SANDBOX_REGION, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
 import { VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
 
 /** GPU beam substeps per frame are capped; past it the beam runs slower than the clock (reported). */
-const GPU_STEPS_CAP = 480;
 const PASSED_KEY = 'fieldwork.vectors.passed';
 
 const ns = (t: number): number => toSI.time(t) * 1e9;
@@ -105,9 +104,6 @@ export class VectorsMode implements Mode {
   private settings: ViewSettings = { ...DEFAULT_VIEW };
   private selected: string | null = null;
 
-  private gpuPending = 0;
-  private gpuLagging = false;
-  private gunKey = '';
 
   private seq = 0;
   private inFlight = false;
@@ -125,8 +121,6 @@ export class VectorsMode implements Mode {
 
   private drag: DragState | null = null;
   private disposers: (() => void)[] = [];
-  /** Upper end of the beam's β colour map (see syncGuns). */
-  private betaMax = 1;
 
   // ------------------------------------------------------------------ lifecycle
   init(ctx: ModeContext, sceneId: string): void {
@@ -194,28 +188,11 @@ export class VectorsMode implements Mode {
     this.afterSimChange();
   }
 
-  /** The sim changed: refresh the GPU systems and mark the view for an update. */
+  /** The sim changed: mark what depends on it for an update (the view follows the sim itself, `view.sync`). */
   private afterSimChange(): void {
     this.fieldDirty = true;
     this.sliceDirty = true;
     this.objectsDirty = true;
-    this.view.swarm.setFields(this.sim.src, this.sim.k);
-    this.view.tracers.setFields(this.sim.src, this.sim.k);
-    this.syncGuns();
-  }
-
-  private syncGuns(): void {
-    const guns = this.sim.objects.filter((o): o is GunObj => o.kind === 'gun').slice(0, MAX_GUNS);
-    const key = JSON.stringify([guns, this.sim.k]);
-    if (key === this.gunKey) return;
-    this.gunKey = key;
-    this.view.swarm.setGuns(
-      guns.map((g) => ({ pos: g.pos, dir: normalize([...g.dir] as Vec3), speed: g.speed, q: PARTICLES[g.species].q, m: PARTICLES[g.species].m, spread: g.spread })),
-    );
-    // Colour range of the beam speed β: twice the fastest launch speed (fields can accelerate the
-    // beam), capped at 1. The legend shows the same range.
-    this.betaMax = Math.min(1, 2 * Math.max(0.005, ...guns.map((g) => g.speed)));
-    this.view.swarm.setBetaRange(0, this.betaMax);
   }
 
   private setObjects(objects: VObject[], view: Partial<ViewSettings>): void {
@@ -227,8 +204,6 @@ export class VectorsMode implements Mode {
   private afterLoad(view: Partial<ViewSettings>): void {
     this.settings = viewWith(view);
     this.selected = null;
-    this.gunKey = '';
-    this.view.swarm.reset();
     this.afterSimChange();
     this.bump();
   }
@@ -250,13 +225,11 @@ export class VectorsMode implements Mode {
   }
 
   step(dt: number): void {
-    const dir: 1 | -1 = dt >= 0 ? 1 : -1;
-    if (this.sim.step(dir) && dir > 0) this.gpuPending++;
+    this.sim.step(dt >= 0 ? 1 : -1);
   }
 
   reset(): void {
     this.sim.reset();
-    this.view.swarm.reset();
   }
 
   // ------------------------------------------------------------------ render
@@ -266,18 +239,8 @@ export class VectorsMode implements Mode {
     const realDt = Math.min(0.1, (now - this.lastRender) / 1000);
     this.lastRender = now;
     this.frameNo++;
-    if (this.gpuPending > 0) {
-      const n = Math.min(this.gpuPending, GPU_STEPS_CAP);
-      this.gpuLagging = this.gpuPending > GPU_STEPS_CAP;
-      this.view.swarm.step(n, DT);
-      this.gpuPending = 0;
-    }
-    this.view.swarm.points.visible = this.sim.objects.some((o) => o.kind === 'gun');
-    this.view.tracers.points.visible = this.settings.tracers !== 'off';
-    if (this.settings.tracers !== 'off') {
-      this.view.tracers.setField(this.settings.tracers);
-      this.view.tracers.update(realDt);
-    }
+    if (this.view.sync(this.sim)) this.afterSimChange();
+    this.view.advance(realDt, this.settings.tracers, DT);
     if (this.objectsDirty) {
       this.objectsDirty = false;
       this.view.syncObjects(this.sim.objects, this.selected, this.sim.src, this.sim.k);
@@ -346,7 +309,7 @@ export class VectorsMode implements Mode {
   }
 
   settled(): boolean {
-    return !this.inFlight && !this.fieldDirty && !this.sliceDirty && !this.objectsDirty && this.gpuPending === 0;
+    return !this.inFlight && !this.fieldDirty && !this.sliceDirty && !this.objectsDirty && this.view.syncedWith(this.sim);
   }
 
   // ------------------------------------------------------------------ pointer editing
@@ -370,7 +333,7 @@ export class VectorsMode implements Mode {
 
   /** Keep a coordinate 0.2 cm inside the sim's region. */
   private clamp(x: number): number {
-    return clampToRegion(this.sim.region, x);
+    return clampToRegion(this.sim.region, x, REGION_MARGIN_CM);
   }
 
   private raycaster = new THREE.Raycaster();
@@ -957,7 +920,7 @@ export class VectorsMode implements Mode {
     if (s.forces && this.sim.sims.size) sw.push({ color: '#ffc773', label: 'force q·E' }, { color: '#73e5ff', label: 'force q·v×B' });
     if (s.tracers !== 'off') sw.push({ color: '#c9d6e3', label: `tracers: direction of ${s.tracers} only` });
     if (sw.length) out.push({ id: 'sw', title: 'Colours', kind: 'swatches', swatches: sw });
-    if (this.sim.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.betaMax) });
+    if (this.sim.objects.some((o) => o.kind === 'gun')) out.push({ id: 'beam', title: 'Beam speed', kind: 'sequential', unit: 'c', min: 0, max: r2(this.view.betaMax) });
     // levels ±0.25 … ±4 times the reference potential, coloured on a signed log scale (isoColorT)
     if (s.equipotentials && this.resp?.isoScale) out.push({ id: 'iso', title: 'Equipotentials φ', kind: 'diverging', scale: 'asinh', unit: 'V', min: r2(toSI.potential(-4 * this.resp.isoScale)), max: r2(toSI.potential(4 * this.resp.isoScale)) });
     if (this.sim.objects.some((o) => o.kind === 'surface')) out.push({ id: 'flux', title: 'E·n̂ on the surface: inward · outward', kind: 'diverging' });
@@ -1017,8 +980,8 @@ export class VectorsMode implements Mode {
       out.push({
         id: 'beam',
         label: 'Beam (GPU, 32-bit)',
-        value: `${this.view.swarm.count.toLocaleString('en')} slots${this.gpuLagging ? ' · slower than the clock' : ''}`,
-        detail: this.gpuLagging
+        value: `${this.view.swarm.count.toLocaleString('en')} slots${this.view.beamLagging ? ' · slower than the clock' : ''}`,
+        detail: this.view.beamLagging
           ? `At this speed more than ${GPU_STEPS_CAP} steps per frame are needed; the beam advances ${GPU_STEPS_CAP} per frame, so it runs slower than the clock. Single particles are unaffected.`
           : 'Each beam particle is pushed by the same Boris step on the GPU in 32-bit floats; cross-checked against the 64-bit CPU pusher in the test suite.',
       });

@@ -63,7 +63,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   a reflection, so it can be played as rotate, stretch, rotate; the spiral challenge is judged by
   all Re λ < 0 and a complex pair (`flowKind`). API in `docs/contracts/milestone2-physics.md`.
 - Vectors is split for VISION.md: `VectorsSim` (`sim/vectorsSim.ts`) runs headless in a `Region`
-  (centre, half-size in cm, `worldPerCm` as a named visual scale); `VectorsView` is a `THREE.Group`
+  (`src/physics/core/region.ts`: centre, half-size in the local unit, `worldPerUnit` as a named visual scale); `VectorsView` is a `THREE.Group`
   placed by the region that only reads the sim; `VectorsMode` owns camera, orbit controls, worker,
   pointer, selection and UI, and passes quality in as `VectorsDetail`. Later modes follow this pattern.
 - Game engine: `docs/plans/game-engine-blueprint.md` (the user's decisions in its section 7). For milestone 2

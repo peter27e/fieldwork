@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { localRay, placeRoot, planePointLocal } from '../../src/modes/vectors/vectorsView';
-import { toWorld, type Region } from '../../src/modes/vectors/sim/region';
+import { toWorld, type Region } from '../../src/physics/core/region';
 import { harness } from './vectorsHarness';
 import { detailFor } from '../../src/modes/vectors/vectorsMode';
 
 /** The view is a THREE.Group that its host places; the mode owns the camera. */
 describe('Vectors view', () => {
   it('the root group maps like toWorld', () => {
-    const r: Region = { center: [3, -2, 7], halfSize: 12, worldPerCm: 2.5 };
+    const r: Region = { center: [3, -2, 7], halfSize: 12, worldPerUnit: 2.5 };
     const g = new THREE.Group();
     placeRoot(g, r);
     g.updateMatrixWorld();
@@ -24,7 +24,7 @@ describe('Vectors view', () => {
   // Review Focus 1: probe, placement and dragging go world ray → local cm. The sandbox region is the
   // identity, so only a moved and scaled region can tell a missing or wrong inverse apart.
   it('a world ray through a point of a moved and scaled region reaches that point in local cm', () => {
-    const r: Region = { center: [3, -2, 7], halfSize: 12, worldPerCm: 2.5 };
+    const r: Region = { center: [3, -2, 7], halfSize: 12, worldPerUnit: 2.5 };
     const root = new THREE.Group();
     placeRoot(root, r);
     root.updateMatrixWorld();

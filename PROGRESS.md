@@ -35,7 +35,7 @@ Points 1–5 are met; point 6: fps reported (below), first feedback (formula pan
 more feedback welcome.
 
 ### Game readiness (milestone 1, Vectors), as of 2026-12-18
-- Reuse as is: `VectorsSim` runs headless in a `Region` (centre, half-size, `worldPerCm`) and answers
+- Reuse as is: `VectorsSim` runs headless in a `Region` (centre, half-size, `worldPerUnit`) and answers
   `fieldAt` / `fieldAtWorld` / `forceOn` at any point, steps particles, judges challenges and saves
   and loads (format `v: 1`). `VectorsView` is one `THREE.Group` placed by the region; picking takes
   a ray and a camera, not pixels. Quality comes in as `VectorsDetail`.
@@ -46,8 +46,8 @@ more feedback welcome.
   72³ over 24 cm, cells of 0.33 cm); the slice heat map shows square texels (192 px over 24 cm,
   0.125 cm each). Editing assumes an orbit camera (placing on the work plane). One region per sim;
   several regions at once are untested. Recorded only, not fixed (plan item 6).
-- Still in the mode, to decide before milestone 2 copies the pattern: the GPU glue (beam, tracer and
-  slice updates after a sim change), so a game reusing `VectorsView` would copy it; and the
+- GPU glue (beam, tracer updates after a sim change): resolved 2026-12-20, `view.sync(sim)` /
+  `view.advance(...)` do it; the slice overlay is still driven by the mode. Still in the mode: the
   zero-flux and Ampère challenges judge only after a host runs `computeField` and passes the result
   to `sim.setIntegrals` (the mode does this through its worker).
 - Frame time (user's reading, 2026-12-18, `main`, default scene untouched, on the user's Mac):
@@ -323,6 +323,21 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   ±i·√14, spiral block, exact); flowKind for node, source and unstable spiral. Unit 339/339
   (337 + 2 tests, plus extra flowKind assertions), typecheck clean.
 
+### 2026-12-20, Engine, blueprint 6.1 changes 1 and 2
+- Change 1: `Region` moved to `src/physics/core/region.ts`; `worldPerCm` → `worldPerUnit`; `clampToRegion(r, x, margin)`
+  takes the margin; `SANDBOX_REGION` and `REGION_MARGIN_CM` (0.2) live in `sim/vectorsSim.ts`. New
+  `tests/unit/regions.test.ts`: two `VectorsSim`s in two regions stay independent (MatricesSim joins when it exists).
+- Change 2: no GPU glue in the mode. `VectorsSim` has `epoch` (bumped by `load`/`reset`) and `forwardSteps`
+  (monotone). `VectorsView.sync(sim)` follows revision/epoch/forwardSteps (fields, guns, β range, swarm
+  visibility, beam restart on load/reset); `advance(seconds, tracers, dt)` runs the beam steps (forward only,
+  `GPU_STEPS_CAP` 480, now in the view) and the tracers; `syncedWith(sim)` feeds `settled()`.
+  `vectorsMode` lost gpuPending/gunKey/betaMax/syncGuns.
+- Review: behaviour matches the old code. One fix: `sync` no longer clears `gunKey` on an epoch change (reset
+  alone does not bump `revision`, and a cleared key would have restarted the beam on the next unrelated edit).
+  No reference to the old path or `worldPerCm` remains outside the historical plan docs.
+- Unit 342/342 (39 files), typecheck clean, build ok, GPU 68/68, e2e 18/18 (8.0 min). Playwright needs port
+  5199 free of the Vite lock: another dev server (5173) was running, so a second one was started with `--bypass-lock`.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -346,6 +361,7 @@ Decisions taken while you were away that you should check.
 - `docs/contracts/milestone2-physics.md`: the same for Matrices (`src/physics/matrices/`, `core/mesh.ts`).
 - `src/physics/matrices/`: `mat3` (row-major), `rotation` (Rodrigues), `eigen` (Francis QR), `svd`
   (Jacobi, rotations only, `svdPath`), `expm` (Padé, `flow3`, `flowKind`). `src/physics/core/mesh.ts`: cube, signed volume.
+- `src/physics/core/region.ts`: `Region` (centre, half-size, `worldPerUnit`), `toLocal` / `toWorld`, `clampToRegion`, shared by all sims.
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
@@ -360,7 +376,7 @@ Decisions taken while you were away that you should check.
 - `src/modes/vectors/`: Vectors mode.
   - `sim/`: the simulation with no view, imports only `src/physics/` (layering test).
     `vectorsSim.ts` (`VectorsSim`: objects, constants, fixed step, particles, challenge judging,
-    save/load, `fieldAt` / `forceOn`), `region.ts` (`Region`, `toLocal` / `toWorld`), `model.ts`
+    save/load, `fieldAt` / `forceOn`), `model.ts`
     (scene types), `presets.ts` (presets and challenge setups), `particlesSim.ts` (CPU test
     particles), `fieldCompute.ts` (field lines, equipotentials, integrals; run by the worker).
   - `vectorsMode.ts`: adapter (camera, orbit controls, scene, worker, pointer editing, selection,
@@ -443,6 +459,6 @@ Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. Before the Matrices mode: the four approved changes of `docs/plans/game-engine-blueprint.md` 6.1
-   (`Region` to `src/physics/core/`, GPU glue into the view through `view.sync(sim)` for Vectors too, the
-   flow swarm on the CPU, a two-region Node test); look at the deferred review minors under "Known bugs".
+3. Blueprint 6.1 changes 1 (`Region` in `src/physics/core/`) and 2 (`view.sync(sim)` for Vectors) are done.
+   Changes 3 (flow particles in the sim, CPU float64) and 4 (no worker) come with `MatricesSim`, and the
+   two-region test gets a `MatricesSim` then. Look at the deferred review minors under "Known bugs".

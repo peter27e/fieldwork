@@ -2,7 +2,7 @@ import { makeFloorGrid } from '../../render/floorGrid';
 import * as THREE from 'three';
 import { choosePick, type RayHit } from './pickRule';
 import type { Vec3 } from '../../physics/core/vec3';
-import { norm } from '../../physics/core/vec3';
+import { norm, normalize } from '../../physics/core/vec3';
 import type { Constants, FieldSources } from '../../physics/vectors/types';
 import { electricField, magneticField } from '../../physics/vectors/fields';
 import { surfacePoint, surfaceNormalArea } from '../../physics/vectors/gauss';
@@ -13,12 +13,13 @@ import { GpuSwarm } from '../../gpu/gpuSwarm';
 import { FlowTracers } from '../../gpu/flowTracers';
 import { SliceOverlayView } from './sliceOverlay';
 import { TRAP_RADIUS } from './sim/presets';
-import type { Region } from './sim/region';
+import type { Region } from '../../physics/core/region';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
 import type { FieldResponse, LineBundle } from './sim/fieldCompute';
-import { type VObject, type ViewSettings, type SurfaceObj, type LoopObj } from './sim/model';
+import { MAX_GUNS, type VObject, type ViewSettings, type SurfaceObj, type LoopObj, type GunObj } from './sim/model';
+import type { VectorsSim } from './sim/vectorsSim';
 import type { SimParticle } from './sim/particlesSim';
 
 export type Part = 'body' | 'handle';
@@ -63,10 +64,10 @@ export const LINE_CMAP_FROM = 0.3;
 const SWARM_SIDE = 128;
 const TRACER_SIDE = 72;
 
-/** Place a sim's visuals in the world: its local cm cube at `center`, scaled by `worldPerCm`. */
+/** Place a sim's visuals in the world: its local cm cube at `center`, scaled by `worldPerUnit`. */
 export function placeRoot(root: THREE.Object3D, r: Region): void {
   root.position.set(r.center[0], r.center[1], r.center[2]);
-  root.scale.setScalar(r.worldPerCm);
+  root.scale.setScalar(r.worldPerUnit);
 }
 
 /** A world ray in the local cm of the region group `root` (Three keeps the direction a unit vector). */
@@ -102,6 +103,9 @@ export interface ViewContext {
  * `root` everything is in the sim's local cm; `placeRoot` puts it in the world. It reads the sim's
  * state and never changes it; the camera, controls and rendering belong to the host.
  */
+/** At most this many GPU beam steps per frame; past it the beam lags the clock (shown in the diagnostics). */
+export const GPU_STEPS_CAP = 480;
+
 export class VectorsView {
   readonly root = new THREE.Group();
   readonly labels: LabelLayer;
@@ -132,6 +136,15 @@ export class VectorsView {
 
   /** Half-size of the sim's cube in cm. */
   private L: number;
+  /** Sim state the GPU systems were last brought up to date with (see `sync`). */
+  private synced = { revision: -1, epoch: -1, forwardSteps: 0 };
+  private gunKey = '';
+  /** Forward sim steps the GPU beam still has to take. */
+  private beamPending = 0;
+  /** Upper end of the beam's β colour map (see `syncGuns`); the legend shows the same range. */
+  betaMax = 1;
+  /** The last frame had more beam steps due than GPU_STEPS_CAP: the beam runs slower than the clock. */
+  beamLagging = false;
 
   constructor(ctx: ViewContext, region: Readonly<Region>) {
     this.L = region.halfSize;
@@ -900,6 +913,68 @@ export class VectorsView {
 
   get emphasis(): string | null {
     return this.emph;
+  }
+
+  // ------------------------------------------------------------ following the sim
+  /**
+   * Brings the GPU systems up to date with the sim (blueprint 6.1: the view updates itself from the sim,
+   * so no host copies GPU glue). Cheap when nothing changed. Returns true when the scene (objects or
+   * constants) changed since the last call, so the host can refresh what depends on its own settings.
+   */
+  sync(sim: VectorsSim): boolean {
+    if (sim.epoch !== this.synced.epoch) {
+      // loaded or reset: the beam's emitted particles cannot be stepped back, it starts empty
+      this.synced.epoch = sim.epoch;
+      this.synced.forwardSteps = sim.forwardSteps;
+      // (the guns themselves persist through swarm.reset(); only a changed gun set rebuilds them)
+      this.beamPending = 0;
+      this.swarm.reset();
+    }
+    this.beamPending += sim.forwardSteps - this.synced.forwardSteps;
+    this.synced.forwardSteps = sim.forwardSteps;
+    if (sim.revision === this.synced.revision) return false;
+    this.synced.revision = sim.revision;
+    this.swarm.setFields(sim.src, sim.k);
+    this.tracers.setFields(sim.src, sim.k);
+    this.syncGuns(sim);
+    return true;
+  }
+
+  private syncGuns(sim: VectorsSim): void {
+    const guns = sim.objects.filter((o): o is GunObj => o.kind === 'gun').slice(0, MAX_GUNS);
+    const key = JSON.stringify([guns, sim.k]);
+    if (key === this.gunKey) return;
+    this.gunKey = key;
+    this.swarm.setGuns(
+      guns.map((g) => ({ pos: g.pos, dir: normalize([...g.dir] as Vec3), speed: g.speed, q: PARTICLES[g.species].q, m: PARTICLES[g.species].m, spread: g.spread })),
+    );
+    // Colour range of the beam speed β: twice the fastest launch speed (fields can accelerate the
+    // beam), capped at 1.
+    this.betaMax = Math.min(1, 2 * Math.max(0.005, ...guns.map((g) => g.speed)));
+    this.swarm.setBetaRange(0, this.betaMax);
+    this.swarm.points.visible = guns.length > 0;
+  }
+
+  /**
+   * Per-frame visual steps: the GPU beam catches up with the sim's forward steps (at most GPU_STEPS_CAP),
+   * the flow tracers (an illustration, not particles) move by `seconds` of real time. Call after `sync`.
+   */
+  advance(seconds: number, tracers: ViewSettings['tracers'], dt: number): void {
+    if (this.beamPending > 0) {
+      this.beamLagging = this.beamPending > GPU_STEPS_CAP;
+      this.swarm.step(Math.min(this.beamPending, GPU_STEPS_CAP), dt);
+      this.beamPending = 0;
+    }
+    this.tracers.points.visible = tracers !== 'off';
+    if (tracers !== 'off') {
+      this.tracers.setField(tracers);
+      this.tracers.update(seconds);
+    }
+  }
+
+  /** The GPU systems hold the sim's current state (used by tests and screenshots to wait). */
+  syncedWith(sim: VectorsSim): boolean {
+    return sim.revision === this.synced.revision && sim.epoch === this.synced.epoch && sim.forwardSteps === this.synced.forwardSteps && this.beamPending === 0;
   }
 
   // ------------------------------------------------------------ frame
