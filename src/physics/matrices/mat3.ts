@@ -85,3 +85,20 @@ export function charPoly3(A: Mat3): { c2: number; c1: number; c0: number } {
   const [a, b, c, d, e, f, g, h, i] = A;
   return { c2: trace3(A), c1: a * e - b * d + (a * i - c * g) + (e * i - f * h), c0: det3(A) };
 }
+
+/**
+ * Check before a typed matrix reaches the solvers: eigen3's QR iteration cannot converge on NaN or
+ * ±Infinity and throws, which would stop the game. Returns a short message for the player, or null
+ * when every entry is a finite number. The mode refuses the input and shows the message.
+ */
+export function mat3InputProblem(A: readonly number[]): string | null {
+  if (A.length !== 9) return 'A 3 × 3 matrix needs exactly 9 numbers.';
+  for (let k = 0; k < 9; k++) {
+    if (!Number.isFinite(A[k])) {
+      const row = Math.floor(k / 3) + 1;
+      const col = (k % 3) + 1;
+      return `Row ${row}, column ${col} is not a finite number; the matrix was not changed.`;
+    }
+  }
+  return null;
+}

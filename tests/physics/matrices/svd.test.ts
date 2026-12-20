@@ -45,6 +45,17 @@ describe('svd: rotations-only SVD (σ₃ carries det A) and its rotate–stretch
     }
   });
 
+  it('sign(σ₃) = sign(det A) whenever det A is resolved', () => {
+    for (const a of cases) {
+      const d = det3(a);
+      // det A is computed with ≲ 6 roundings of terms ≤ ‖A‖³: only |det A| above 64u·‖A‖³ is a safe sign.
+      if (Math.abs(d) <= 64 * U * fro(a) ** 3) continue;
+      const svd = svd3(a);
+      expect(Math.sign(svd.sigma[2]), `det ${d}`).toBe(Math.sign(d));
+      expect(svd.reflection).toBe(d < 0);
+    }
+  });
+
   it('the path is clamped to s ∈ [0, 3]', () => {
     const svd = svd3(A);
     expect(svdPath(svd, -1)).toEqual(svdPath(svd, 0));

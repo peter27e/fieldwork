@@ -75,6 +75,8 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 ## Agent workflow
 - Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second
   agent implements the solvers without touching the tests. Integration, UI and review stay in the main session.
+- While the usage budget is low (user, 2026-12-20): the main session writes everything important (tests,
+  solvers, integration); one Sonnet agent reviews it, runs the tests, updates PROGRESS.md and commits.
 - Debug hook in the running app: `window.__fieldwork` (enter/home/preset/challenge/serialize/memory …),
   used by the Playwright specs.
 

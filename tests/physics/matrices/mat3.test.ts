@@ -7,6 +7,7 @@ import {
   det3,
   fromColumns,
   identity3,
+  mat3InputProblem,
   mul3,
   mulVec3,
   scale3,
@@ -47,5 +48,19 @@ describe('mat3: row-major maps, minors, products and output buffers', () => {
     // Math.hypot and Math.sqrt each round once (≤ u relative), plus hypot's internal sum of
     // 9 squares (≤ 9u relative before the root, halved by it): ≤ 3u·‖A‖ with margin.
     near(fro(A), Math.sqrt(304), 3 * U * fro(A));
+  });
+
+  it('input check: finite matrices pass, NaN, ±Infinity and wrong sizes are refused with a message', () => {
+    expect(mat3InputProblem(A)).toBeNull();
+    expect(mat3InputProblem([1e300, 0, 0, 0, -1e-300, 0, 0, 0, 0])).toBeNull();
+    const bad = [...A];
+    bad[5] = Number.NaN;
+    expect(mat3InputProblem(bad)).toContain('Row 2, column 3');
+    bad[5] = Number.POSITIVE_INFINITY;
+    expect(mat3InputProblem(bad)).toContain('Row 2, column 3');
+    bad[5] = 6;
+    bad[0] = Number.NEGATIVE_INFINITY;
+    expect(mat3InputProblem(bad)).toContain('Row 1, column 1');
+    expect(mat3InputProblem([1, 2, 3])).not.toBeNull();
   });
 });

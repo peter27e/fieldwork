@@ -313,6 +313,15 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   of 1e-9, permutations, entries over six decades, 1e±300): worst eigen residual 19u·‖A‖, SVD 8u·‖A‖,
   e^(At)·e^(−At) = I to 2u; no throw, no improper frame, σ₃'s sign always that of det A.
 - Unit 336/336 (314 + 22), typecheck clean. No UI change, so GPU/e2e not rerun.
+- Your decisions: (a) while usage is low, the main session writes the important code and one Sonnet agent
+  reviews, tests, updates PROGRESS and commits (also in CLAUDE.md); (b) typed matrices are checked with
+  `mat3InputProblem` and refused with a short message (no Yes/No: "Yes" would crash the solver);
+  (c) you deleted `codex_physics/`.
+- Independent review by a Sonnet agent (tests and solvers read against the contract). No solver bug found;
+  no test compared an implementation with itself; tolerances are derived. Gaps closed with new tests:
+  sign(σ₃) = sign(det A) on every case with resolved det; known spectra (diagonal, skew generator
+  ±i·√14, spiral block, exact); flowKind for node, source and unstable spiral. Unit 339/339
+  (337 + 2 tests, plus extra flowKind assertions), typecheck clean.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -324,13 +333,11 @@ Decisions taken while you were away that you should check.
    (fields), least-squares slope bias 12·r_g/(Ω·T²) not 6·… (Boris E×B), operator and quadrature
    tolerances that had no derivation, rigid-body energy estimate (|ω|² ≈ 0.70, not |ω| ≲ 0.7).
    All test files are now reviewed, the previews and colour maps included.
-3. Milestone 2 physics tests were not written by an independent agent: Codex wrote tests and solvers
-   together, and I (main session) reviewed both and widened the test set with a stress run. If you want
-   the strict workflow, a fresh agent can write a second test file from the contract alone.
-   Also: `eigen3` throws on NaN/Infinity input (the QR iteration cannot converge); the Matrices sim must
-   validate the matrix the player types before calling it.
-4. `codex_physics/` is still in the repo folder, untracked (Codex's draft, now ported). Delete it when
-   you no longer need it; it is not committed.
+3. Milestone 2 physics tests: written with the solvers by the same author, then reviewed by an independent
+   Sonnet agent against the contract (result in the 2026-12-20 log: no solver bug, two tests and some assertions added).
+   If you want the strict workflow, a fresh agent can still write a second test file from the contract alone.
+   `eigen3` throws on NaN/Infinity input; `mat3InputProblem` (mat3.ts) refuses such matrices with a short
+   message, and the Matrices mode must call it on every typed matrix before the solvers.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.

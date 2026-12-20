@@ -3,7 +3,7 @@ import type { Vec3 } from '../../../src/physics/core/vec3';
 import { det3, type Mat3, mul3, mulVec3, scale3, trace3, transpose3 } from '../../../src/physics/matrices/mat3';
 import { eigen3 } from '../../../src/physics/matrices/eigen';
 import { rotationFromAxisAngle } from '../../../src/physics/matrices/rotation';
-import { A, cases, close, denseJordan, diag, dot, fro, I, jordan, near, rankOne, shear, spiral, U, zero } from './cases';
+import { A, cases, close, denseJordan, diag, dot, fro, I, jordan, near, rankOne, shear, skew, spiral, U, zero } from './cases';
 
 describe('eigen: backward-stable eigenvalues and eigenvectors', () => {
   it('counts independent eigendirections (geometric multiplicity)', () => {
@@ -65,6 +65,22 @@ describe('eigen: backward-stable eigenvalues and eigenvectors', () => {
         }
       }
     }
+  });
+
+  it('known spectra: diagonal, rotation generator, spiral block', () => {
+    // Diagonal input is already triangular: eigenvalues are the entries, exact, sorted descending.
+    expect(eigen3(diag(1, -4, 2)).values.map((v) => v.re)).toEqual([2, 1, -4]);
+    // skew·x = (1, 2, 3) × x has λ = 0 and ±i·|(1, 2, 3)| = ±i·√14; exact common real part 0 (skew
+    // special case), im = hypot of three entries, ≤ 2u relative.
+    const [p, q, r] = eigen3(skew).values;
+    expect([p.re, p.im, q.re, r.re, r.im]).toEqual([0, 0, 0, 0, -q.im]);
+    near(q.im, Math.sqrt(14), 4 * U * Math.sqrt(14), 'rotation angular speed');
+    // spiral = block triangular with λ = −1 and −2 ± 2i: arithmetic on small integers is exact.
+    expect(eigen3(spiral).values).toEqual([
+      { re: -1, im: 0 },
+      { re: -2, im: 2 },
+      { re: -2, im: -2 },
+    ]);
   });
 
   it('rotated Jordan blocks and rank loss', () => {

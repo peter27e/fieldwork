@@ -66,6 +66,10 @@ describe('expm: e^(A·t) by Padé scaling and squaring, the flow ẋ = A·x and 
     expect(flowKind(diag(-1, -2, -3)).spiralsIn).toBe(false); // node: no rotation
     expect(flowKind(skew).spiralsIn).toBe(false); // centre: growth 0
     expect(flowKind(add3(spiral, I)).spiralsIn).toBe(false); // growth 0
+    expect(flowKind(diag(-1, -2, -3))).toEqual({ growth: -1, rotation: 0, spiralsIn: false });
+    expect(flowKind(diag(1, -2, 3)).growth).toBe(3); // source: some trajectories leave
+    // unstable spiral: spiral + 3·I has λ = 2 and 1 ± 2i, so growth 2 and rotation 2.
+    expect(flowKind(add3(spiral, scale3(I, 3)))).toEqual({ growth: 2, rotation: 2, spiralsIn: false });
   });
 
   it('a skew generator is exactly neutral, not a slow spiral', () => {
