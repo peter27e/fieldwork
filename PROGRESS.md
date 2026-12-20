@@ -347,9 +347,9 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   Vectors, `analysis()` cached per revision with det and the measured cube volume, `mapAt` / `velocityAt` /
   `velocityAtWorld`, `serialize` / `deserialize` v: 1). Blueprint 6.1 changes 3 and 4 are done (no worker).
 - Review fixes: `deserialize` now validates objects (kind, string id, finite numbers) and flow numbers; `setFlow` /
-  `load` sanitise count/spread/seed (NaN → 0, spread ≥ 0). Tests added for these. Noted, not changed: the unit cube
-  is [0,1]³ (corner at the origin), so "A = T·S" matches the shape up to a translation, not in place; the view
-  must compare shapes, not positions, when it draws the target outline.
+  `load` sanitise count/spread/seed (NaN → 0, spread ≥ 0). Tests added for these. Main session then centred the match
+  challenge's cube on the origin ([−½, ½]³; the reviewer noted that with [0,1]³ "A = T·S" matched only up to a
+  translation), so a match lands in place on the outline T·[−½, ½]³.
 - Tests: `tests/unit/matricesSim.test.ts`; `regions.test.ts` runs a Vectors and a Matrices region side by side.
   Unit 353/353 (40 files), typecheck clean, build ok. GPU/e2e not run (no UI changed).
 

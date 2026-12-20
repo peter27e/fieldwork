@@ -34,6 +34,8 @@ export const DEFAULT_FLOW: FlowSetup = { count: 4000, spread: 3, seed: 1 };
 
 const I: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const unitCube: MObject = { kind: 'cube', id: 'unit-cube', center: [0.5, 0.5, 0.5], size: 1 };
+/** The challenge cube [−½, ½]³, centred on the origin: its 48 symmetries fix it in place (see matchError). */
+const centredCube: MObject = { kind: 'cube', id: 'cube', center: [0, 0, 0], size: 1 };
 const sphere: MObject = { kind: 'sphere', id: 'unit-sphere', center: [0, 0, 0], radius: 1 };
 
 export interface Preset {
@@ -86,7 +88,7 @@ export const CHALLENGES: Record<string, Challenge> = {
     goal: 'Turn the unit cube into the outlined shape with at most two matrices.',
     // R₃₀(z)·S with the shear-and-stretch S = [[1, 0.8, 0], [0, 1, 0], [0, 0, 1.5]]
     target: [c, 0.8 * c - s, 0, s, 0.8 * s + c, 0, 0, 0, 1.5],
-    scene: () => scene([I], [unitCube]),
+    scene: () => scene([I], [centredCube]),
   },
   spiral: {
     title: 'Spiral into the origin',

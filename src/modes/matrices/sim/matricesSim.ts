@@ -345,8 +345,9 @@ export class MatricesSim {
   }
 
   /**
-   * Distance of the chain's image of the unit cube from the target shape, relative to ‖T‖_F: the cube
-   * looks the same after any of its 48 symmetries S, so A matches T when A = T·S for one of them.
+   * Distance of the chain's image of the challenge cube [−½, ½]³ (centred on the origin) from the target
+   * T·[−½, ½]³, relative to ‖T‖_F: each of the cube's 48 symmetries S maps it onto itself in place, so
+   * A·cube = T·cube exactly when A = T·S for one of them; the view draws the outline as T·cube.
    */
   matchError(T: Mat3): number {
     let best = Infinity;
