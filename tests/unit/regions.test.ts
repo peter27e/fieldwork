@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../src/physics/core/vec3';
 import { toWorld, type Region } from '../../src/physics/core/region';
 import { VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
+import { MatricesSim } from '../../src/modes/matrices/sim/matricesSim';
 
 /**
  * Blueprint 6.1 (1): several sims run side by side in their own regions, headless, and answer
- * world-point queries independently. Two Vectors regions now; a MatricesSim joins when it exists.
+ * world-point queries independently: two Vectors regions and a Matrices region.
  */
 describe('two sims in two regions', () => {
   const left: Region = { center: [-50, 0, 0], halfSize: 12, worldPerUnit: 1 };
@@ -33,6 +34,28 @@ describe('two sims in two regions', () => {
     const before = JSON.stringify(a.serialize());
     for (let n = 0; n < 50; n++) b.step(1);
     expect(JSON.stringify(a.serialize())).toBe(before);
+  });
+});
+
+describe('a Vectors and a Matrices region side by side', () => {
+  it('each answers world-point queries in its own region; stepping one leaves the other unchanged', () => {
+    const vr: Region = { center: [-30, 0, 0], halfSize: 12, worldPerUnit: 1 };
+    const mr: Region = { center: [30, 0, 0], halfSize: 4, worldPerUnit: 2 };
+    const v = new VectorsSim(vr);
+    const m = new MatricesSim(mr);
+    v.load([{ kind: 'charge', id: 'q', pos: [0, 0, 0], q: 1, radius: 0.25 }]);
+    m.load({ factors: [[0, -1, 0, 1, 0, 0, 0, 0, -1]], objects: [], flow: { count: 100, spread: 2, seed: 3 } });
+    // Matrices: at local p = (1, 0, 0) the flow is A·p = (0, 1, 0), times worldPerUnit 2 (exact, small integers).
+    expect(m.velocityAtWorld(toWorld(mr, [1, 0, 0]))).toEqual([0, 2, 0]);
+    // Vectors: at its own world point, E points away from the charge.
+    expect(v.fieldAtWorld(toWorld(vr, [2, 0, 0])).E[0]).toBeGreaterThan(0);
+    const vBefore = JSON.stringify(v.serialize());
+    const mBefore = Array.from(m.positions);
+    for (let n = 0; n < 30; n++) m.step(1);
+    expect(JSON.stringify(v.serialize())).toBe(vBefore);
+    for (let n = 0; n < 30; n++) v.step(1);
+    m.reset();
+    expect(Array.from(m.positions)).toEqual(mBefore);
   });
 });
 

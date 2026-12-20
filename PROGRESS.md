@@ -338,6 +338,21 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Unit 342/342 (39 files), typecheck clean, build ok, GPU 68/68, e2e 18/18 (8.0 min). Playwright needs port
   5199 free of the Vite lock: another dev server (5173) was running, so a second one was started with `--bypass-lock`.
 
+### 2026-12-20, MatricesSim (headless)
+- `src/modes/matrices/sim/`: `model.ts` (cube, sphere, cloud, vector objects; `FlowSetup`; 9 presets; challenges
+  `match` (≤ 2 matrices, up to the cube's 48 symmetries, game tolerance 3 % of ‖T‖_F) and `spiral` (`flowKind().spiralsIn`)),
+  `matricesSim.ts` (`MatricesSim`: chain A = A₁·A₂ with `addFactor` putting the new factor first, `changed()` /
+  `revision` / `epoch`, typed edits returning `ActionResult` and refusing NaN/Infinity via `mat3InputProblem`,
+  flow particles on the CPU in float64 with the exact step M = e^(A·Δt), Δt = 1/60, reversible, stop-at-edge as in
+  Vectors, `analysis()` cached per revision with det and the measured cube volume, `mapAt` / `velocityAt` /
+  `velocityAtWorld`, `serialize` / `deserialize` v: 1). Blueprint 6.1 changes 3 and 4 are done (no worker).
+- Review fixes: `deserialize` now validates objects (kind, string id, finite numbers) and flow numbers; `setFlow` /
+  `load` sanitise count/spread/seed (NaN → 0, spread ≥ 0). Tests added for these. Noted, not changed: the unit cube
+  is [0,1]³ (corner at the origin), so "A = T·S" matches the shape up to a translation, not in place; the view
+  must compare shapes, not positions, when it draws the target outline.
+- Tests: `tests/unit/matricesSim.test.ts`; `regions.test.ts` runs a Vectors and a Matrices region side by side.
+  Unit 353/353 (40 files), typecheck clean, build ok. GPU/e2e not run (no UI changed).
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -372,6 +387,7 @@ Decisions taken while you were away that you should check.
   `resources.ts` (GPU resource tracker).
 - `src/ui/`: `modeUI.ts` (all panels), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
 - `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
+- `src/modes/matrices/sim/`: `MatricesSim` (headless: chain, flow particles, analysis, challenges, save/load) and `model.ts` (scene types, presets, challenges). No view or mode yet.
 - `src/modes/home/`: home screen (`home.ts`) and the six live portal previews (`previews.ts`).
 - `src/modes/vectors/`: Vectors mode.
   - `sim/`: the simulation with no view, imports only `src/physics/` (layering test).
@@ -453,12 +469,10 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 2, next part: plan the Matrices mode like the Vectors split (`MatricesSim` headless in a
-   `Region`, a view that only reads it via `view.sync(sim)`, built-in materials only), after the
-   blueprint 6.1 changes in step 3. The physics (`src/physics/matrices/`) is done and tested.
+1. Milestone 2, next part: `MatricesView` (a `THREE.Group`, built-in materials only, deformation through the group's
+   matrix, `sync(sim)` / `advance`, `setDetail(MatricesDetail)`) and `MatricesMode` (the adapter), registered in
+   `src/modes/registry.ts`. `MatricesSim` is done and tested. Open question MA1 (border rule) still to confirm at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
    controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
    then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. Blueprint 6.1 changes 1 (`Region` in `src/physics/core/`) and 2 (`view.sync(sim)` for Vectors) are done.
-   Changes 3 (flow particles in the sim, CPU float64) and 4 (no worker) come with `MatricesSim`, and the
-   two-region test gets a `MatricesSim` then. Look at the deferred review minors under "Known bugs".
+3. Blueprint 6.1 changes 1 to 4 are done. Look at the deferred review minors under "Known bugs".
