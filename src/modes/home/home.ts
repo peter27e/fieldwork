@@ -76,12 +76,13 @@ export class Home {
     private post: Post,
     uiRoot: HTMLElement,
     private onEnter: (id: ModeId) => void,
+    onLearn: () => void,
   ) {
     this.dom = h(
       'div.home-ui',
       {},
-      h('div.home-title', {}, h('h1', {}, 'FIELDWORK'), h('p', {}, 'six live equations · act on them and watch them answer')),
-      h('div.home-foot', {}, 'hover a portal to play with it · click to fly in · ? for shortcuts'),
+      h('div.home-title', {}, h('h1', {}, 'FIELDWORK'), h('p', {}, 'six live equations · act on them and watch them answer'), h('button.home-learn', { title: 'What this is and how to read it (L)', onclick: onLearn }, 'Learn')),
+      h('div.home-foot', {}, 'hover a portal to play with it · click to fly in · L to learn · ? for shortcuts'),
     );
     uiRoot.append(this.dom);
     this.buildStars();

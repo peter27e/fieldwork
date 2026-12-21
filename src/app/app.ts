@@ -4,6 +4,8 @@ import { MODES, modeEntry } from '../modes/registry';
 import { Home } from '../modes/home/home';
 import { Post } from '../render/post';
 import { ModeUI } from '../ui/modeUI';
+import { Learn } from '../ui/learn';
+import { START_CHAPTER } from '../modes/home/learn';
 import { h } from '../ui/dom';
 import { QualityManager, type QualityPreset } from './quality';
 import { ResourceTracker } from './resources';
@@ -34,6 +36,7 @@ export class App {
   private modePost: Post;
   private home: Home;
   private ui: ModeUI;
+  private learn: Learn;
   private uiRoot: HTMLElement;
   private overlay: HTMLElement;
   private toastHost: HTMLElement;
@@ -64,7 +67,11 @@ export class App {
     this.modePost = new Post(this.renderer);
     this.toastHost = h('div.toast-host');
     document.body.append(this.toastHost);
-    this.home = new Home(this.renderer, this.homePost, this.uiRoot, (id) => this.enterMode(id));
+    this.home = new Home(this.renderer, this.homePost, this.uiRoot, (id) => this.enterMode(id), () => this.openLearn());
+    this.learn = new Learn(this.uiRoot, [START_CHAPTER, ...MODES.flatMap((m) => (m.built && m.learn ? [m.learn] : []))], (id, preset) => {
+      this.learn.close();
+      this.enterMode(id, null, null, preset);
+    });
     this.ui = new ModeUI(this.uiRoot, {
       goHome: () => this.goHome(),
       commit: (label) => this.commit(label),
@@ -165,7 +172,11 @@ export class App {
     }, 0);
   }
 
-  private createMode(id: ModeId, scene: string | null, state: unknown): Mode | null {
+  private openLearn(): void {
+    if (this.state === 'home') this.learn.open();
+  }
+
+  private createMode(id: ModeId, scene: string | null, state: unknown, preset: string | null = null): Mode | null {
     const entry = modeEntry(id);
     if (!entry.create) return null;
     const mode = entry.create();
@@ -184,6 +195,7 @@ export class App {
     };
     mode.init(ctx, scene !== null && hasScene(mode, scene) ? scene : mode.scenes[0]!.id);
     mode.resize(this.width, this.height);
+    if (preset !== null) mode.loadPreset(preset);
     if (state) {
       try {
         mode.deserialize(state);
@@ -210,15 +222,16 @@ export class App {
     this.setHash(routeHash({ mode: id, scene: mode.currentScene(), state: null }));
   }
 
-  enterMode(id: ModeId, scene: string | null = null, state: unknown = null): void {
+  enterMode(id: ModeId, scene: string | null = null, state: unknown = null, preset: string | null = null): void {
     if (this.state !== 'home') return;
+    this.learn.close(); // a link can lead into a mode while the reader is open
     const entry = modeEntry(id);
     if (!entry.built) {
       this.toast(`${entry.title.toLowerCase()}: not built yet — coming in a later milestone`);
       this.home.nudge(id);
       return;
     }
-    const mode = this.createMode(id, scene, state);
+    const mode = this.createMode(id, scene, state, preset);
     if (!mode) return;
     this.mode = mode;
     this.state = 'flying-in';
@@ -371,6 +384,10 @@ export class App {
     const target = e.target as HTMLElement;
     if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
     const mod = e.metaKey || e.ctrlKey;
+    if (this.learn.isOpen) {
+      this.learn.onKey(e);
+      return;
+    }
     if (e.key === '?') {
       this.ui.toggleShortcuts();
       return;
@@ -379,6 +396,7 @@ export class App {
       if (!mod) this.uiRoot.classList.toggle('collapsed');
       return;
     }
+    if (this.state === 'home' && !mod && (e.key === 'l' || e.key === 'L')) this.openLearn();
     if (this.state !== 'mode' || !this.mode) return;
     const m = this.mode;
     if (m.onKey?.(e)) {

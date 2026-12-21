@@ -854,7 +854,7 @@ export class ModeUI {
       ['⌘D', 'Duplicate selected'],
       ['Esc', 'Deselect / close'],
       ['⌘Z  ⇧⌘Z', 'Undo / redo'],
-      ['L', 'Copy share link'],
+      ['L', 'Copy share link (on the main menu: Learn)'],
       ['⌘S  ⌘O', 'Save / load scene JSON'],
       ['G', 'How to use'],
       ['I', 'Explanation panel'],

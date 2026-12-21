@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "test:gpu": "playwright test tests/gpu",
     "test:e2e": "playwright test tests/e2e",
-    "shots": "playwright test tests/e2e/screenshots.spec.ts"
+    "shots": "playwright test tests/e2e/screenshots.spec.ts",
+    "learn:pictures": "FW_LEARN_PICTURES=1 playwright test e2e/learn-pictures.spec && cp -R shots/learn-pictures/. src/modes/"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",

@@ -1,6 +1,9 @@
 import type { Mode, ModeId } from './mode';
 import { VectorsMode } from './vectors/vectorsMode';
 import { MatricesMode } from './matrices/matricesMode';
+import { VECTORS_CHAPTER } from './vectors/learn';
+import { MATRICES_CHAPTER } from './matrices/learn';
+import type { LearnChapter } from '../ui/learnTypes';
 
 export interface ModeEntry {
   id: ModeId;
@@ -8,11 +11,13 @@ export interface ModeEntry {
   tagline: string;
   built: boolean;
   create?: () => Mode;
+  /** The subject's pages in the Learn reader; every built mode has some. */
+  learn?: LearnChapter;
 }
 
 export const MODES: ModeEntry[] = [
-  { id: 'vectors', title: 'VECTORS', tagline: 'fields and forces', built: true, create: () => new VectorsMode() },
-  { id: 'matrices', title: 'MATRICES', tagline: 'space as clay', built: true, create: () => new MatricesMode() },
+  { id: 'vectors', title: 'VECTORS', tagline: 'fields and forces', built: true, create: () => new VectorsMode(), learn: VECTORS_CHAPTER },
+  { id: 'matrices', title: 'MATRICES', tagline: 'space as clay', built: true, create: () => new MatricesMode(), learn: MATRICES_CHAPTER },
   { id: 'tensors', title: 'TENSORS', tagline: 'what does not depend on your axes', built: false },
   { id: 'relativity', title: 'RELATIVITY', tagline: 'light, clocks and curved paths', built: false },
   { id: 'quantum', title: 'QUANTUM', tagline: 'waves of probability', built: false },

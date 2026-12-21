@@ -406,6 +406,24 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Review: guide texts checked against the code (keys 1-6, V, R, B, Shift); progress survives undo/redo re-attach; no bug found.
 - Checks: typecheck clean; `npm test` 394/394 (44 files, 1.8 s); build ok; `npm run test:gpu` 68/68 (13 s); `npm run test:e2e` 45/45 (12.0 min, 2 workers).
 
+### 2026-12-21, Learn (main menu), pages, experiments, questions
+- A "Learn" button on the main menu (or `L`) opens a reader (`src/ui/learn.ts`, a modal `<dialog>`): 14 short pages in three
+  chapters (Start here: 2, Vectors: 6, Matrices: 6), pictures in `src/modes/*/learn/*.jpg`, numbered markers on the screen
+  pictures. It remembers the page; "Open ..." buttons at a page's end close it and fly into the scene with that preset.
+- Ten small flat 2D experiments with goals (`src/ui/demoKit.ts`: canvas painter, drag handles that also take arrow keys, sliders,
+  buttons; demos in `src/modes/{vectors,matrices}/learnDemos.ts`). They call the real functions of `src/physics/` and say what is
+  simplified. About 26 multiple-choice questions; every answer explains itself, retry allowed. Done goals and questions are kept
+  in localStorage `fieldwork.learn.done`; a finished page gets a tick in the list.
+- Pictures are retaken with `npm run learn:pictures` (spec `tests/e2e/learn-pictures.spec.ts`, skipped in normal runs).
+- Bug fixed in `src/ui/slider.ts`: arrow keys could not move a slider with a coarse step when the value was e.g. 0.3
+  (3 · 0.1 is 0.30000000000000004, so "did it move?" said yes); now compared with a margin of half a step. Covered in `tests/e2e/learn.spec.ts`.
+- Review (every page text, answer and explanation checked against the physics and the code; right-hand rule, flux of the gauss
+  preset, electron circling direction, eigenvalues of the demo matrix, units of the flux read-out): no wrong statement found.
+  Fixed: the matrices "flat" goal accepted det A = 0.01 (tips snap to tenths, so that is a sliver, not flat); now exactly 0 (test added).
+  A comment on the eigenvector tolerance was inexact (1° and 2°), corrected. Known small thing: the order demo's second goal needs
+  the first one solved again in the same visit (demos start fresh each time a page opens).
+- Checks: typecheck clean; `npm test` 422/422 (46 files, 1.9 s); build ok; `npm run test:gpu` 68/68 (13 s); `npm run test:e2e` 49 passed, 3 skipped (by design, incl. the picture retake), 12.3 min, 2 workers; no failures, no flaky tests.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -442,12 +460,12 @@ Decisions taken while you were away that you should check.
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
   `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
   `resources.ts` (GPU resource tracker).
-- `src/ui/`: `modeUI.ts` (all panels), `guide.ts` (guide progress, seen flag), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
+- `src/ui/`: `learn.ts` (Learn reader), `learnTypes.ts` (page, demo and question types), `demoKit.ts` (demo painter and mounting), `modeUI.ts` (all panels), `guide.ts` (guide progress, seen flag), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
 - `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
 - `src/modes/matrices/sim/`: `MatricesSim` (headless: chain, flow particles, flow map, analysis, five challenges, save/load) and `model.ts` (scene types, presets, challenges).
 - `src/modes/matrices/`: `matricesMode.ts` (adapter: camera, pointer, UI, both readings), `matricesView.ts` (`MatricesView`, one `THREE.Group`),
   `pick.ts` (ray picking), `colors.ts`, `content.ts` (explanation and guide texts). `src/ui/matrixInput.ts`: the 3 × 3 grid. `src/render/orbitUse.ts`: camera-use detection for the guide. `src/render/regionRoot.ts`: region placement and ray helpers shared with Vectors.
-- `src/modes/home/`: home screen (`home.ts`) and the six live portal previews (`previews.ts`).
+- `src/modes/home/`: home screen (`home.ts`), the six live portal previews (`previews.ts`), `learn.ts` (Start-here pages). Each built mode has `learn.ts` (its pages, questions) and `learnDemos.ts` (its experiments), pictures in `learn/`; the registry lists the chapter.
 - `src/modes/vectors/`: Vectors mode.
   - `sim/`: the simulation with no view, imports only `src/physics/` (layering test).
     `vectorsSim.ts` (`VectorsSim`: objects, constants, fixed step, particles, challenge judging,
@@ -493,6 +511,7 @@ Decisions taken while you were away that you should check.
   `src/modes/*/sim/`; checked against the old version and reviewed.
 - Matrices mode (2026-12-21): view, mode, UI, five challenges, tests; tried by the user, formula drag bug fixed, waiting for their OK.
 - "How to use" guide in Matrices and Vectors (2026-12-21): six steps per mode, ticked by real use, `G` reopens.
+- Learn on the main menu (2026-12-21): 14 pages, 10 experiments with goals, about 26 questions for Vectors and Matrices; progress kept in the browser.
 - Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
@@ -507,6 +526,9 @@ Decisions taken while you were away that you should check.
   pixels at the default sizes (a bigger ball or wire shows more).
 - E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
 - Matrices: fps 60 high, 43 ultra (user); the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
+
+- Matrices: the playback bar is slightly covered by the formula panel at about 1440 px window width (seen, not fixed).
+- Learn: the order demo's second goal needs the first solved again in the same visit; demos start fresh each time a page opens.
 
 ## Decisions and why
 - Plain TypeScript UI with signals, no framework: small and fast next to WebGL.

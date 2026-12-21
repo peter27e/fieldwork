@@ -299,8 +299,7 @@ Further notes:
 
 ### 3.6 Coupling between sims (two-way) — hardest: for Fable 5.2
 
-**Decided (Q2):** two-way coupling. The user expects it to be hard and calls it an important part of the
-game.
+**Decided (Q2):** two-way coupling. The user expects it to be hard and calls it an important part of the game.
 
 Mechanism (sketch):
 

@@ -75,6 +75,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
   transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
   Five challenges: match, spiral, mirror, flatten, commute.
+- Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow
 - Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second
