@@ -27,6 +27,11 @@
   --accent-dim: rgba(126, 224, 255, 0.35);
 }
 
+[data-mode='matrices'] {
+  --accent: #ffd479;
+  --accent-dim: rgba(255, 212, 121, 0.35);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -443,6 +448,70 @@ select.quality {
   margin: 8px 0;
 }
 
+/* ---------- matrix input ---------- */
+.matrix {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.matrix .mname {
+  min-width: 26px;
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.mgrid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px 6px;
+  padding: 2px 8px 4px;
+  border-left: 1px solid var(--line-2);
+  border-right: 1px solid var(--line-2);
+  border-radius: 6px;
+}
+
+.mgrid .mcol {
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.mcell {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  text-align: center;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-bottom-color: color-mix(in srgb, var(--col) 55%, transparent);
+  cursor: ew-resize;
+}
+
+.mcell:hover,
+.mcell.drag {
+  border-color: var(--col);
+}
+
+.mcell:focus {
+  cursor: text;
+  outline: none;
+  border-color: var(--col);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 0;
+}
+
 /* ---------- slider ---------- */
 .slider {
   padding: 6px 0 4px;
@@ -647,6 +716,7 @@ select.quality {
 
 .challenge-progress {
   margin-top: 8px;
+  scroll-margin: 8px;
   padding: 8px 10px;
   border-left: 2px solid var(--accent);
   background: rgba(126, 224, 255, 0.05);

@@ -71,6 +71,9 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   from the sim (`view.sync(sim)`), so no GPU glue stays in a mode (Vectors too); no worker for Matrices;
   a Node test runs two sims in two regions. Leaning WebGPU: the Matrices view uses built-in materials
   only, no new GLSL, until the WebGPU call is made (before milestone 3).
+- Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
+  transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
+  Five challenges: match, spiral, mirror, flatten, commute.
 
 ## Agent workflow
 - Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second

@@ -52,10 +52,33 @@ export interface ChoiceSpec {
   hint?: string;
 }
 
+/** A 3 × 3 matrix edited in place: type into a cell, drag it sideways, or use the arrow keys. */
+export interface MatrixSpec {
+  id: string;
+  label: string;
+  /**
+   * The nine entries, row by row. `min` and `max` bound dragging and arrow keys only; a typed number is
+   * passed to `set` as it is (NaN if it is not a number), and the mode accepts or refuses it.
+   */
+  entries: ParamSpec[];
+  /** Header and colour of each column. */
+  columns: { label: string; color: string }[];
+}
+
+/** A one-shot button in a group. The mode records its own undo step. */
+export interface ActionSpec {
+  id: string;
+  label: string;
+  hint?: string;
+  run(): void;
+}
+
 export interface ParamGroup {
   id: string;
   title: string;
   params: ParamSpec[];
+  matrices?: MatrixSpec[];
+  actions?: ActionSpec[];
   toggles?: ToggleSpec[];
   choices?: ChoiceSpec[];
   /** Constants of nature, shown in the "What if?" panel. */

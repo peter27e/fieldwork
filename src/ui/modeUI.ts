@@ -7,6 +7,7 @@ import { h, clear } from './dom';
 import { fmt, superscript } from '../physics/core/format';
 import { ICONS } from './icons';
 import { createSlider, type SliderHandle } from './slider';
+import { createMatrixInput } from './matrixInput';
 import { renderRichText, renderTex } from './tex';
 import { effect } from './signals';
 
@@ -46,6 +47,7 @@ export class ModeUI {
   private refreshers: (() => void)[] = [];
   private legendKey = '';
   private tab: Tab = 'controls';
+  private builtTab: Tab | null = null;
   private showInfo = false;
   private showFormula = true;
   private probeOn = true;
@@ -92,6 +94,8 @@ export class ModeUI {
   private universeEl: HTMLElement | null = null;
   private whatIfParams: ParamSpec[] = [];
   private challengeProgressEl: HTMLElement | null = null;
+  /** Scroll the active challenge's live progress into sight once, after the panels below have their new heights. */
+  private revealProgress = false;
 
   constructor(
     parent: HTMLElement,
@@ -285,7 +289,11 @@ export class ModeUI {
       ['presets', 'Presets'],
       ['challenges', 'Challenges'],
     ];
+    // Pure mathematics has no constants of nature to change: no "What if?" tab then.
+    const hasWhatIf = this.mode?.controls().some((g) => g.whatIf) ?? false;
+    if (!hasWhatIf && this.tab === 'whatif') this.tab = 'controls';
     for (const [id, label] of tabs) {
+      if (id === 'whatif' && !hasWhatIf) continue;
       this.tabsBar.append(
         h('button', {
           class: id === this.tab ? 'on' : '',
@@ -303,6 +311,9 @@ export class ModeUI {
   private buildTabBody(): void {
     const m = this.mode;
     if (!m) return;
+    // a rebuild of the same tab (a choice changed, an object was selected) keeps the place in the list
+    const scroll = this.builtTab === this.tab ? this.tabBody.scrollTop : 0;
+    this.builtTab = this.tab;
     clear(this.tabBody);
     this.sliders = [];
     this.refreshers = [];
@@ -360,11 +371,13 @@ export class ModeUI {
           active ? h('div.d', {}, `Hint: ${c.hint}`) : null),
         );
         if (active) {
-          this.challengeProgressEl = h('div.challenge-progress');
+          this.challengeProgressEl = h('div.challenge-progress', {}, st.progress);
           this.tabBody.append(this.challengeProgressEl);
         }
       }
     }
+    this.tabBody.scrollTop = scroll;
+    this.revealProgress = this.challengeProgressEl !== null;
   }
 
   private groupEl(g: ParamGroup): HTMLElement {
@@ -408,6 +421,14 @@ export class ModeUI {
       paint();
       this.refreshers.push(paint);
       el.append(box);
+    }
+    for (const m of g.matrices ?? []) {
+      const s = createMatrixInput(m, (label) => this.host.commit(label));
+      this.sliders.push(s);
+      el.append(s.el);
+    }
+    if (g.actions?.length) {
+      el.append(h('div.actions', {}, ...g.actions.map((a) => h('button.small-btn', { title: a.hint ?? '', 'data-action': a.id, onclick: () => a.run() }, a.label))));
     }
     for (const p of g.params) {
       const s = createSlider(p, (label) => this.host.commit(label));
@@ -519,7 +540,7 @@ export class ModeUI {
       const m = this.mode;
       if (!t || !m) return;
       const id = t.dataset.param;
-      const p = m.controls().flatMap((g) => g.params).find((q) => q.id === id);
+      const p = m.controls().flatMap((g) => [...g.params, ...(g.matrices ?? []).flatMap((x) => x.entries)]).find((q) => q.id === id);
       if (!p) return;
       e.preventDefault();
       this.host.setUiBusy(true);
@@ -786,7 +807,11 @@ export class ModeUI {
     if (JSON.stringify(m.legends()) !== this.legendKey) this.buildLegend();
     this.refreshFormula();
     this.refreshBadge();
-    if (this.challengeProgressEl) this.challengeProgressEl.textContent = m.challengeStatus().progress;
+    if (this.challengeProgressEl) {
+      this.challengeProgressEl.textContent = m.challengeStatus().progress;
+      if (this.revealProgress) this.challengeProgressEl.scrollIntoView({ block: 'nearest' });
+      this.revealProgress = false;
+    }
   }
 
   /** Re-read everything after undo/redo/load. */

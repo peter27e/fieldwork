@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { localRay, placeRoot, planePointLocal } from '../../src/modes/vectors/vectorsView';
+import { localRay, placeRoot, planePointLocal } from '../../src/render/regionRoot';
 import { toWorld, type Region } from '../../src/physics/core/region';
 import { harness } from './vectorsHarness';
 import { detailFor } from '../../src/modes/vectors/vectorsMode';

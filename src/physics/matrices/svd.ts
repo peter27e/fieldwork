@@ -138,3 +138,13 @@ export function svdPath(svd: Svd3, s: number, out: Mat3 = identity3()): Mat3 {
   }
   return mul3(sc === 3 ? U : partialRotation(U, sc - 2, identity3()), vt, out);
 }
+
+/** A⁻¹ = V·Σ⁻¹·Uᵀ, or null when A flattens space: |σ₃| ≤ minRcond·σ₁ (the error of the inverse grows
+ *  as u·σ₁/|σ₃|, so the caller picks how thin is still useful). */
+export function inverse3(A: Mat3, minRcond = 1e-12): Mat3 | null {
+  const { U, sigma, V } = svd3(A);
+  if (Math.abs(sigma[2]) <= minRcond * sigma[0]) return null;
+  const W: Mat3 = [...V];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) W[3 * i + j] /= sigma[j];
+  return mul3(W, transpose3(U));
+}

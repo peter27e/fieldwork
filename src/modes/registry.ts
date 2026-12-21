@@ -1,5 +1,6 @@
 import type { Mode, ModeId } from './mode';
 import { VectorsMode } from './vectors/vectorsMode';
+import { MatricesMode } from './matrices/matricesMode';
 
 export interface ModeEntry {
   id: ModeId;
@@ -11,7 +12,7 @@ export interface ModeEntry {
 
 export const MODES: ModeEntry[] = [
   { id: 'vectors', title: 'VECTORS', tagline: 'fields and forces', built: true, create: () => new VectorsMode() },
-  { id: 'matrices', title: 'MATRICES', tagline: 'space as clay', built: false },
+  { id: 'matrices', title: 'MATRICES', tagline: 'space as clay', built: true, create: () => new MatricesMode() },
   { id: 'tensors', title: 'TENSORS', tagline: 'what does not depend on your axes', built: false },
   { id: 'relativity', title: 'RELATIVITY', tagline: 'light, clocks and curved paths', built: false },
   { id: 'quantum', title: 'QUANTUM', tagline: 'waves of probability', built: false },

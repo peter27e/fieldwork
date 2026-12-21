@@ -14,6 +14,7 @@ import { FlowTracers } from '../../gpu/flowTracers';
 import { SliceOverlayView } from './sliceOverlay';
 import { TRAP_RADIUS } from './sim/presets';
 import type { Region } from '../../physics/core/region';
+import { localRay, placeRoot, planePointLocal } from '../../render/regionRoot';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
@@ -63,23 +64,6 @@ export const LINE_CMAP_FROM = 0.3;
 /** GPU beam slots at simScale = 1 (side² = 16 384) and flow tracers (side² = 5184). */
 const SWARM_SIDE = 128;
 const TRACER_SIDE = 72;
-
-/** Place a sim's visuals in the world: its local cm cube at `center`, scaled by `worldPerUnit`. */
-export function placeRoot(root: THREE.Object3D, r: Region): void {
-  root.position.set(r.center[0], r.center[1], r.center[2]);
-  root.scale.setScalar(r.worldPerUnit);
-}
-
-/** A world ray in the local cm of the region group `root` (Three keeps the direction a unit vector). */
-export function localRay(root: THREE.Object3D, ray: THREE.Ray): THREE.Ray {
-  return ray.clone().applyMatrix4(root.matrixWorld.clone().invert());
-}
-
-/** Where a world ray meets the horizontal plane y = h of the region group `root`, in local cm. */
-export function planePointLocal(root: THREE.Object3D, ray: THREE.Ray, h: number): THREE.Vector3 | null {
-  const out = new THREE.Vector3();
-  return localRay(root, ray).intersectPlane(new THREE.Plane(UP, -h), out) ? out : null;
-}
 
 /**
  * How much detail the visuals get. The host chooses it (from the app's quality setting, or lower for

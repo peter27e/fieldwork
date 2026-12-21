@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { add3, det3, identity3, mul3, scale3, transpose3 } from '../../../src/physics/matrices/mat3';
-import { svd3, svdPath } from '../../../src/physics/matrices/svd';
+import { inverse3, svd3, svdPath } from '../../../src/physics/matrices/svd';
 import { A, cases, close, diag, fro, I, near, rankOne, U } from './cases';
 
 describe('svd: rotations-only SVD (σ₃ carries det A) and its rotate–stretch–rotate path', () => {
@@ -67,5 +67,23 @@ describe('svd: rotations-only SVD (σ₃ carries det A) and its rotate–stretch
     expect(svd3(diag(1, 1e-9, -1e-22)).sigma).toEqual([1, 1e-9, -1e-22]);
     expect(svd3(rankOne).reflection).toBe(false);
     expect(svd3(diag(1, 2, -3)).reflection).toBe(true);
+  });
+
+  it('inverse3: A·A⁻¹ = A⁻¹·A = I, or null when A is singular to working precision', () => {
+    for (const a of cases) {
+      const x = inverse3(a);
+      const { sigma } = svd3(a);
+      const rcond = sigma[0] === 0 ? 0 : Math.abs(sigma[2]) / sigma[0];
+      expect(x === null, `rcond ${rcond}`).toBe(rcond <= 1e-12);
+      if (!x) continue;
+      // X = V·Σ⁻¹·Uᵀ and A = U·Σ·Vᵀ + E with ‖E‖ ≤ 128u·‖A‖ (above). A·X − I collects E·X, the
+      // orthogonality errors of U and V (128u each, amplified by κ) and ≲ 20u·κ of product rounding:
+      // ≤ (3·128 + 20)u·κ < 512u·κ, with κ = ‖A‖_F·‖X‖_F.
+      const tol = 512 * U * fro(a) * fro(x);
+      close(mul3(a, x), I, tol, 'A·A⁻¹');
+      close(mul3(x, a), I, tol, 'A⁻¹·A');
+    }
+    expect(inverse3(diag(1, 1, 1e-4), 1e-3)).toBe(null); // the caller chooses what counts as flat
+    expect(inverse3(diag(2, 4, -8))).toEqual(diag(0.5, 0.25, -0.125)); // powers of two: exact
   });
 });

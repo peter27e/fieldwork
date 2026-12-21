@@ -23,10 +23,12 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 2: Matrices. **Started 2026-12-18 with the physics contract** (`docs/contracts/milestone2-physics.md`);
-physics tests and solvers done on 2026-12-20 (from Codex's draft, reviewed and ported; see the session log
-and "Needs your review" 3). Next: the mode itself. Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps,
-confirmed the formula-panel fix and gave the go-ahead. Its record follows.
+Milestone 2: Matrices. **Built, checks green, waiting for your try-out (not done).** Physics (2026-12-20), `MatricesSim`
+(2026-12-20) and the mode itself (`MatricesView`, `MatricesMode`, registered in `src/modes/registry.ts`, 2026-12-21)
+are on `main`. Milestone 2 is done only when you have tried it (`npm run dev`, Matrices portal), given an fps
+reading at quality high, and feedback. Then the WebGPU decision, before milestone 3.
+Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
+gave the go-ahead. Its record follows.
 
 Milestone 1: Foundation + Vectors. **Done** (point 6 below).
 As of 2026-12-18 on `main` (8d1e68d, vision alignment and the formula-panel fix merged): typecheck
@@ -55,6 +57,22 @@ more feedback welcome.
   is unknown); high and ultra take a full 60 Hz frame or more (up to 18–20 ms) for one sandbox on
   its own. For the game, one Vectors region must fit in a share of the frame next to everything
   else: that budget is the open question, not reached yet.
+
+### Game readiness (milestone 2, Matrices), as of 2026-12-21
+- Reuse as is: `MatricesSim` runs headless in a `Region` (same `Region` as Vectors, `worldPerUnit` 3) and answers
+  `mapAt` / `velocityAt` / `velocityAtWorld`, `analysis()` (det, measured volume, eigen, SVD, flow kind, residuals,
+  commutator), `flowMap` and `volume()` (Liouville), `mapStage` (the SVD or the chain played part-way), `dragColumn`,
+  judges five challenges and saves and loads (`v: 1`). `MatricesView` is one `THREE.Group` placed by the region
+  (`render/regionRoot.ts`, shared with Vectors); `view.sync(sim, display)` does all of it, no GPU glue in the mode.
+  Picking takes a ray (`pick.ts`), not pixels. Quality comes in as `MatricesDetail` (fraction of flow particles drawn).
+- The view uses built-in three.js materials only, no new GLSL; the deformation is the matrix of one group. That is
+  what keeps the WebGPU decision open.
+- Mirrored space: with det A < 0 three.js swaps front and back faces for the mirrored group. Thick lines are screen
+  quads, so they vanished (found by looking at screenshots); `FatLines` now uses `DoubleSide`.
+- Flow particles run on the CPU in float64 (50 000 at most, exact step e^(A·Δt)); drawing is a fraction of them.
+  Cost on real hardware is unmeasured. Several regions at once: only the Node test with a Vectors and a Matrices sim.
+- Hard in first person: the unit sphere is coloured per vertex (64 × 32), so up close it shows facets; objects are
+  capped at 24; editing assumes an orbit camera (arrows are dragged in the plane across the line of sight).
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -353,6 +371,22 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Tests: `tests/unit/matricesSim.test.ts`; `regions.test.ts` runs a Vectors and a Matrices region side by side.
   Unit 353/353 (40 files), typecheck clean, build ok. GPU/e2e not run (no UI changed).
 
+### 2026-12-21, Matrices mode (view, mode, UI, challenges)
+- `MatricesView` / `MatricesMode` / `pick.ts` / `colors.ts` / `content.ts`: one scene, two readings of A: Map (the
+  transport bar plays the SVD, or the chain one matrix after the other) and Flow (ẋ = A·x, reversible particles).
+  Matrix grids (`src/ui/matrixInput.ts`) and action buttons in `modeUI.ts`; `regionRoot.ts` taken out of `vectorsView.ts`.
+- `MatricesSim` grew: `dragColumn` (drag a basis image through the chain), `find`, `flowMap` + `volume()`,
+  `mapStage`, residuals and commutator in `analysis()`; three more challenges (`mirror`, `flatten`, `commute`), five in
+  total. `inverse3` in `physics/matrices/svd.ts` (null when |σ₃| ≤ minRcond·σ₁).
+- Bug found by looking at screenshots: with det A < 0 all thick lines (grid, cube edges) vanished. Fix: `DoubleSide` in
+  `src/render/lines.ts`; guarded by the e2e check "grid of a mirrored space" (0.000 % of pixels lit before, 2.375 % after).
+- Review (this session): UI labels `length ×` and the carried-volume `×` prefix changed to words (DIN 1302: × only for
+  the cross product). No sim import outside `src/physics/` and its own folder. GPU memory is identical after 1 and 13
+  Matrices visits (leak spec).
+- Playwright now runs 2 workers (about 3.8 cores per headless page, 8-core machine); the controls specs are one test per object.
+- fps in headless software rendering says nothing about real hardware: real fps is unmeasured.
+- Checks: typecheck clean; `npm test` 388/388 (43 files); build ok; `npm run test:gpu` 68/68 (14 s); `npm run test:e2e` 42/42 (10.4 min with 2 workers).
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -368,6 +402,10 @@ Decisions taken while you were away that you should check.
    If you want the strict workflow, a fresh agent can still write a second test file from the contract alone.
    `eigen3` throws on NaN/Infinity input; `mat3InputProblem` (mat3.ts) refuses such matrices with a short
    message, and the Matrices mode must call it on every typed matrix before the solvers.
+4. Matrices (milestone 2): please try it (`npm run dev`, Matrices portal): both readings (Map / Flow), the five
+   challenges, dragging the basis arrows, two matrices in the chain. Give an fps reading at quality high, and any
+   feedback. Judgment calls to check: flow-map hold at ‖F‖ = 10⁶, match tolerance 3 %, commute tolerance 1 %,
+   the diagnostics limits 1e-9 (carried volume) and 1e-12 (eigen / SVD residual).
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -387,7 +425,9 @@ Decisions taken while you were away that you should check.
   `resources.ts` (GPU resource tracker).
 - `src/ui/`: `modeUI.ts` (all panels), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
 - `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
-- `src/modes/matrices/sim/`: `MatricesSim` (headless: chain, flow particles, analysis, challenges, save/load) and `model.ts` (scene types, presets, challenges). No view or mode yet.
+- `src/modes/matrices/sim/`: `MatricesSim` (headless: chain, flow particles, flow map, analysis, five challenges, save/load) and `model.ts` (scene types, presets, challenges).
+- `src/modes/matrices/`: `matricesMode.ts` (adapter: camera, pointer, UI, both readings), `matricesView.ts` (`MatricesView`, one `THREE.Group`),
+  `pick.ts` (ray picking), `colors.ts`, `content.ts` (explanation texts). `src/ui/matrixInput.ts`: the 3 × 3 grid. `src/render/regionRoot.ts`: region placement and ray helpers shared with Vectors.
 - `src/modes/home/`: home screen (`home.ts`) and the six live portal previews (`previews.ts`).
 - `src/modes/vectors/`: Vectors mode.
   - `sim/`: the simulation with no view, imports only `src/physics/` (layering test).
@@ -399,7 +439,7 @@ Decisions taken while you were away that you should check.
     controls, formulas, legends, diagnostics, UI side of challenges).
   - `vectorsView.ts`: `VectorsView`, a `THREE.Group` placed by the region with every visual.
     `fieldWorker.ts`: runs `fieldCompute` in a Web Worker. `sliceOverlay.ts`: heat maps. `content.ts`: explanation texts.
-- `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots).
+- `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `pixels.ts` helper).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).
 - `tests/physics/`, `tests/unit/`: Vitest, one file per contract module.
@@ -432,6 +472,7 @@ Decisions taken while you were away that you should check.
 - Vision alignment (2026-12-18): Vectors split into a headless `VectorsSim` running in a `Region`, a
   `VectorsView` that is one `THREE.Group`, and quality passed in as `VectorsDetail`; layering rule for
   `src/modes/*/sim/`; checked against the old version and reviewed.
+- Matrices mode (2026-12-21): view, mode, UI, five challenges, tests; waiting for your try-out.
 - Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
@@ -444,8 +485,8 @@ Decisions taken while you were away that you should check.
 - Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
   pixels at the default sizes (a bigger ball or wire shows more).
-- The controls e2e check took ~10 min; the first speed-up step is merged, the new time is not yet
-  measured.
+- E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
+- Matrices: real fps unmeasured; the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
 
 ## Decisions and why
 - Plain TypeScript UI with signals, no framework: small and fast next to WebGL.
@@ -469,10 +510,8 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 2, next part: `MatricesView` (a `THREE.Group`, built-in materials only, deformation through the group's
-   matrix, `sync(sim)` / `advance`, `setDetail(MatricesDetail)`) and `MatricesMode` (the adapter), registered in
-   `src/modes/registry.ts`. `MatricesSim` is done and tested. Open question MA1 (border rule) still to confirm at game start.
-2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; the
-   controls-check timing; three review leads) with fresh Opus agents in worktrees, review, merge,
-   then remove the old `.claude/worktrees/agent-*` worktrees and branches.
-3. Blueprint 6.1 changes 1 to 4 are done. Look at the deferred review minors under "Known bugs".
+1. Wait for your try-out of Matrices (fps at quality high, feedback), fix what you report. Then the WebGPU decision,
+   before milestone 3. Open question MA1 (border rule) still to confirm at game start.
+2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads) with
+   fresh Opus agents in worktrees, review, merge, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
+3. Look at the deferred review minors under "Known bugs".

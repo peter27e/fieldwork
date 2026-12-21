@@ -27,6 +27,9 @@ export class FatLines {
       opacity: opts.opacity ?? 1,
       depthWrite: false,
       worldUnits: false,
+      // The quads are built on screen and always face the camera. Three.js swaps front and back for a
+      // mirrored parent (det < 0), which would cull every line under it.
+      side: THREE.DoubleSide,
     });
     if (opts.additive) this.material.blending = THREE.AdditiveBlending;
     this.object = new LineSegments2(this.geometry, this.material);
