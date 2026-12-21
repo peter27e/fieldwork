@@ -21,7 +21,7 @@ function harness() {
   priv.ctx = {
     renderer: inert(), canvas: { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) }, post: inert(), resources: inert(), overlay: inert(),
     quality: signal({ preset: 'high', dprCap: 1.5, renderScale: 1, simScale: 1, bloom: true }),
-    commit: (l: string) => commits.push(l), toast: (m: string) => toasts.push(m), uiBusy: () => false,
+    commit: (l: string) => commits.push(l), toast: (m: string) => toasts.push(m), did: () => undefined, uiBusy: () => false,
   };
   priv.view = inert();
   priv.orbit = inert();

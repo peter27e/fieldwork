@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { onCameraUse } from '../../render/orbitUse';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
 import { fmt, fmtSI } from '../../physics/core/format';
-import type {
+import type { GuideStep,
   ChallengeSpec, ChallengeStatus, Diagnostic, FormulaSpec, InfoContent, LegendSpec, Mode, ModeContext,
   PaletteItem, ParamGroup, ParamSpec, PresetSpec, ProbeReading, SceneInfo, TimeInfo, ChoiceSpec,
 } from '../mode';
@@ -21,7 +22,7 @@ import {
 import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, viewWith } from './sim/presets';
 import { clampToRegion } from '../../physics/core/region';
 import { DT, NULL_CLEARANCE, REGION_MARGIN_CM, SANDBOX_REGION, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
-import { VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
+import { VECTORS_GUIDE, VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
 
 /** GPU beam substeps per frame are capped; past it the beam runs slower than the clock (reported). */
 const PASSED_KEY = 'fieldwork.vectors.passed';
@@ -134,6 +135,7 @@ export class VectorsMode implements Mode {
     this.orbit.minDistance = 5;
     this.orbit.maxDistance = 70;
     this.orbit.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    onCameraUse(this.orbit, () => ctx.did('look'));
     this.view = new VectorsView({ renderer: ctx.renderer, overlay: ctx.overlay }, this.sim.region);
     this.scene.add(this.view.root);
     this.detail = detailFor(ctx.quality.peek());
@@ -493,11 +495,16 @@ export class VectorsMode implements Mode {
       const o = this.sim.find(d.id);
       const label = d.part === 'deform' ? 'Deform' : d.part === 'handle' ? 'Turn' : 'Move';
       this.ctx.commit(`${label} ${o ? kindName(o.kind) : ''}`);
+      if (label === 'Move') this.ctx.did('move');
       this.judgeField();
     }
   }
 
   // ------------------------------------------------------------------ palette & editing
+  guide(): GuideStep[] {
+    return VECTORS_GUIDE;
+  }
+
   palette(): PaletteItem[] {
     const all: PaletteItem[] = [
       { id: 'charge+', label: '+q', glyph: GLYPHS.plus, hint: 'Positive charge (a small charged ball). Drag into the scene.' },
@@ -561,6 +568,7 @@ export class VectorsMode implements Mode {
     this.afterSimChange();
     this.bump();
     this.ctx.commit(`Add ${kindName(o.kind)}`);
+    if (o.kind === 'charge' || o.kind === 'particle') this.ctx.did(o.kind);
   }
 
   /** True (and a toast) if no more objects of this kind fit (see `VectorsSim.cap`). */

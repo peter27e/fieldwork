@@ -26,7 +26,7 @@ test.describe.configure({ mode: 'parallel' });
 
 test.beforeEach(async ({ page }) => {
   await open(page);
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => localStorage.removeItem('fieldwork.matrices.passed'));
   await fw(page, (f) => f.quality('low'));
   await enterMode(page, 'matrices');
 });

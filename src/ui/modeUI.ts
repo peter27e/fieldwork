@@ -1,4 +1,4 @@
-import type { Mode, ParamSpec, ParamGroup, Diagnostic, LegendSpec } from '../modes/mode';
+import type { GuideAction, Mode, ParamSpec, ParamGroup, Diagnostic, LegendSpec } from '../modes/mode';
 import type { SimClock } from '../app/clock';
 import { SPEEDS } from '../app/clock';
 import { QUALITY_PRESETS, type QualityPreset } from '../app/quality';
@@ -10,6 +10,7 @@ import { createSlider, type SliderHandle } from './slider';
 import { createMatrixInput } from './matrixInput';
 import { renderRichText, renderTex } from './tex';
 import { effect } from './signals';
+import { GuideProgress, guideSeen, markGuideSeen, splitKeys } from './guide';
 
 export interface ModeUIHost {
   goHome(): void;
@@ -49,6 +50,12 @@ export class ModeUI {
   private tab: Tab = 'controls';
   private builtTab: Tab | null = null;
   private showInfo = false;
+  private showGuide = false;
+  /** Progress of the guide of mode `guideFor`; undo and redo re-attach the mode and must not lose it. */
+  private guideFor: Mode['id'] | null = null;
+  private guideSteps = new GuideProgress([]);
+  /** The step whose text is open. */
+  private guideOpen: string | null = null;
   private showFormula = true;
   private probeOn = true;
   private depth: 'intuition' | 'equation' | 'derivation' = 'intuition';
@@ -75,6 +82,7 @@ export class ModeUI {
   private formulaBody = h('div.fbody');
   private termNote = h('div.term-note');
   private info = h('div.info.panel.ui-region');
+  private guide = h('div.guide.panel.ui-region');
   private probeEl = h('div.probe.panel');
   private ghost: HTMLElement | null = null;
 
@@ -88,6 +96,7 @@ export class ModeUI {
   private speedEl = h('span.speed');
   private clockEl = h('span.clock');
   private infoBtn!: HTMLButtonElement;
+  private guideBtn!: HTMLButtonElement;
   private formulaBtn!: HTMLButtonElement;
   private probeBtn!: HTMLButtonElement;
   private diagRows = new Map<string, { row: HTMLElement; v: HTMLElement; drift: HTMLElement; bar: HTMLElement }>();
@@ -111,7 +120,7 @@ export class ModeUI {
       this.formulaBody,
     );
     this.probeEl.style.display = 'none';
-    this.root.append(this.top, this.rail, this.right, this.timebar, this.formula, this.info, this.probeEl);
+    this.root.append(this.top, this.rail, this.right, this.timebar, this.formula, this.info, this.guide, this.probeEl);
     parent.append(this.root);
     this.buildTimebar();
   }
@@ -121,10 +130,18 @@ export class ModeUI {
     this.mode = mode;
     document.documentElement.dataset.mode = mode.id;
     this.root.style.display = '';
+    if (this.guideFor !== mode.id) {
+      this.guideFor = mode.id;
+      this.guideSteps = new GuideProgress(mode.guide());
+      this.guideOpen = this.guideSteps.current();
+      this.showGuide = !guideSeen(mode.id);
+      if (this.showGuide) this.showInfo = false; // they share one place
+    }
     this.buildTop();
     this.buildRail();
     this.buildTabs();
     this.buildInfo();
+    this.buildGuide();
     this.buildLegend();
     this.buildFormula();
     this.diagRows.clear();
@@ -188,6 +205,8 @@ export class ModeUI {
     this.probeBtn = iconBtn(ICONS.probe, 'Probe read-out (P)', () => this.toggleProbe());
     this.formulaBtn = iconBtn(ICONS.sigma, 'Formula panel (F)', () => this.toggleFormula());
     this.infoBtn = iconBtn(ICONS.info, 'Explanation (I)', () => this.toggleInfo());
+    this.guideBtn = iconBtn(ICONS.guide, 'How to use (G)', () => this.toggleGuide());
+    this.guideBtn.classList.toggle('on', this.showGuide);
     this.probeBtn.classList.toggle('on', this.probeOn);
     this.formulaBtn.classList.toggle('on', this.showFormula);
     this.infoBtn.classList.toggle('on', this.showInfo);
@@ -207,7 +226,7 @@ export class ModeUI {
       ),
       this.fpsEl,
       quality,
-      h('div.tool-row', {}, this.probeBtn, this.formulaBtn, this.infoBtn, iconBtn(ICONS.help, 'Shortcuts (?)', () => this.toggleShortcuts())),
+      h('div.tool-row', {}, this.probeBtn, this.formulaBtn, this.infoBtn, this.guideBtn, iconBtn(ICONS.help, 'Shortcuts (?)', () => this.toggleShortcuts())),
     );
     this.refreshBadge();
   }
@@ -423,7 +442,10 @@ export class ModeUI {
       el.append(box);
     }
     for (const m of g.matrices ?? []) {
-      const s = createMatrixInput(m, (label) => this.host.commit(label));
+      const s = createMatrixInput(m, (label) => {
+        this.host.commit(label);
+        this.did('number');
+      });
       this.sliders.push(s);
       el.append(s.el);
     }
@@ -431,7 +453,10 @@ export class ModeUI {
       el.append(h('div.actions', {}, ...g.actions.map((a) => h('button.small-btn', { title: a.hint ?? '', 'data-action': a.id, onclick: () => a.run() }, a.label))));
     }
     for (const p of g.params) {
-      const s = createSlider(p, (label) => this.host.commit(label));
+      const s = createSlider(p, (label) => {
+        this.host.commit(label);
+        this.did('slider');
+      });
       this.sliders.push(s);
       el.append(s.el);
     }
@@ -558,6 +583,7 @@ export class ModeUI {
         window.removeEventListener('pointerup', up);
         this.host.setUiBusy(false);
         this.host.commit(`Change ${p.label}`);
+        this.did('number');
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
@@ -630,9 +656,75 @@ export class ModeUI {
 
   toggleInfo(force?: boolean): void {
     this.showInfo = force ?? !this.showInfo;
+    if (this.showInfo) this.toggleGuide(false);
     this.info.style.display = this.showInfo ? '' : 'none';
     this.infoBtn?.classList.toggle('on', this.showInfo);
     this.layoutInfo();
+  }
+
+  // ------------------------------------------------------------------ how to use
+  private buildGuide(): void {
+    const g = this.guideSteps;
+    clear(this.guide);
+    const list = h('ol.steps');
+    g.steps.forEach((s, i) => {
+      const done = g.done.has(s.id);
+      const open = this.guideOpen === s.id;
+      list.append(
+        h(
+          'li',
+          { class: `${done ? 'done' : ''} ${open ? 'open' : ''}`, 'data-step': s.id },
+          h(
+            'button.step',
+            {
+              'aria-expanded': String(open),
+              onclick: () => {
+                this.guideOpen = open ? null : s.id;
+                this.buildGuide();
+              },
+            },
+            h('span.mark', { 'aria-label': done ? 'done' : `step ${i + 1}` }, done ? '✓' : String(i + 1)),
+            s.title,
+          ),
+          open ? guideText(s.text) : null,
+        ),
+      );
+    });
+    this.guide.append(
+      h(
+        'div.panel-head',
+        {},
+        h('span.label', {}, 'How to use'),
+        h('span.count', {}, `${g.done.size} of ${g.steps.length}`),
+        h('span', { style: 'flex:1' }),
+        h('button.icon-btn', { title: 'Close (G)', html: '×', onclick: () => this.toggleGuide(false) }),
+      ),
+      h('div.gbody', {}, list, g.complete() ? guideText('That is all you need. Next: Presets and Challenges, on the right. [?] lists every key.') : null),
+    );
+    this.guide.style.display = this.showGuide ? '' : 'none';
+  }
+
+  /** Open or close the guide. Reopening a finished one starts it over. */
+  toggleGuide(force?: boolean): void {
+    const show = force ?? !this.showGuide;
+    if (show === this.showGuide || !this.mode) return;
+    this.showGuide = show;
+    if (show) {
+      if (this.guideSteps.complete()) this.guideSteps.restart();
+      this.guideOpen = this.guideSteps.current();
+      this.toggleInfo(false);
+    } else markGuideSeen(this.mode.id);
+    this.guideBtn.classList.toggle('on', show);
+    this.buildGuide();
+    this.layoutInfo();
+  }
+
+  /** The user did something; tick the step it belongs to while the guide is open. */
+  did(action: GuideAction): void {
+    if (!this.showGuide || !this.mode || !this.guideSteps.did(action)) return;
+    this.guideOpen = this.guideSteps.current();
+    if (this.guideSteps.complete()) markGuideSeen(this.mode.id);
+    this.buildGuide();
   }
 
   toggleFormula(force?: boolean): void {
@@ -651,9 +743,11 @@ export class ModeUI {
 
   private layoutInfo(): void {
     const fh = this.showFormula ? this.formula.getBoundingClientRect().height + 20 : 12;
-    this.info.style.setProperty('--formula-h', `${fh}px`);
     const railH = this.rail.getBoundingClientRect();
-    this.info.style.left = `${railH.width > 0 ? 72 : 12}px`;
+    for (const el of [this.info, this.guide]) {
+      el.style.setProperty('--formula-h', `${fh}px`);
+      el.style.left = `${railH.width > 0 ? 72 : 12}px`;
+    }
   }
 
   // ------------------------------------------------------------------ legend & diagnostics
@@ -762,12 +856,14 @@ export class ModeUI {
       ['⌘Z  ⇧⌘Z', 'Undo / redo'],
       ['L', 'Copy share link'],
       ['⌘S  ⌘O', 'Save / load scene JSON'],
+      ['G', 'How to use'],
       ['I', 'Explanation panel'],
       ['F', 'Formula panel'],
       ['P', 'Probe read-out'],
       ['H', 'Hide / show all UI'],
       ['M', 'Back to home'],
-      ['Right drag', 'Orbit camera'],
+      ['Drag empty space', 'Orbit camera'],
+      ['Right drag', 'Slide camera'],
       ['Wheel', 'Zoom'],
       ['?', 'This overlay'],
     ];
@@ -800,6 +896,7 @@ export class ModeUI {
     this.revBtn.title = t.reversible ? 'Run backwards (B)' : `Not reversible: ${t.reverseNote}`;
     this.undoBtn.disabled = !this.host.canUndo();
     this.redoBtn.disabled = !this.host.canRedo();
+    if (this.host.clock.reverse.peek()) this.did('reverse');
     for (const s of this.sliders) s.refresh();
     for (const r of this.refreshers) r();
     this.refreshUniverse();
@@ -807,6 +904,8 @@ export class ModeUI {
     if (JSON.stringify(m.legends()) !== this.legendKey) this.buildLegend();
     this.refreshFormula();
     this.refreshBadge();
+    // the formula panel below them can change its height at any time (a second matrix, a window resize)
+    if (this.showGuide || this.showInfo) this.layoutInfo();
     if (this.challengeProgressEl) {
       this.challengeProgressEl.textContent = m.challengeStatus().progress;
       if (this.revealProgress) this.challengeProgressEl.scrollIntoView({ block: 'nearest' });
@@ -821,6 +920,9 @@ export class ModeUI {
     this.attach(m);
   }
 }
+
+const guideText = (text: string): HTMLElement =>
+  h('p', {}, ...splitKeys(text).map((p) => ('key' in p ? h('kbd', {}, p.key) : p.text)));
 
 function legendItem(l: LegendSpec): HTMLElement {
   const el = h('div.legend-item');

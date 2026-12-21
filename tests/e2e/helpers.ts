@@ -42,7 +42,9 @@ export function watchConsole(page: Page): string[] {
   return problems;
 }
 
-export async function open(page: Page, hash = ''): Promise<void> {
+/** Open the app as someone who has closed the guides, so they cover nothing; `newUser` leaves them on. */
+export async function open(page: Page, hash = '', { newUser = false } = {}): Promise<void> {
+  if (!newUser) await page.addInitScript(() => localStorage.setItem('fieldwork.guide.seen', '["vectors","matrices"]'));
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => !!(window as unknown as { __fieldwork?: unknown }).__fieldwork);
 }

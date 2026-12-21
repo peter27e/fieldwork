@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onCameraUse } from '../../render/orbitUse';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
 import { fmt } from '../../physics/core/format';
@@ -7,7 +8,7 @@ import type { Vec3 } from '../../physics/core/vec3';
 import { column, det3, frobenius3, identity3, mulVec3, type Mat3 } from '../../physics/matrices/mat3';
 import { inverse3 } from '../../physics/matrices/svd';
 import type { QualityState } from '../../app/quality';
-import type {
+import type { GuideStep,
   ActionSpec, ChallengeSpec, ChallengeStatus, ChoiceSpec, Diagnostic, FormulaSpec, InfoContent, LegendSpec, MatrixSpec, Mode,
   ModeContext, PaletteItem, ParamGroup, ParamSpec, PresetSpec, ProbeReading, SceneInfo, TimeInfo, ToggleSpec,
 } from '../mode';
@@ -15,7 +16,7 @@ import { DT, MatricesSim, SANDBOX_REGION, STEPS_PER_SECOND, type ActionResult, t
 import { CHALLENGES, CHALLENGE_ORDER, MAX_FACTORS, MAX_FLOW_PARTICLES, PRESETS, PRESET_ORDER, newId, type MObject } from './sim/model';
 import { KIND_NAMES, MatricesView, SPEED_CMAP_FROM, type Lattice, type MatricesDetail } from './matricesView';
 import type { MPick } from './pick';
-import { CHALLENGE_TEXT, MATRICES_INFO, PRESET_TEXT, TERM_NOTES } from './content';
+import { MATRICES_GUIDE, CHALLENGE_TEXT, MATRICES_INFO, PRESET_TEXT, TERM_NOTES } from './content';
 import { BASIS_COLORS, EIGEN_COLOR, SINGULAR_COLOR, SOURCE_COLOR, TARGET_COLOR } from './colors';
 
 const PASSED_KEY = 'fieldwork.matrices.passed';
@@ -144,6 +145,7 @@ export class MatricesMode implements Mode {
     this.orbit.minDistance = 4;
     this.orbit.maxDistance = 70;
     this.orbit.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    onCameraUse(this.orbit, () => ctx.did('look'));
     this.view = new MatricesView({ overlay: ctx.overlay }, this.sim.region);
     this.scene.add(this.view.root);
     this.view.setDetail(detailFor(ctx.quality.peek()));
@@ -427,8 +429,10 @@ export class MatricesMode implements Mode {
     this.drag = null;
     this.ctx.canvas.style.cursor = '';
     if (!d.moved) return;
-    if (d.target.what === 'basis') this.ctx.commit(`Move A·e${SUB[d.target.j]}`);
-    else this.ctx.commit(`Move ${this.kindName(d.target.id)}`);
+    if (d.target.what === 'basis') {
+      this.ctx.commit(`Move A·e${SUB[d.target.j]}`);
+      this.ctx.did('tip');
+    } else this.ctx.commit(`Move ${this.kindName(d.target.id)}`);
   }
 
   private kindName(id: string): string {
@@ -437,6 +441,10 @@ export class MatricesMode implements Mode {
   }
 
   // ------------------------------------------------------------------ palette & editing
+  guide(): GuideStep[] {
+    return MATRICES_GUIDE;
+  }
+
   palette(): PaletteItem[] {
     const where = 'It is placed in the original space and shows up where the matrix sends it.';
     return [
@@ -468,6 +476,7 @@ export class MatricesMode implements Mode {
     this.selected = o.id;
     this.bump();
     this.ctx.commit(label);
+    this.ctx.did('object');
   }
 
   edit(command: 'delete' | 'duplicate' | 'deselect'): void {
@@ -522,6 +531,7 @@ export class MatricesMode implements Mode {
     this.sim.reset();
     this.showWhole();
     this.bump();
+    this.ctx.did('reading');
   }
 
   private chainActions(): ActionSpec[] {

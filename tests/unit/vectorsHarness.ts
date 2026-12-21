@@ -78,6 +78,7 @@ export function harness(): Harness {
     quality: signal({ preset: 'high', dprCap: 1.5, renderScale: 1, simScale: 1, bloom: true }),
     commit: (label: string) => commits.push(label),
     toast: (message: string) => toasts.push(message),
+    did: () => undefined,
     uiBusy: () => false,
   };
   // the view owns the GPU beam, the flow tracers, the slice overlay and the trap sphere

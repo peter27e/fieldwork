@@ -179,6 +179,7 @@ export class App {
       overlay: this.overlay,
       commit: (label) => this.commit(label),
       toast: (m) => this.toast(m),
+      did: (a) => this.ui.did(a),
       uiBusy: () => this.uiBusy,
     };
     mode.init(ctx, scene !== null && hasScene(mode, scene) ? scene : mode.scenes[0]!.id);
@@ -303,6 +304,7 @@ export class App {
 
   private resetSim(): void {
     this.mode?.reset();
+    this.ui.did('reset');
     this.clock.reset();
   }
 
@@ -430,6 +432,8 @@ export class App {
       m.edit('deselect');
     } else if (k === 'i' || k === 'I') {
       this.ui.toggleInfo();
+    } else if (k === 'g' || k === 'G') {
+      this.ui.toggleGuide();
     } else if (k === 'f' || k === 'F') {
       this.ui.toggleFormula();
     } else if (k === 'p' || k === 'P') {

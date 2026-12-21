@@ -162,6 +162,29 @@ export interface ChallengeSpec {
   hint: string;
 }
 
+/** Things a user can do that tick a step of the "how to use" guide. */
+export type GuideAction =
+  | 'look'
+  | 'charge'
+  | 'particle'
+  | 'move'
+  | 'slider'
+  | 'number'
+  | 'reverse'
+  | 'tip'
+  | 'reset'
+  | 'reading'
+  | 'object';
+
+export interface GuideStep {
+  id: string;
+  /** Any of these ticks the step. */
+  on: GuideAction[];
+  title: string;
+  /** One or two short sentences. `[R]` is drawn as a key. */
+  text: string;
+}
+
 export interface ChallengeStatus {
   active: string | null;
   passed: Set<string>;
@@ -190,6 +213,8 @@ export interface ModeContext {
   /** Record an undo step after the user changed something. */
   commit(label: string): void;
   toast(message: string): void;
+  /** Tell the "how to use" guide what the user just did. */
+  did(action: GuideAction): void;
   /** True while UI elements (sliders, formula drags) own the pointer. */
   uiBusy(): boolean;
 }
@@ -220,6 +245,8 @@ export interface Mode {
   palette(): PaletteItem[];
   place(itemId: string, clientX: number, clientY: number): void;
   presets(): PresetSpec[];
+  /** The "how to use" steps, in the order they are suggested. */
+  guide(): GuideStep[];
   loadPreset(id: string): void;
   serialize(): unknown;
   deserialize(state: unknown): void;

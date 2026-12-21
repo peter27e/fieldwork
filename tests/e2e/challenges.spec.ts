@@ -27,7 +27,7 @@ async function solve(page: import('@playwright/test').Page, id: string, edit: st
 test.describe('challenges are solvable', () => {
   test.beforeEach(async ({ page }) => {
     await open(page);
-    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => localStorage.removeItem('fieldwork.vectors.passed'));
     await enterVectors(page);
   });
 

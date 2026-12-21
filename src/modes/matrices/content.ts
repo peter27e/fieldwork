@@ -1,7 +1,16 @@
-import type { InfoContent } from '../mode';
+import type { GuideStep, InfoContent } from '../mode';
 import type { Lattice } from './matricesView';
 
 // String.raw keeps TeX backslashes as written (\vec x stays \vec x).
+
+export const MATRICES_GUIDE: GuideStep[] = [
+  { id: 'look', on: ['look'], title: 'Look around', text: 'Drag empty space to turn the view, scroll to zoom. The right button slides it.' },
+  { id: 'tip', on: ['tip'], title: 'Bend space', text: 'Drag the ball at the tip of a coloured arrow. The three arrows are the columns of A, and space follows them.' },
+  { id: 'number', on: ['number'], title: 'Change a number', text: 'Drag a number in the formula sideways, or type one into the grid under Controls.' },
+  { id: 'reset', on: ['reset'], title: 'Play the map', text: 'Press [R]. Every matrix is the same three moves: rotate, stretch, rotate.' },
+  { id: 'object', on: ['object'], title: 'Place an object', text: 'Drag a shape from the left bar into the scene, or press [1] to [4]. It shows up where A sends it.' },
+  { id: 'reading', on: ['reading'], title: 'Turn it into a flow', text: 'Press [V]. Now A gives each point a velocity, and particles follow it. The spiral under Presets shows it best.' },
+];
 
 export const MATRICES_INFO: InfoContent = {
   title: 'Space as clay',

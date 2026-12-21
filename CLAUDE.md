@@ -50,6 +50,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   outside they are exactly Coulomb / μ₀I/(2πρ); this keeps fields finite without fake softening.
 - Boris pusher is relativistic with adjustable c so "What if c?" works; dt < 0 runs it backwards exactly.
 - PWA / service worker deferred to the polish milestone.
+- Every mode supplies `guide()` steps (the "how to use" card); the app ticks them through `ctx.did(...)`.
 - Sound deferred to the polish milestone (listed there in PROMPT.md).
 - Vectors stretch goal (2D potential flow) deferred; not part of milestone 1.
 - Vectors time: dt = 0.25 natural units ≈ 8.34 ps, 3000 steps per real second at 1× (≈ 25 ns/s).

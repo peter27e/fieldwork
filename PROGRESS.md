@@ -398,6 +398,14 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   e2e matrices + formula + slider 11/11.
 - Checks: typecheck clean; `npm test` 388/388 (43 files); build ok; `npm run test:gpu` 68/68 (14 s); `npm run test:e2e` 42/42 (10.4 min with 2 workers).
 
+### 2026-12-21, "How to use" guide (Matrices and Vectors)
+- A card with six steps per mode that tick when the user really does them (`ctx.did(action)`; `GuideProgress` in `src/ui/guide.ts`).
+  Opens by itself on the first visit (closing or finishing stores `fieldwork.guide.seen`), `G` or the top-bar button reopens it
+  (a finished guide starts over), and it shares its place with the explanation panel. Camera use counts only if the camera really
+  moved (`src/render/orbitUse.ts`). The `?` overlay now says: drag empty space orbits, right drag slides.
+- Review: guide texts checked against the code (keys 1-6, V, R, B, Shift); progress survives undo/redo re-attach; no bug found.
+- Checks: typecheck clean; `npm test` 394/394 (44 files, 1.8 s); build ok; `npm run test:gpu` 68/68 (13 s); `npm run test:e2e` 45/45 (12.0 min, 2 workers).
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -434,11 +442,11 @@ Decisions taken while you were away that you should check.
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
   `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
   `resources.ts` (GPU resource tracker).
-- `src/ui/`: `modeUI.ts` (all panels), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
+- `src/ui/`: `modeUI.ts` (all panels), `guide.ts` (guide progress, seen flag), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
 - `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
 - `src/modes/matrices/sim/`: `MatricesSim` (headless: chain, flow particles, flow map, analysis, five challenges, save/load) and `model.ts` (scene types, presets, challenges).
 - `src/modes/matrices/`: `matricesMode.ts` (adapter: camera, pointer, UI, both readings), `matricesView.ts` (`MatricesView`, one `THREE.Group`),
-  `pick.ts` (ray picking), `colors.ts`, `content.ts` (explanation texts). `src/ui/matrixInput.ts`: the 3 × 3 grid. `src/render/regionRoot.ts`: region placement and ray helpers shared with Vectors.
+  `pick.ts` (ray picking), `colors.ts`, `content.ts` (explanation and guide texts). `src/ui/matrixInput.ts`: the 3 × 3 grid. `src/render/orbitUse.ts`: camera-use detection for the guide. `src/render/regionRoot.ts`: region placement and ray helpers shared with Vectors.
 - `src/modes/home/`: home screen (`home.ts`) and the six live portal previews (`previews.ts`).
 - `src/modes/vectors/`: Vectors mode.
   - `sim/`: the simulation with no view, imports only `src/physics/` (layering test).
@@ -484,6 +492,7 @@ Decisions taken while you were away that you should check.
   `VectorsView` that is one `THREE.Group`, and quality passed in as `VectorsDetail`; layering rule for
   `src/modes/*/sim/`; checked against the old version and reviewed.
 - Matrices mode (2026-12-21): view, mode, UI, five challenges, tests; tried by the user, formula drag bug fixed, waiting for their OK.
+- "How to use" guide in Matrices and Vectors (2026-12-21): six steps per mode, ticked by real use, `G` reopens.
 - Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
