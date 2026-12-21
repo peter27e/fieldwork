@@ -919,6 +919,12 @@ select.quality {
   scrollbar-width: none;
 }
 
+/* KaTeX ends every matrix, fraction and subscript with an invisible strut for its depth, which lies on
+   top of the lower rows and would take their hover and drag. */
+.formula .vlist-r + .vlist-r {
+  pointer-events: none;
+}
+
 .formula [data-term] {
   cursor: help;
   border-radius: 2px;

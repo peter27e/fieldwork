@@ -76,15 +76,23 @@ test('typing into the matrix: numbers are taken, anything else is refused with t
   await expect(cell).toHaveValue('−0.750');
 });
 
-test('dragging a number in the formula changes the scene', async ({ page }) => {
-  await fw(page, (f) => f.preset('identity'));
-  const n = page.locator('[data-param="a-0-1-0"]').first();
-  const b = (await n.boundingBox())!;
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(b.x + b.width / 2 + 50, b.y + b.height / 2, { steps: 3 });
-  await page.mouse.up();
-  expect((await state(page)).factors[0]![3]).toBeCloseTo(1, 5); // 50 px of 300 px over a range of 6
+test('each of the nine numbers in the formula can be dragged, over its whole height', async ({ page }) => {
+  for (let i = 0; i < 9; i++) {
+    await fw(page, (f) => f.preset('identity'));
+    const n = page.locator(`[data-param="a-0-${Math.floor(i / 3)}-${i % 3}"]`).first();
+    const b = (await n.boundingBox())!;
+    const x = b.x + b.width / 2;
+    // near the lower edge: KaTeX lays an invisible strut over the lower part of a matrix
+    const y = b.y + 0.9 * b.height;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 50, y, { steps: 3 });
+    await page.mouse.up();
+    const expected = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    expected[i]! += 1; // 50 px of 300 px over a range of 6
+    const A = (await state(page)).factors[0]!;
+    A.forEach((v, k) => expect(v, `entry ${k} after dragging entry ${i}`).toBeCloseTo(expected[k]!, 5));
+  }
 });
 
 test('a flattened image cannot be dragged back, and says why', async ({ page }) => {
