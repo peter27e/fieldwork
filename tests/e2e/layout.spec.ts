@@ -1,0 +1,77 @@
+import { expect, test, type Page } from '@playwright/test';
+import { enterMode, open } from './helpers';
+
+test.describe.configure({ mode: 'parallel' });
+
+const PRESETS = {
+  vectors: ['dipole', 'gauss', 'wires', 'cyclotron', 'exb', 'trap', 'quadrupole', 'empty'],
+  matrices: ['identity', 'shear', 'stretch', 'rotation', 'reflection', 'flatten', 'noncommuting', 'spiral', 'saddle'],
+};
+/** Common laptop and desktop windows, and one narrow one where the bar no longer fits beside the formula. */
+const WIDTHS = [1100, 1280, 1366, 1440, 1536, 1680, 1920];
+
+type Box = { left: number; right: number; top: number; bottom: number };
+const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info', Box | null>> =>
+  page.evaluate(() => {
+    const box = (sel: string): Box | null => {
+      const el = document.querySelector(sel);
+      if (!el || (el as HTMLElement).offsetParent === null) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    };
+    return { formula: box('.formula'), bar: box('.timebar'), column: box('.right'), info: box('.info') };
+  });
+/** Two boxes overlap when they share more than a pixel in both directions. */
+const overlap = (a: Box | null, b: Box | null): boolean =>
+  !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+
+for (const mode of ['vectors', 'matrices'] as const) {
+  test(`${mode}: the playback bar, the formula panel and the right column never cover each other`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    await enterMode(page, mode);
+    for (const preset of PRESETS[mode]) {
+      await page.evaluate((p) => (window as unknown as { __fieldwork: { preset(id: string): void } }).__fieldwork.preset(p), preset);
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        // the layout follows within one slow tick (0.1 s)
+        await expect
+          .poll(async () => {
+            const b = await boxes(page);
+            const clash = [
+              overlap(b.formula, b.bar) && 'formula/bar',
+              overlap(b.bar, b.column) && 'bar/column',
+              overlap(b.formula, b.column) && 'formula/column',
+              b.bar && (b.bar.left < 0 || b.bar.right > width) && 'bar outside the window',
+            ].filter(Boolean);
+            return clash.join(', ');
+          }, { message: `${preset} at ${width} px`, timeout: 2000 })
+          .toBe('');
+      }
+    }
+    // the explanation card sits above the formula panel and must not hide the bar either, even when narrow
+    await page.keyboard.press('i');
+    for (const width of [1100, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(async () => { const b = await boxes(page); return overlap(b.info, b.bar); }, { message: `info at ${width} px`, timeout: 2000 }).toBe(false);
+    }
+  });
+}
+
+test('the bar and formula keep clear with the rail hidden and survive collapsing the interface', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  await enterMode(page, 'matrices');
+  await page.evaluate(() => ((document.querySelector('.rail') as HTMLElement).style.display = 'none'));
+  await expect
+    .poll(async () => { const b = await boxes(page); return overlap(b.formula, b.bar) || overlap(b.bar, b.column) || overlap(b.formula, b.column); }, { timeout: 2000 })
+    .toBe(false);
+  await page.evaluate(() => document.querySelector('#ui')!.classList.toggle('collapsed', true));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector('#ui')!.classList.toggle('collapsed', false));
+  await expect
+    .poll(async () => { const b = await boxes(page); return overlap(b.formula, b.bar) || overlap(b.bar, b.column); }, { timeout: 2000 })
+    .toBe(false);
+});

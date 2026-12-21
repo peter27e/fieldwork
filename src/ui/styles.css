@@ -896,7 +896,8 @@ select.quality {
   position: absolute;
   left: 72px;
   bottom: 12px;
-  max-width: min(600px, calc(100vw - var(--right) - 520px));
+  /* max-width is set by layoutBottom() in modeUI.ts, which keeps room for the playback bar */
+  max-width: 600px;
   min-width: 360px;
   /* above the info panel, so the term note floating over the panel's top edge is not hidden by it */
   z-index: 1;

@@ -741,8 +741,50 @@ export class ModeUI {
     if (!this.probeOn) this.probeEl.style.display = 'none';
   }
 
+  /** True while the formula panel sits above the playback bar because the window is too narrow for both side by side. */
+  private stacked = false;
+
+  /**
+   * Places the playback bar and the formula panel along the bottom edge so that neither covers the other or the
+   * right column. The bar stays in the middle of the window when there is room; otherwise it moves into the
+   * space between the formula panel and the column, and the formula panel gives up width for it (not below
+   * its 360 px minimum). Only in a window too narrow even for that does the formula panel move up above the bar.
+   */
+  private layoutBottom(): void {
+    // collapsed UI: every region is display:none and measures 0, which would be read as "all the room there is"
+    if (this.root.closest('.collapsed')) return;
+    const GAP = 12;
+    /** where the formula panel starts (styles.css), whether or not the rail is shown */
+    const FORMULA_LEFT = 72;
+    const vw = this.root.clientWidth || window.innerWidth;
+    const left = this.rail.getBoundingClientRect().width > 0 ? 72 : 12;
+    const column = this.right.getBoundingClientRect();
+    const end = column.width > 0 ? column.left - GAP : vw - GAP;
+    const bw = this.timebar.offsetWidth;
+    let formulaRight = left - GAP;
+    if (this.showFormula) {
+      const room = end - bw - GAP - FORMULA_LEFT;
+      const max = `${Math.round(Math.max(360, Math.min(600, room)))}px`;
+      if (this.formula.style.maxWidth !== max) this.formula.style.maxWidth = max;
+      const f = this.formula.getBoundingClientRect();
+      formulaRight = f.right;
+    }
+    const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+    const lo = formulaRight + GAP + bw / 2;
+    const hi = end - bw / 2;
+    this.stacked = this.showFormula && lo > hi;
+    const x = this.stacked ? clamp(vw / 2, left + bw / 2, hi) : clamp(vw / 2, lo, hi);
+    const pos = `${Math.round(x)}px`;
+    const bottom = this.stacked ? `${12 + this.timebar.offsetHeight + 8}px` : '';
+    if (this.timebar.style.left !== pos) this.timebar.style.left = pos;
+    if (this.formula.style.bottom !== bottom) this.formula.style.bottom = bottom;
+  }
+
   private layoutInfo(): void {
-    const fh = this.showFormula ? this.formula.getBoundingClientRect().height + 20 : 12;
+    this.layoutBottom();
+    // the cards above the formula panel leave room for it, and for the playback bar when the formula sits on it
+    const lift = this.stacked ? this.timebar.offsetHeight + 8 : 0;
+    const fh = (this.showFormula ? this.formula.getBoundingClientRect().height + 20 : 12) + lift;
     const railH = this.rail.getBoundingClientRect();
     for (const el of [this.info, this.guide]) {
       el.style.setProperty('--formula-h', `${fh}px`);
@@ -904,8 +946,9 @@ export class ModeUI {
     if (JSON.stringify(m.legends()) !== this.legendKey) this.buildLegend();
     this.refreshFormula();
     this.refreshBadge();
-    // the formula panel below them can change its height at any time (a second matrix, a window resize)
+    // the formula panel can change its size at any time (a second matrix, a longer number, a window resize)
     if (this.showGuide || this.showInfo) this.layoutInfo();
+    else this.layoutBottom();
     if (this.challengeProgressEl) {
       this.challengeProgressEl.textContent = m.challengeStatus().progress;
       if (this.revealProgress) this.challengeProgressEl.scrollIntoView({ block: 'nearest' });
