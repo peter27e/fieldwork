@@ -1,0 +1,61 @@
+import { expect, test, type Page } from '@playwright/test';
+import { fw, open, watchConsole } from './helpers';
+
+test.describe.configure({ mode: 'parallel' });
+
+/** The labels of the scene that can be seen, clipping and opacity included, with their centres on the screen. */
+const labels = (page: Page) =>
+  page.evaluate(() => {
+    const host = document.getElementById('scene-overlay')!;
+    const shown = [...host.querySelectorAll<HTMLElement>('.scene-label')].filter((e) => e.style.display !== 'none');
+    return shown.map((e) => {
+      const r = e.getBoundingClientRect();
+      const x = r.x + r.width / 2;
+      const y = r.y + r.height / 2;
+      // a hit test respects clip-path; the labels normally let the pointer through
+      e.style.pointerEvents = 'auto';
+      const hit = document.elementsFromPoint(x, y).some((q) => q === e || e.contains(q));
+      e.style.pointerEvents = '';
+      return { text: e.textContent, x, y, visible: hit && Number(getComputedStyle(host).opacity) > 0 };
+    });
+  });
+
+for (const id of ['vectors', 'matrices']) {
+  test(`${id}: labels are only visible through the portal while flying in and out`, async ({ page }) => {
+    const problems = watchConsole(page);
+    await page.clock.install(); // the flight takes 1.35 s; a stopped clock lets us look at exact moments of it
+    await open(page);
+    await fw(page, (f) => f.quality('low'));
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    // The portal as the home screen shows it: radius 0.8 at distance 10.5 with a 38° camera; its caption
+    // hangs 0.96 below the centre (home.ts). Early in the flight the eased camera has hardly moved.
+    const unit = 900 / (2 * 10.5 * Math.tan((19 * Math.PI) / 180));
+    const at = await page.locator('.portal-label').nth(id === 'vectors' ? 0 : 1).evaluate((e: HTMLElement) => ({ x: parseFloat(e.style.left), y: parseFloat(e.style.top) }));
+    const outside = (l: { x: number; y: number }) => Math.hypot(l.x - at.x, l.y - (at.y - 0.96 * unit)) > 0.8 * unit + 12;
+    const leaking = async () => (await labels(page)).filter((l) => l.visible && outside(l)).map((l) => l.text);
+
+    await page.evaluate((m) => (window as unknown as { __fieldwork: { enter(x: string): void } }).__fieldwork.enter(m), id);
+    await page.clock.fastForward(250);
+    expect(await fw(page, (f) => f.state())).toBe('flying-in');
+    await page.screenshot({ path: `shots/fly-${id}-in-1.png` });
+    expect((await labels(page)).filter(outside).length, 'the scene has labels outside the portal').toBeGreaterThan(0);
+    expect(await leaking()).toEqual([]);
+    for (const [i, ms] of [350, 150, 200].entries()) {
+      await page.clock.fastForward(ms);
+      await page.screenshot({ path: `shots/fly-${id}-in-${i + 2}.png` });
+    }
+    await page.clock.fastForward(1000);
+    expect(await fw(page, (f) => f.state())).toBe('mode');
+    await page.clock.fastForward(50);
+    expect((await labels(page)).filter((l) => !l.visible)).toEqual([]);
+
+    await fw(page, (f) => f.home());
+    await page.clock.fastForward(600);
+    await page.screenshot({ path: `shots/fly-${id}-out-1.png` });
+    await page.clock.fastForward(550);
+    expect(await fw(page, (f) => f.state())).toBe('flying-out');
+    await page.screenshot({ path: `shots/fly-${id}-out-2.png` });
+    expect(await leaking()).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}

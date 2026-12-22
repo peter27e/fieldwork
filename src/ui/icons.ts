@@ -18,6 +18,7 @@ export const ICONS = {
   load: svg('<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19h14"/>'),
   info: svg('<circle cx="12" cy="12" r="8"/><path d="M12 11v6M12 7.5v.5"/>'),
   help: svg('<circle cx="12" cy="12" r="8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 16.5v.5"/>'),
+  guide: svg('<path d="M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15M12 7.5h8M12 16.5h8"/>'),
   sigma: svg('<path d="M17 5H7l6 7-6 7h10"/>'),
   probe: svg('<circle cx="11" cy="11" r="5"/><path d="M15 15l5 5"/>'),
   home: svg('<path d="M4 11l8-6 8 6M6 10v9h12v-9"/>'),

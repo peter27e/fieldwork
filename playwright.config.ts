@@ -8,7 +8,9 @@ export default defineConfig({
   testMatch: ['gpu/**/*.spec.ts', 'e2e/**/*.spec.ts'],
   timeout: 120_000,
   fullyParallel: false,
-  workers: 1,
+  // Files run side by side (and the tests of a file that asks for it). One headless page, rendering in
+  // software, was measured at about 3.8 cores, so two fill an 8-core machine; more only slows each down.
+  workers: 2,
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${PORT}`,

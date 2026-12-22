@@ -1,4 +1,4 @@
-import type { InfoContent } from '../mode';
+import type { GuideStep, InfoContent } from '../mode';
 
 // String.raw keeps TeX backslashes as written (\vec E stays \vec E).
 
@@ -108,6 +108,15 @@ export const TERM_NOTES: Record<string, string> = {
   circulation: 'The circulation of the magnetic field: the sum of B along the loop, going once around.',
   'i-enc': 'The net current passing through the loop, with the right-hand rule fixing which direction counts as positive.',
 };
+
+export const VECTORS_GUIDE: GuideStep[] = [
+  { id: 'look', on: ['look'], title: 'Look around', text: 'Drag empty space to turn the view, scroll to zoom. The right button slides it.' },
+  { id: 'charge', on: ['charge'], title: 'Place a charge', text: 'Drag +q from the left bar into the scene, or press [1]. The field lines rearrange at once.' },
+  { id: 'move', on: ['move'], title: 'Move it', text: 'Drag the charge. Hold [Shift] to move it up and down.' },
+  { id: 'strength', on: ['slider', 'number'], title: 'Change its strength', text: 'It is still selected: drag its Charge slider under Controls. Below zero, its field turns around.' },
+  { id: 'particle', on: ['particle'], title: 'Launch an electron', text: 'Point at the scene and press [6]. It feels the fields and draws its path. Drag its white handle to aim it.' },
+  { id: 'reverse', on: ['reverse'], title: 'Run time backwards', text: 'Press [B]: the electron goes back along its own path. [B] again runs forward, [R] starts over.' },
+];
 
 export const CHALLENGE_TEXT: Record<string, { title: string; goal: string; hint: string }> = {
   gate: {

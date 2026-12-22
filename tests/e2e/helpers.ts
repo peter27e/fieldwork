@@ -42,7 +42,9 @@ export function watchConsole(page: Page): string[] {
   return problems;
 }
 
-export async function open(page: Page, hash = ''): Promise<void> {
+/** Open the app as someone who has closed the guides, so they cover nothing; `newUser` leaves them on. */
+export async function open(page: Page, hash = '', { newUser = false } = {}): Promise<void> {
+  if (!newUser) await page.addInitScript(() => localStorage.setItem('fieldwork.guide.seen', '["vectors","matrices"]'));
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => !!(window as unknown as { __fieldwork?: unknown }).__fieldwork);
 }
@@ -55,7 +57,21 @@ export async function fw<T>(page: Page, fn: (f: FW) => T): Promise<T> {
   return page.evaluate(`(${fn.toString()})(window.__fieldwork)`) as Promise<T>;
 }
 
-export async function enterVectors(page: Page): Promise<void> {
-  await fw(page, (f) => f.enter('vectors'));
+export async function enterMode(page: Page, id: string): Promise<void> {
+  await page.evaluate((m) => (window as unknown as { __fieldwork: FW }).__fieldwork.enter(m), id);
   await waitState(page, 'mode');
+}
+
+export const enterVectors = (page: Page): Promise<void> => enterMode(page, 'vectors');
+
+/** Take `n` exact simulation steps (pauses the clock), in batches so that no frame has to take them all. */
+export async function stepBy(page: Page, n: number, batch = 400): Promise<void> {
+  for (let done = 0; done < n; done += batch) {
+    await page.evaluate((k) => {
+      const c = (window as unknown as { __fieldwork: FW }).__fieldwork.clock;
+      c.paused.value = true;
+      for (let i = 0; i < k; i++) c.singleStep();
+      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, Math.min(batch, n - done));
+  }
 }

@@ -76,12 +76,13 @@ export class Home {
     private post: Post,
     uiRoot: HTMLElement,
     private onEnter: (id: ModeId) => void,
+    onLearn: () => void,
   ) {
     this.dom = h(
       'div.home-ui',
       {},
-      h('div.home-title', {}, h('h1', {}, 'FIELDWORK'), h('p', {}, 'six live equations · act on them and watch them answer')),
-      h('div.home-foot', {}, 'hover a portal to play with it · click to fly in · ? for shortcuts'),
+      h('div.home-title', {}, h('h1', {}, 'FIELDWORK'), h('p', {}, 'six live equations · act on them and watch them answer'), h('button.home-learn', { title: 'What this is and how to read it (L)', onclick: onLearn }, 'Learn')),
+      h('div.home-foot', {}, 'hover a portal to play with it · click to fly in · L to learn · ? for shortcuts'),
     );
     uiRoot.append(this.dom);
     this.buildStars();
@@ -323,6 +324,26 @@ export class Home {
       this.camera.lookAt(0, 0, 0);
     }
     this.placeLabels();
+  }
+
+  /**
+   * What the flying portal shows of the mode right now: its outline on the screen (a CSS `clip-path`)
+   * and how far the mode has faded in. For HTML that belongs to the mode's scene but lies above the
+   * canvas, where the portal cannot cover it. Null when nothing is flying.
+   */
+  portalWindow(): { clip: string; opacity: number } | null {
+    if (!this.flight) return null;
+    const { center, mat } = this.flight.portal;
+    this.camera.updateMatrixWorld();
+    const v = new THREE.Vector3();
+    const rim: string[] = [];
+    const n = 64; // the polygon stays within 0.12 % of the circle's radius
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      v.set(center.x + Math.cos(a) * PORTAL_R, center.y + Math.sin(a) * PORTAL_R, center.z).project(this.camera);
+      rim.push(`${(((v.x + 1) / 2) * this.width).toFixed(1)}px ${(((1 - v.y) / 2) * this.height).toFixed(1)}px`);
+    }
+    return { clip: `polygon(${rim.join(',')})`, opacity: mat.uniforms.uMix!.value as number };
   }
 
   private placeLabels(): void {

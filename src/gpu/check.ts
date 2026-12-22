@@ -291,7 +291,7 @@ async function run(): Promise<GpuCheckResult> {
     grid: {
       size: GRID_CASE.size,
       identity: renderGrid(renderer, [0, 0, 0], 1),
-      moved: renderGrid(renderer, GRID_CASE.moved.center, GRID_CASE.moved.worldPerCm),
+      moved: renderGrid(renderer, GRID_CASE.moved.center, GRID_CASE.moved.worldPerUnit),
     },
   };
 }

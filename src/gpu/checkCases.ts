@@ -300,5 +300,5 @@ export const GRID_CASE = {
   size: 96,
   halfSize: 12,
   camera: { pos: [15, 13, 19] as Vec3, target: [0, 0, 0] as Vec3, fov: 42, near: 0.05, far: 400 },
-  moved: { center: [40, -3, -25] as Vec3, worldPerCm: 0.5 },
+  moved: { center: [40, -3, -25] as Vec3, worldPerUnit: 0.5 },
 };

@@ -50,6 +50,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   outside they are exactly Coulomb / μ₀I/(2πρ); this keeps fields finite without fake softening.
 - Boris pusher is relativistic with adjustable c so "What if c?" works; dt < 0 runs it backwards exactly.
 - PWA / service worker deferred to the polish milestone.
+- Every mode supplies `guide()` steps (the "how to use" card); the app ticks them through `ctx.did(...)`.
 - Sound deferred to the polish milestone (listed there in PROMPT.md).
 - Vectors stretch goal (2D potential flow) deferred; not part of milestone 1.
 - Vectors time: dt = 0.25 natural units ≈ 8.34 ps, 3000 steps per real second at 1× (≈ 25 ns/s).
@@ -63,7 +64,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   a reflection, so it can be played as rotate, stretch, rotate; the spiral challenge is judged by
   all Re λ < 0 and a complex pair (`flowKind`). API in `docs/contracts/milestone2-physics.md`.
 - Vectors is split for VISION.md: `VectorsSim` (`sim/vectorsSim.ts`) runs headless in a `Region`
-  (centre, half-size in cm, `worldPerCm` as a named visual scale); `VectorsView` is a `THREE.Group`
+  (`src/physics/core/region.ts`: centre, half-size in the local unit, `worldPerUnit` as a named visual scale); `VectorsView` is a `THREE.Group`
   placed by the region that only reads the sim; `VectorsMode` owns camera, orbit controls, worker,
   pointer, selection and UI, and passes quality in as `VectorsDetail`. Later modes follow this pattern.
 - Game engine: `docs/plans/game-engine-blueprint.md` (the user's decisions in its section 7). For milestone 2
@@ -71,10 +72,16 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   from the sim (`view.sync(sim)`), so no GPU glue stays in a mode (Vectors too); no worker for Matrices;
   a Node test runs two sims in two regions. Leaning WebGPU: the Matrices view uses built-in materials
   only, no new GLSL, until the WebGPU call is made (before milestone 3).
+- Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
+  transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
+  Five challenges: match, spiral, mirror, flatten, commute.
+- Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow
 - Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second
   agent implements the solvers without touching the tests. Integration, UI and review stay in the main session.
+- While the usage budget is low (user, 2026-12-20): the main session writes everything important (tests,
+  solvers, integration); one Sonnet agent reviews it, runs the tests, updates PROGRESS.md and commits.
 - Debug hook in the running app: `window.__fieldwork` (enter/home/preset/challenge/serialize/memory …),
   used by the Playwright specs.
 

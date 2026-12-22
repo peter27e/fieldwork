@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DT, VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
-import { SANDBOX_REGION, toLocal, toWorld, type Region } from '../../src/modes/vectors/sim/region';
+import { DT, SANDBOX_REGION, VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
+import { toLocal, toWorld, type Region } from '../../src/physics/core/region';
 import { MAX_CHARGES, type VObject } from '../../src/modes/vectors/sim/model';
 import { electricField, electricPotential, magneticField } from '../../src/physics/vectors/fields';
 import type { Vec3 } from '../../src/physics/core/vec3';
@@ -81,7 +81,7 @@ describe('VectorsSim, headless', () => {
  * local cm around its own origin; the region maps that cube into the world.
  */
 describe('VectorsSim region', () => {
-  const r: Region = { center: [100, 0, -50], halfSize: 12, worldPerCm: 0.01 };
+  const r: Region = { center: [100, 0, -50], halfSize: 12, worldPerUnit: 0.01 };
   // 100.05 is stored with an error ≤ ½ ulp(100) ≈ 7.1e-15; dividing by 0.01 scales it to ≈ 7.1e-13
   // (plus a few ulp of the result). toBeCloseTo(x, 10) allows 5e-11.
   it('toLocal and toWorld map the region', () => {
@@ -113,7 +113,7 @@ describe('VectorsSim region', () => {
   });
 
   it("a particle stops at the region's edge", () => {
-    const sim = new VectorsSim({ center: [0, 0, 0], halfSize: 2, worldPerCm: 1 });
+    const sim = new VectorsSim({ center: [0, 0, 0], halfSize: 2, worldPerUnit: 1 });
     sim.load([{ kind: 'particle', id: 'e', pos: [0, 0, 0], dir: [1, 0, 0], speed: 0.1, species: 'electron' }]);
     // no fields: x = 0.1·c·t with c = 1, so |x| > 2 after ⌈2 / (0.1·DT)⌉ = 80 steps (± 1 for rounding at the edge)
     const expected = Math.ceil(2 / (0.1 * DT));

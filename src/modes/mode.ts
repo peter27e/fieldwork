@@ -52,10 +52,33 @@ export interface ChoiceSpec {
   hint?: string;
 }
 
+/** A 3 × 3 matrix edited in place: type into a cell, drag it sideways, or use the arrow keys. */
+export interface MatrixSpec {
+  id: string;
+  label: string;
+  /**
+   * The nine entries, row by row. `min` and `max` bound dragging and arrow keys only; a typed number is
+   * passed to `set` as it is (NaN if it is not a number), and the mode accepts or refuses it.
+   */
+  entries: ParamSpec[];
+  /** Header and colour of each column. */
+  columns: { label: string; color: string }[];
+}
+
+/** A one-shot button in a group. The mode records its own undo step. */
+export interface ActionSpec {
+  id: string;
+  label: string;
+  hint?: string;
+  run(): void;
+}
+
 export interface ParamGroup {
   id: string;
   title: string;
   params: ParamSpec[];
+  matrices?: MatrixSpec[];
+  actions?: ActionSpec[];
   toggles?: ToggleSpec[];
   choices?: ChoiceSpec[];
   /** Constants of nature, shown in the "What if?" panel. */
@@ -139,6 +162,29 @@ export interface ChallengeSpec {
   hint: string;
 }
 
+/** Things a user can do that tick a step of the "how to use" guide. */
+export type GuideAction =
+  | 'look'
+  | 'charge'
+  | 'particle'
+  | 'move'
+  | 'slider'
+  | 'number'
+  | 'reverse'
+  | 'tip'
+  | 'reset'
+  | 'reading'
+  | 'object';
+
+export interface GuideStep {
+  id: string;
+  /** Any of these ticks the step. */
+  on: GuideAction[];
+  title: string;
+  /** One or two short sentences. `[R]` is drawn as a key. */
+  text: string;
+}
+
 export interface ChallengeStatus {
   active: string | null;
   passed: Set<string>;
@@ -167,6 +213,8 @@ export interface ModeContext {
   /** Record an undo step after the user changed something. */
   commit(label: string): void;
   toast(message: string): void;
+  /** Tell the "how to use" guide what the user just did. */
+  did(action: GuideAction): void;
   /** True while UI elements (sliders, formula drags) own the pointer. */
   uiBusy(): boolean;
 }
@@ -197,6 +245,8 @@ export interface Mode {
   palette(): PaletteItem[];
   place(itemId: string, clientX: number, clientY: number): void;
   presets(): PresetSpec[];
+  /** The "how to use" steps, in the order they are suggested. */
+  guide(): GuideStep[];
   loadPreset(id: string): void;
   serialize(): unknown;
   deserialize(state: unknown): void;

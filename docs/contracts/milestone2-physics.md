@@ -82,10 +82,12 @@ shown when it occurs.
 ```ts
 export interface Svd3 { U: Mat3; sigma: Vec3; V: Mat3; reflection: boolean } // reflection := σ₃ < 0
 export function svd3(A: Mat3): Svd3;
-/** The SVD played as a path, s ∈ [0, 3]: s ∈ [0, 1] rotates by Vᵀ (axis-angle, uniform speed),
+/** The SVD played as a path, s ∈ [0, 3] (outside values are clamped): s ∈ [0, 1] rotates by Vᵀ (axis-angle, uniform speed),
  *  s ∈ [1, 2] stretches linearly from I to Σ, s ∈ [2, 3] rotates by U. pathSvd(svd, 0) = I,
  *  pathSvd(svd, 3) = A; the three stages compose as U(s)·Σ(s)·Vᵀ(s). */
 export function svdPath(svd: Svd3, s: number, out?: Mat3): Mat3;
+/** A⁻¹ = V·Σ⁻¹·Uᵀ, or null when |σ₃| ≤ minRcond·σ₁ (A flattens space to working precision). */
+export function inverse3(A: Mat3, minRcond?: number): Mat3 | null; // default 1e-12
 ```
 Required accuracy (e.g. one-sided Jacobi, not the eigenvalues of AᵀA, which lose small σ):
 ‖A − U·Σ·Vᵀ‖_F, ‖UᵀU − I‖_F and ‖VᵀV − I‖_F near ε·‖A‖_F (resp. ε); σ₁·σ₂·σ₃ = det A to the same order.
