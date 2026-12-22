@@ -245,7 +245,8 @@ describe('wave lab: saves', () => {
   });
 });
 
-describe('wave lab: challenges', () => {
+// the solver in float64 on the CPU: 2 s a test when the computer is idle, several times that when browser tests run beside it
+describe('wave lab: challenges', { timeout: 30_000 }, () => {
   const thin = (value: number, width: number): Shape => ({ kind: 'rect', x0: 0, y0: -SHEET / 2, x1: width, y1: SHEET / 2, value });
   const play = async (id: string, change: (s: WaveSim) => void, time: number, n = 128): Promise<WaveSim> => {
     const s = make(n);

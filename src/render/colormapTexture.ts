@@ -51,3 +51,26 @@ export function sampleColormap(kind: ColormapKind, t: number, out: THREE.Color =
   const b = (lut[i * 3 + 2] ?? 0) * (1 - f) + (lut[j * 3 + 2] ?? 0) * f;
   return out.setRGB(r, g, b, THREE.SRGBColorSpace);
 }
+
+/**
+ * The cyclic map as a picture of the plane: the colour at an offset (x, y) from the middle belongs to the direction of (x, y). A shader that has
+ * a complex number z reads the colour of its phase at 0.5 + 0.45·z/max(|Re z|, |Im z|), without an arctangent.
+ */
+export function phaseTexture(n = 128): THREE.DataTexture {
+  const lut = colormapLUT('cyclic', 256);
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const turn = Math.atan2(j + 0.5 - n / 2, i + 0.5 - n / 2) / (2 * Math.PI);
+      const k = Math.round((turn + 1) * 256) % 256;
+      for (let c = 0; c < 3; c++) data[4 * (j * n + i) + c] = Math.round(lut[3 * k + c]! * 255);
+      data[4 * (j * n + i) + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}

@@ -20,3 +20,5 @@ export const HARTREE_EV = 27.211386245988;
 export const ATOMIC_TIME_FS = 0.024188843265857;
 /** |γ| of the electron, gₑ·μ_B/ħ, in rad/ns per mT. */
 export const GAMMA_E = ((G_ELECTRON * BOHR_MAGNETON) / HBAR) * 1e-12;
+/** Vacuum wavelength in nm of light whose photons have this energy (hartree): h·c/E, with h·c = 1239.841984 eV·nm. */
+export const wavelengthNm = (hartree: number): number => 1239.841984 / (hartree * HARTREE_EV);

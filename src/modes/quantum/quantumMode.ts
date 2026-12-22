@@ -1,6 +1,8 @@
 import { signal } from '../../ui/signals';
 import type { Mode, ModeContext, SceneInfo } from '../mode';
+import { AtomScene } from './atomScene';
 import type { QuantumScene, SceneHost } from './sceneBase';
+import { ATOM_PRESETS } from './sim/atomModel';
 import { WAVE_PRESETS } from './sim/waveModel';
 import { WaveScene } from './waveScene';
 
@@ -11,7 +13,10 @@ interface SceneEntry extends SceneInfo {
   open(host: SceneHost): QuantumScene;
 }
 
-const SCENES: SceneEntry[] = [{ id: 'waves', title: 'Wave lab', presets: Object.keys(WAVE_PRESETS), open: (h) => new WaveScene(h) }];
+const SCENES: SceneEntry[] = [
+  { id: 'waves', title: 'Wave lab', presets: Object.keys(WAVE_PRESETS), open: (h) => new WaveScene(h) },
+  { id: 'atoms', title: 'Atoms', presets: Object.keys(ATOM_PRESETS), open: (h) => new AtomScene(h) },
+];
 
 /** Quantum mode: several scenes, one of them open at a time. Everything but choosing the scene is the open scene's own work. */
 export class QuantumMode implements Mode {

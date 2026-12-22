@@ -4,10 +4,11 @@ import { MODES } from '../../src/modes/registry';
 import { START_CHAPTER } from '../../src/modes/home/learn';
 import { PRESET_ORDER as VECTORS_PRESETS } from '../../src/modes/vectors/sim/presets';
 import { PRESET_ORDER as MATRICES_PRESETS } from '../../src/modes/matrices/sim/model';
+import { ATOM_PRESET_ORDER } from '../../src/modes/quantum/sim/atomModel';
 import { WAVE_PRESET_ORDER } from '../../src/modes/quantum/sim/waveModel';
 
-/** The atoms and spin scenes are still to come; their pages already name the presets. */
-const QUANTUM_PRESETS = [...WAVE_PRESET_ORDER, 'beat', 'sterngerlach'];
+/** The spin scene is still to come; its page already names the preset. */
+const QUANTUM_PRESETS = [...WAVE_PRESET_ORDER, ...ATOM_PRESET_ORDER, 'sterngerlach'];
 const PRESETS: Record<string, string[]> = { vectors: VECTORS_PRESETS, matrices: MATRICES_PRESETS, quantum: QUANTUM_PRESETS };
 const chapters = [START_CHAPTER, ...MODES.flatMap((m) => m.learn ?? [])];
 

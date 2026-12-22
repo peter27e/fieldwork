@@ -11,6 +11,7 @@ import type {
 import { RUN_UNREADABLE } from '../mode';
 import type { QualityState } from '../../app/quality';
 import { EDGE_COLOR, HIT_COLOR, LOW_WALL_COLOR, WALL_COLOR, WELL_COLOR } from './colors';
+import { GLYPHS } from './glyphs';
 import { SceneBase, texNum, type QuantumScene, type SceneHost } from './sceneBase';
 import {
   CELL, DT, GRID, MAX_K, MAX_PACKETS, RESOLUTION_RANGE, SHEET, SIGMA_RANGE, STEPS_PER_SECOND, WAVE_CHALLENGES, WAVE_CHALLENGE_ORDER, WAVE_PRESETS,
@@ -29,17 +30,6 @@ const MAX_STEPS_PER_FRAME = 60;
 
 type Tool = 'look' | 'launch' | 'wall' | 'well' | 'erase';
 const TOOLS: Tool[] = ['look', 'launch', 'wall', 'well', 'erase'];
-
-const line = (d: string, extra = ''): string => `<svg viewBox="0 0 24 24"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>${extra}</svg>`;
-const GLYPHS: Record<Tool | 'measure' | 'repeat', string> = {
-  look: line('M3 12c3-5 6-7 9-7s6 2 9 7c-3 5-6 7-9 7s-6-2-9-7z', '<circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
-  launch: line('M3 12c1.5 0 1.5-5 3-5s1.5 10 3 10 1.5-5 3-5h8M17 9l3 3-3 3'),
-  wall: line('M4 19V8h16v11zM4 12h16M4 15.500h16M9 8v4M15 8v4M12 12v3.500M9 15.500V19M15 15.500V19'),
-  well: line('M3 7h4c1 0 1.500 1 2 4s1 6 3 6 2.500-3 3-6 1-4 2-4h4'),
-  erase: line('M8 19l-4-4 10-10 6 6-8 8zM9 10l6 6M12 19h8'),
-  measure: line('M12 3v5M12 16v5M3 12h5M16 12h5', '<circle cx="12" cy="12" r="2" fill="currentColor"/>'),
-  repeat: '<svg viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="6" r="1.4"/><circle cx="7" cy="12" r="1.400"/><circle cx="5.500" cy="17.500" r="1.400"/><circle cx="12" cy="4.500" r="1.400"/><circle cx="12.500" cy="10" r="1.400"/><circle cx="11.500" cy="15" r="1.400"/><circle cx="13" cy="19.500" r="1.400"/><circle cx="18" cy="7" r="1.400"/><circle cx="18.500" cy="13" r="1.400"/><circle cx="17.500" cy="18" r="1.400"/></g></svg>',
-};
 
 interface WaveSettings {
   /** Height of painted walls and depth of painted wells, eV. */

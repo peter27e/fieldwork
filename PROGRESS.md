@@ -137,6 +137,16 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
 - Browser tests for it are the next step; until then it stays on the branch.
 - Checks: `npm test` 614/614, typecheck clean.
 
+### 2026-12-22: Quantum, atoms (branch `quantum`)
+- `sim/atomSim.ts` (mixtures of up to four hydrogen states, closed form, runs in both directions; beats with the light they belong to; energy measurement;
+  looks drawn from |ψ|²), `atomView.ts`, `atomScene.ts`, `atomContent.ts`; new physics file `src/physics/quantum/atomSampling.ts` (contract extended).
+- How the cloud is drawn: an orbital is f(r, θ)·e^(imφ) with a real f, so one RGBA texture over (r, θ) holds four states (`sim/atomTable.ts`). The shader computes
+  ψ from it at every point of every line of sight. No 3D grid, so it stays smooth from up close. The cloud is drawn at half resolution, the cut face in full.
+- `tests/e2e/quantum-atoms.spec.ts` compares the GPU's picture of the cut face with the closed form: within 3 of 255 in each colour channel.
+- Traps: in TSL a branch written as `If(x, () => y.assign(…))` returns a node, which becomes a `return` of the shader; use braces. A render target is cleared with
+  the renderer's clear alpha, which is 1.
+- Measured at 1440 × 900, double resolution, on the M3 (another browser test running beside it): high 211 fps, ultra 84 fps, inside the cloud 93 and 58 fps.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -162,6 +172,8 @@ Decisions taken while you were away that you should check.
    - "Repeat" draws many runs from the present wave without collapsing it; "Measure" collapses it. The dots are cleared when walls, packet or edge change.
    - Challenges: tunnel 20 % beyond what a ball could do; trap 80 % for 43 fs with at least 0.3 eV; fringes with 300 dots and contrast 0.35.
    - Picture: brightness ∝ √|ψ|², the scale follows the largest value (shown in the checks), wall height drawn compressed.
+   - Atoms: every atom is magnified to the same size (a ruler gives the scale), time is slowed so that the fastest beat takes 5 s, at most four states in a mixture.
+     A fifth challenge that the brief does not name: "The red line" (make the atom swing at 656 nm). "Measure" finds the energy, "100 looks" the position.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.

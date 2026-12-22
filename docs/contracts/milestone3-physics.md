@@ -153,3 +153,11 @@ export function rabi(b0: number, b1: number, w: number, t: number): number;
 - Hydrogen: normalised and orthogonal by independent quadrature; ψ satisfies the Schrödinger equation (finite differences);
   dipole elements against known values (⟨1s|z|2p₀⟩ = 128√2/243); ⟨r⟩ = ½(3n² − l(l+1)).
 - Spin: precession at γB, Rabi's formula, unitarity, measurement statistics, repeated measurement gives the same result.
+
+## `src/physics/quantum/atomSampling.ts` (added for the atoms scene)
+- `profile(q, r, theta): number` is the real factor f of an orbital: ψ_nlm = f(r, θ)·e^(i·m·φ).
+- `class PositionSampler(components)`; `draw(t, rng): Vec3` gives one position with probability density |ψ(r, t)|², in Bohr radii. Method: pick a
+  component with probability |c|², draw r, θ and φ from that component alone, and accept with |ψ|²/(K·Σ|c_k|²·|ψ_k|²) for K components. By
+  Cauchy–Schwarz that is never above 1, so the accepted points follow |ψ|² exactly, up to the tables of r and θ (piecewise constant density: 2048
+  bins to r = 30·n, 1024 bins in cosθ).
+- `radiusHolding(components, share): number`: the radius of the ball in which the electron is found with probability `share`, averaged over time.
