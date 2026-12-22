@@ -133,3 +133,29 @@ test('experiments and questions: drag, use the keys, answer, and the page gets i
   await expect(page.locator('.learn .dstage')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test('an answer stays where it is when it is marked right or wrong', async ({ page }) => {
+  await open(page);
+  await fw(page, (f) => f.quality('low'));
+  await page.keyboard.press('l');
+  await page.locator('.learn .lnav button', { hasText: 'Arrows everywhere' }).click();
+  const q = page.locator('.learn .question').first();
+  await q.scrollIntoViewIfNeeded();
+  // measured from the question's own corner, so scrolling the page does not matter
+  const boxes = () =>
+    q.evaluate((e) => {
+      const o = e.getBoundingClientRect();
+      return [...e.querySelectorAll('.qopt, .qwhy')].map((x) => {
+        const r = x.getBoundingClientRect();
+        return { x: r.x - o.x, y: r.y - o.y, width: r.width };
+      });
+    });
+  const before = await boxes();
+  await q.locator('.qopt', { hasText: 'Up' }).click();
+  await expect(q.locator('.qwhy')).toContainText('Not quite');
+  expect(await boxes()).toEqual(before);
+  await q.locator('.qopt', { hasText: 'Down' }).click();
+  await expect(q.locator('.qwhy')).toContainText('Right');
+  await page.screenshot({ path: 'shots/learn-answered.png' });
+  expect(await boxes()).toEqual(before);
+});

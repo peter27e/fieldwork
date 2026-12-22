@@ -69,7 +69,7 @@ export class ModeUI {
   // regions
   private top = h('div.topbar.ui-region');
   private rail = h('div.rail.panel.ui-region');
-  private right = h('div.right.ui-region');
+  private right = h('div.side-column.ui-region');
   private tabsPanel = h('div.panel.tabs-panel');
   private tabsBar = h('div.tabs');
   private tabBody = h('div.tab-body');

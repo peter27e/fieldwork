@@ -19,7 +19,7 @@ const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info'
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
     };
-    return { formula: box('.formula'), bar: box('.timebar'), column: box('.right'), info: box('.info') };
+    return { formula: box('.formula'), bar: box('.timebar'), column: box('.side-column'), info: box('.info') };
   });
 /** Two boxes overlap when they share more than a pixel in both directions. */
 const overlap = (a: Box | null, b: Box | null): boolean =>

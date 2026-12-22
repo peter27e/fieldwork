@@ -375,7 +375,7 @@ select.quality {
 }
 
 /* ---------- right column ---------- */
-.right {
+.side-column {
   position: absolute;
   top: 52px;
   right: 12px;
@@ -387,7 +387,7 @@ select.quality {
   pointer-events: none;
 }
 
-.right > * {
+.side-column > * {
   pointer-events: auto;
 }
 

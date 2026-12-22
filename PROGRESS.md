@@ -424,6 +424,15 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   the first one solved again in the same visit (demos start fresh each time a page opens).
 - Checks: typecheck clean; `npm test` 422/422 (46 files, 1.9 s); build ok; `npm run test:gpu` 68/68 (13 s); `npm run test:e2e` 49 passed, 3 skipped (by design, incl. the picture retake), 12.3 min, 2 workers; no failures, no flaky tests.
 
+### 2026-12-22, Learn: a correct answer jumped to the right edge (reported by the user)
+- A correct answer became a hollow green rectangle on the right of the screen. Cause: the modes' right-hand column was styled by a
+  global `.right` class, and Learn marks a correct answer (and its explanation) with the class `right`, so both were taken out of the
+  page and stretched into that column. Fix: the column's class is now `side-column`. The other classes Learn shares with the global
+  styles were checked: only buttons, labels and the panel header, on purpose.
+- New test in `tests/e2e/learn.spec.ts`: answers and explanation keep their place when marked (failed before the fix).
+- Checks: typecheck clean; `npm test` 422/422; learn and layout e2e specs 8/8; screenshot `shots/learn-answered.png` looked at.
+  The full e2e suite, `test:gpu` and the build were not rerun.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
