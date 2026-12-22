@@ -1,4 +1,4 @@
-import type { GuideAction, Mode, ParamSpec, ParamGroup, Diagnostic, LegendSpec } from '../modes/mode';
+import type { GuideAction, Mode, ParamSpec, ParamGroup, Diagnostic, LegendSpec, ToolSpec } from '../modes/mode';
 import type { SimClock } from '../app/clock';
 import { SPEEDS } from '../app/clock';
 import { QUALITY_PRESETS, type QualityPreset } from '../app/quality';
@@ -244,6 +244,7 @@ export class ModeUI {
   private buildRail(): void {
     const m = this.mode!;
     clear(this.rail);
+    if (m.tools) return this.buildTools(m.tools());
     const items = m.palette();
     this.rail.style.display = items.length ? '' : 'none';
     items.forEach((it, i) => {
@@ -256,6 +257,23 @@ export class ModeUI {
       );
       el.addEventListener('pointerdown', (e) => this.startDrag(e, it.id, it.glyph));
       this.rail.append(el);
+    });
+  }
+
+  private buildTools(tools: ToolSpec[]): void {
+    const m = this.mode!;
+    this.rail.style.display = tools.length ? '' : 'none';
+    tools.forEach((t, i) => {
+      const on = !t.action && m.tool?.() === t.id;
+      this.rail.append(
+        h(
+          'button.pal-item.tool',
+          { class: on ? 'on' : '', 'data-tool': t.id, 'aria-pressed': t.action ? undefined : String(on), 'aria-label': t.label, onclick: () => m.setTool?.(t.id) },
+          h('span', { html: t.glyph }),
+          h('span.key', {}, String(i + 1)),
+          h('div.tip.panel', {}, h('b', {}, t.label), h('span', {}, `${t.hint} · press ${i + 1}`)),
+        ),
+      );
     });
   }
 
@@ -293,6 +311,11 @@ export class ModeUI {
   placeByIndex(n: number): boolean {
     const m = this.mode;
     if (!m) return false;
+    if (m.tools) {
+      const t = m.tools()[n - 1];
+      if (t) m.setTool?.(t.id);
+      return t !== undefined;
+    }
     const it = m.palette()[n - 1];
     if (!it) return false;
     const x = this.pointer.over ? this.pointer.x : window.innerWidth / 2;

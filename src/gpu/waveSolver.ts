@@ -328,6 +328,13 @@ export class GpuWave implements WaveBackend {
     return { psi: new Float32Array(psi as ArrayBuffer), lost: new Float32Array(lost as ArrayBuffer) };
   }
 
+  /** ψ in one cell. */
+  async readCell(ix: number, iy: number): Promise<[number, number]> {
+    if (this.disposed) throw new Error('GpuWave.readCell after dispose');
+    const v = new Float32Array((await this.renderer.getArrayBufferAsync(this.psi.value, null, 8 * (iy * this.n + ix), 8)) as ArrayBuffer);
+    return [v[0]!, v[1]!];
+  }
+
   /** Bind the buffers once, so that a pending upload is written before a copy. */
   private touch(): void {
     this.kernels.sum.run(this.renderer);

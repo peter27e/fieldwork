@@ -1,3 +1,5 @@
+import { QUANTUM_CHAPTER } from './quantum/learn';
+import { QuantumMode } from './quantum/quantumMode';
 import type { Mode, ModeId } from './mode';
 import { VectorsMode } from './vectors/vectorsMode';
 import { MatricesMode } from './matrices/matricesMode';
@@ -20,7 +22,7 @@ export const MODES: ModeEntry[] = [
   { id: 'matrices', title: 'MATRICES', tagline: 'space as clay', built: true, create: () => new MatricesMode(), learn: MATRICES_CHAPTER },
   { id: 'tensors', title: 'TENSORS', tagline: 'what does not depend on your axes', built: false },
   { id: 'relativity', title: 'RELATIVITY', tagline: 'light, clocks and curved paths', built: false },
-  { id: 'quantum', title: 'QUANTUM', tagline: 'waves of probability', built: false },
+  { id: 'quantum', title: 'QUANTUM', tagline: 'waves of probability', built: true, create: () => new QuantumMode(), learn: QUANTUM_CHAPTER },
   { id: 'strings', title: 'STRINGS', tagline: 'an unconfirmed framework', built: false },
 ];
 

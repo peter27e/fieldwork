@@ -127,6 +127,16 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
 - The GPU specs load the wave checks separately (`gpu-check.html?part=wave`), so the whole suite takes 11 s.
 - Checks: `npm test` 569/569, `npm run test:gpu` 80/80, typecheck clean.
 
+### 2026-12-22: Quantum, wave lab on screen (branch `quantum`)
+- `src/modes/quantum/`: `sim/` (scene without a view, tested in Node with the CPU solver), `waveView.ts` (the surface and the walls read ψ and V straight
+  from the solver's buffers, no copies), `waveScene.ts` (pointer, tools, panels), `sceneBase.ts` (camera and pointer shared by the three scenes),
+  `quantumMode.ts` (scenes; everything else passes through to the open scene), `learn.ts` with seven demos (written by a Sonnet agent).
+- New in the mode interface: `tools()` / `tool()` / `setTool()` (the left bar offers tools instead of objects), `sceneOf(preset)` (a Learn page names only
+  the preset), `TimeInfo.maxStepsPerFrame` (the clock drops steps beyond it, never single steps).
+- Measured at 1440 × 900, double resolution, on the M3: high 384 fps, ultra 233 fps, ultra at ×8 123 fps.
+- Browser tests for it are the next step; until then it stays on the branch.
+- Checks: `npm test` 614/614, typecheck clean.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -146,6 +156,12 @@ Decisions taken while you were away that you should check.
    challenges, dragging the basis arrows, two matrices in the chain. Tried 2026-12-21 (fps and bug: `docs/progress-log.md`); still
    to check, judgment calls: flow-map hold at ‖F‖ = 10⁶, match tolerance 3 %, commute tolerance 1 %,
    the diagnostics limits 1e-9 (carried volume) and 1e-12 (eigen / SVD residual).
+5. Quantum (milestone 3), choices made while you were away. All are constants at the top of `src/modes/quantum/sim/waveModel.ts` or `waveView.ts`:
+   - Sheet 48 nm wide, 512² cells, step 34 as, 400 steps per second at ×1. The grid is the same at every quality, so results never depend on it.
+   - Absorbing edge 6 nm deep. Slow waves are partly thrown back (2 % at 0.09 eV); the info panel says so.
+   - "Repeat" draws many runs from the present wave without collapsing it; "Measure" collapses it. The dots are cleared when walls, packet or edge change.
+   - Challenges: tunnel 20 % beyond what a ball could do; trap 80 % for 43 fs with at least 0.3 eV; fringes with 300 dots and contrast 0.35.
+   - Picture: brightness ∝ √|ψ|², the scale follows the largest value (shown in the checks), wall height drawn compressed.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.

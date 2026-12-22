@@ -2,6 +2,9 @@ import { signal } from '../ui/signals';
 
 export const SPEEDS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 16] as const;
 
+/** Upper bound on steps per frame, so a slow frame cannot snowball. A mode can set a lower one (`TimeInfo.maxStepsPerFrame`). */
+const MAX_STEPS_PER_FRAME = 2000;
+
 /** What a save holds of the clock: whether it runs, how fast and which way. */
 export interface ClockState {
   paused: boolean;
@@ -20,9 +23,6 @@ export class SimClock {
   readonly reverse = signal(false);
   private accumulator = 0;
   private pendingSingleSteps = 0;
-  /** Upper bound on steps per frame, so a slow frame cannot snowball. */
-  maxStepsPerFrame = 2000;
-
   get speed(): number {
     return SPEEDS[this.speedIndex.value] ?? 1;
   }
@@ -63,7 +63,7 @@ export class SimClock {
    * Advance by `realSeconds` of wall-clock time. Returns the number of steps to take
    * (signed: negative when running in reverse) and the interpolation fraction.
    */
-  advance(realSeconds: number, stepsPerSecond: number, canReverse: boolean): { steps: number; alpha: number } {
+  advance(realSeconds: number, stepsPerSecond: number, canReverse: boolean, maxSteps = MAX_STEPS_PER_FRAME): { steps: number; alpha: number } {
     const dir = this.reverse.peek() && canReverse ? -1 : 1;
     if (this.pendingSingleSteps > 0) {
       const n = this.pendingSingleSteps;
@@ -75,8 +75,8 @@ export class SimClock {
     this.accumulator += dt * stepsPerSecond * this.speed;
     let steps = Math.floor(this.accumulator);
     this.accumulator -= steps;
-    if (steps > this.maxStepsPerFrame) {
-      steps = this.maxStepsPerFrame;
+    if (steps > maxSteps) {
+      steps = maxSteps;
       this.accumulator = 0;
     }
     return { steps: dir * steps, alpha: this.accumulator };

@@ -149,6 +149,16 @@ export interface PaletteItem {
   hint: string;
 }
 
+/** What the pointer does in the scene, chosen in the left bar, or something the bar does at once (`action`). */
+export interface ToolSpec {
+  id: string;
+  label: string;
+  /** Inline SVG markup, 24×24 viewBox. */
+  glyph: string;
+  hint: string;
+  action?: boolean;
+}
+
 export interface PresetSpec {
   id: string;
   title: string;
@@ -174,7 +184,11 @@ export type GuideAction =
   | 'tip'
   | 'reset'
   | 'reading'
-  | 'object';
+  | 'object'
+  | 'launch'
+  | 'paint'
+  | 'measure'
+  | 'repeat';
 
 export interface GuideStep {
   id: string;
@@ -197,6 +211,8 @@ export interface TimeInfo {
   dt: number;
   /** Steps per real second at 1× speed. */
   stepsPerSecond: number;
+  /** Most steps in one frame, for steps that cost a lot; beyond it the scene runs slower than asked for. Single steps are never dropped. */
+  maxStepsPerFrame?: number;
   reversible: boolean;
   reverseNote: string;
   formatTime(t: number): string;
@@ -247,7 +263,13 @@ export interface Mode {
   probe(clientX: number, clientY: number): ProbeReading | null;
   palette(): PaletteItem[];
   place(itemId: string, clientX: number, clientY: number): void;
+  /** Instead of a palette: the left bar offers these, `setTool` picks one or runs an action. */
+  tools?(): ToolSpec[];
+  tool?(): string;
+  setTool?(id: string): void;
   presets(): PresetSpec[];
+  /** The scene a preset belongs to, for modes with several scenes (a Learn page names only the preset). */
+  sceneOf?(presetId: string): string | null;
   /** The "how to use" steps, in the order they are suggested. */
   guide(): GuideStep[];
   loadPreset(id: string): void;

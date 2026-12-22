@@ -236,7 +236,8 @@ export class App {
       did: (a) => this.ui.did(a),
       uiBusy: () => this.uiBusy,
     };
-    const asked = scene !== null && hasScene(mode, scene) ? scene : null;
+    const wanted = scene ?? (preset !== null ? (mode.sceneOf?.(preset) ?? null) : null);
+    const asked = wanted !== null && hasScene(mode, wanted) ? wanted : null;
     let kept = this.scenes.last(id, asked);
     if (kept && !hasScene(mode, kept.scene)) kept = null;
     mode.init(ctx, asked ?? kept?.scene ?? mode.scenes[0]!.id);
@@ -601,7 +602,7 @@ export class App {
     const m = this.mode;
     if (m && this.state !== 'home') {
       const t = m.time();
-      const { steps, alpha } = this.clock.advance(realDt, t.stepsPerSecond, t.reversible);
+      const { steps, alpha } = this.clock.advance(realDt, t.stepsPerSecond, t.reversible, t.maxStepsPerFrame);
       const n = Math.abs(steps);
       const dt = Math.sign(steps) * t.dt;
       for (let i = 0; i < n; i++) m.step(dt);

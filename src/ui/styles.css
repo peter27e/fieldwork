@@ -32,6 +32,11 @@
   --accent-dim: rgba(255, 212, 121, 0.35);
 }
 
+[data-mode='quantum'] {
+  --accent: #b9a2ff;
+  --accent-dim: rgba(185, 162, 255, 0.35);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -319,6 +324,17 @@ select.quality {
 .pal-item:hover {
   border-color: var(--line-2);
   background: rgba(255, 255, 255, 0.03);
+}
+
+.pal-item.tool {
+  cursor: pointer;
+  background: none;
+  padding: 0;
+}
+
+.pal-item.tool.on {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .pal-item svg {

@@ -25,32 +25,73 @@ export type Detection =
   | { where: 'edge'; x: number; y: number }
   | null;
 
-/**
- * One run of the experiment on the wave `psi` (re, im alternating; `lost`: what each cell has absorbed). The detector has the resolution s: it
- * reports the place with a normal error of that standard deviation in x and in y, which is what makes `collapse` with the same s the
- * matching state after it. The place is wrapped back into the square.
- */
-export function detect(psi: ArrayLike<number>, lost: ArrayLike<number> | null, n: number, L: number, s: number, r: RandomState): Detection {
-  const cells = n * n;
-  const dx = L / n;
-  const p = new Float64Array(cells);
-  let here = 0;
-  for (let j = 0; j < cells; j++) {
-    p[j] = (psi[2 * j]! ** 2 + psi[2 * j + 1]! ** 2) * dx * dx;
-    here += p[j]!;
+/** Running sums of `f(j)`; the first index whose sum passes u·total is the outcome, as in `sampleIndex`. */
+class Table {
+  readonly total: number;
+  private readonly sums: Float64Array;
+
+  constructor(count: number, f: (j: number) => number) {
+    this.sums = new Float64Array(count);
+    let s = 0;
+    for (let j = 0; j < count; j++) this.sums[j] = s += f(j);
+    this.total = s;
   }
-  let gone = 0;
-  if (lost) for (let j = 0; j < cells; j++) gone += lost[j]!;
-  if (!(here + gone > 0)) return null;
-  const atEdge = nextRandom(r) * (here + gone) >= here;
-  const j = sampleIndex(atEdge ? lost! : p, nextRandom(r));
-  const wrap = (c: number): number => {
-    const q = c - L * Math.floor(c / L + 0.5);
-    return q >= L / 2 ? q - L : q;
-  };
-  const x = ((j % n) - n / 2 + nextRandom(r) - 0.5) * dx;
-  const y = (Math.floor(j / n) - n / 2 + nextRandom(r) - 0.5) * dx;
-  if (atEdge) return { where: 'edge', x: wrap(x), y: wrap(y) };
-  const [ex, ey] = nextNormalPair(r);
-  return { where: 'sheet', x: wrap(x + s * ex), y: wrap(y + s * ey) };
+
+  pick(u: number): number {
+    const target = u * this.total;
+    let lo = 0;
+    let hi = this.sums.length - 1;
+    // u·total can round up to the total: then the last cell that holds something
+    if (!(this.sums[hi]! > target)) {
+      while (hi > 0 && this.sums[hi - 1] === this.sums[hi]) hi--;
+      return hi;
+    }
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.sums[mid]! > target) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+}
+
+/**
+ * A detector facing the wave `psi` (re, im alternating; `lost`: what each cell has absorbed). It has the resolution s: it reports the place
+ * with a normal error of that standard deviation in x and in y, which is what makes `collapse` with the same s the matching state after
+ * it. The place is wrapped back into the square. Every `draw` is one run of the same experiment.
+ */
+export class Detector {
+  private readonly here: Table;
+  private readonly gone: Table | null;
+
+  constructor(psi: ArrayLike<number>, lost: ArrayLike<number> | null, private readonly n: number, private readonly L: number, private readonly s: number) {
+    const area = (L / n) ** 2;
+    this.here = new Table(n * n, (j) => (psi[2 * j]! ** 2 + psi[2 * j + 1]! ** 2) * area);
+    this.gone = lost ? new Table(n * n, (j) => lost[j]!) : null;
+  }
+
+  draw(r: RandomState): Detection {
+    const { n, L, s } = this;
+    const here = this.here.total;
+    const all = here + (this.gone?.total ?? 0);
+    if (!(all > 0)) return null;
+    const atEdge = nextRandom(r) * all >= here;
+    const j = (atEdge ? this.gone! : this.here).pick(nextRandom(r));
+    const dx = L / n;
+    const x = ((j % n) - n / 2 + nextRandom(r) - 0.5) * dx;
+    const y = (Math.floor(j / n) - n / 2 + nextRandom(r) - 0.5) * dx;
+    if (atEdge) return { where: 'edge', x: wrap(x, L), y: wrap(y, L) };
+    const [ex, ey] = nextNormalPair(r);
+    return { where: 'sheet', x: wrap(x + s * ex, L), y: wrap(y + s * ey, L) };
+  }
+}
+
+function wrap(c: number, L: number): number {
+  const q = c - L * Math.floor(c / L + 0.5);
+  return q >= L / 2 ? q - L : q;
+}
+
+/** One run of the experiment. */
+export function detect(psi: ArrayLike<number>, lost: ArrayLike<number> | null, n: number, L: number, s: number, r: RandomState): Detection {
+  return new Detector(psi, lost, n, L, s).draw(r);
 }
