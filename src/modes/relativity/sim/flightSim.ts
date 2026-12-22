@@ -4,7 +4,7 @@ import { addScaled, dot, norm, scale, sub, type Vec3 } from '../../../physics/co
 import { addVelocities, betaOf, boost, celerity, doppler, gammaOf, measuredAt, retardedTime, seenAt, simultaneousFrame, type SpacetimeEvent } from '../../../physics/relativity/lorentz';
 import { thrustStep, type Pilot } from '../../../physics/relativity/pilot';
 import {
-  COURSES, FLIGHT_CHALLENGES, FLIGHT_DT, HOME_RANGE, HOME_SPEED, MAX_BETA, MAX_C, MAX_THRUST, MIN_C, SAME_MOMENT, SLOW_C, TWIN_GAIN, type Body, type Course, type Flash,
+  COURSES, FLIGHT_CHALLENGES, FLIGHT_DT, HOME_RANGE, HOME_SPEED, MAX_BETA, MAX_C, MAX_GAMMA, MAX_THRUST, MIN_C, SAME_MOMENT, SLOW_C, TWIN_GAIN, type Body, type Course, type Flash,
 } from './flightModel';
 
 /** Local unit: metre. The course has no end; the size only says how far it can be seen. */
@@ -61,6 +61,8 @@ export class FlightSim {
   /** Direction the engine pushes in, on the pilot's axes; zero: off. Input, not saved. */
   steer: Vec3 = [0, 0, 0];
   target: Vec3 | null = null;
+  /** The engine was cut in the last step because of MAX_GAMMA. */
+  limited = false;
   epoch: Flash = { t: 0, x: 0 };
   stepIndex = 0;
   /** The pilot's worldline along the course: t, x, the newest last. */
@@ -106,11 +108,19 @@ export class FlightSim {
   // ------------------------------------------------------------------ time
   step(): void {
     const { pilot, c } = this;
-    const a = this.push();
+    let a = this.push();
     const before = { gamma: this.gamma(), power: dot(a, pilot.u), t: pilot.t };
     // lengths in light-seconds for the solver
-    const p: Pilot = { ...pilot, x: scale(pilot.x, 1 / c), u: [...pilot.u] };
+    const start = (): Pilot => ({ ...pilot, x: scale(pilot.x, 1 / c), u: [...pilot.u] });
+    let p = start();
     thrustStep(p, a, FLIGHT_DT);
+    const after = Math.hypot(1, ...p.u);
+    this.limited = after > MAX_GAMMA && after > before.gamma;
+    if (this.limited) {
+      a = [0, 0, 0];
+      before.power = 0;
+      thrustStep((p = start()), a, FLIGHT_DT);
+    }
     pilot.x = scale(p.x, c);
     pilot.u = p.u;
     pilot.t = p.t;
@@ -121,10 +131,12 @@ export class FlightSim {
     }
     this.stepIndex++;
     this.clock += 0.5 * (pilot.t - before.t) * (1 / before.gamma + 1 / this.gamma());
-    const w = 0.5 * FLIGHT_DT * (before.power + dot(a, pilot.u));
+    // dγ/dτ = a·u on the axes of the start of the step, where the thrust is constant: γ(τ) = γ₀·cosh(aτ) + (a·u₀)/a·sinh(aτ), so this is its slope at the end
+    const s = norm(a) * FLIGHT_DT;
+    const w = 0.5 * FLIGHT_DT * (before.power + before.power * Math.cosh(s) + before.gamma * norm(a) * Math.sinh(s));
     this.work += w;
     this.effort += Math.abs(w);
-    this.roughness = Math.max(this.roughness, norm(a) * FLIGHT_DT);
+    this.roughness = Math.max(this.roughness, s);
     if (this.stepIndex % TRAIL_EVERY === 0) this.mark();
     if (this.course.beacon !== null && pilot.x[0] >= this.course.beacon) this.turned = true;
     this.judge();
@@ -188,6 +200,7 @@ export class FlightSim {
     this.pilot.u = keep(this.pilot.u);
     if (this.target) this.target = keep(this.target);
     this.c = next;
+    this.jumped = true;
     this.changed();
   }
 
@@ -227,10 +240,10 @@ export class FlightSim {
     this.revision++;
   }
 
-  /** Both lamps flash again, counted from now and from where the pilot is along the course. */
+  /** Both lamps flash again, counted from now and from where the pilot is along the course: the lamps stand there from now on. */
   flashAgain(): ActionResult {
     if (!this.flashes) return { ok: false, reason: 'There are no flashes on this course.' };
-    this.epoch = { t: this.pilot.t, x: 0 };
+    this.epoch = { t: this.pilot.t, x: this.pilot.x[0] };
     this.trail = [];
     this.mark();
     this.revision++;
@@ -247,8 +260,8 @@ export class FlightSim {
   }
 
   loadPreset(id: string): boolean {
-    const course = COURSES[id];
-    if (!course) return false;
+    if (!Object.hasOwn(COURSES, id)) return false;
+    const course = COURSES[id]!;
     this.challenge = null;
     this.setUp(id, SLOW_C, course.thrust, course.flashes);
     return true;
@@ -337,8 +350,8 @@ export class FlightSim {
       this.revision++;
       return true;
     }
-    const q = FLIGHT_CHALLENGES[id];
-    if (!q) return false;
+    if (!Object.hasOwn(FLIGHT_CHALLENGES, id)) return false;
+    const q = FLIGHT_CHALLENGES[id]!;
     this.setUp(q.course, q.c, q.thrust, q.flashes ?? COURSES[q.course]!.flashes);
     this.challenge = id;
     return true;
@@ -349,8 +362,8 @@ export class FlightSim {
     if (this.challenge === 'twin') {
       const gain = this.ahead();
       const text = `You ${s(this.pilot.tau)} · twin ${s(this.pilot.t)} · younger by ${s(gain)} of ${TWIN_GAIN} s`;
-      if (this.jumped) return { met: false, text: `${text} · speed was set by hand: press R` };
       if (this.c !== SLOW_C) return { met: false, text: `${text} · light must be at ${SLOW_C} m/s` };
+      if (this.jumped) return { met: false, text: `${text} · speed or light was changed by hand: press R` };
       if (!this.turned) return { met: false, text: `${text} · fly to the blue gate` };
       const home = Math.abs(this.pilot.x[0]) <= HOME_RANGE;
       if (!home) return { met: false, text: `${text} · ${fmt(Math.abs(this.pilot.x[0]), 3)} m from home` };
@@ -398,11 +411,14 @@ export class FlightSim {
     if (s.flashes !== null && !(Array.isArray(s.flashes) && s.flashes.length === 2 && s.flashes.every(isFlash))) return bad;
     if ((s.flashes === null) !== (COURSES[s.course]!.flashes === null)) return bad;
     const other = s.course !== this.courseId;
+    const id = s.challenge;
+    const goal = typeof id === 'string' && Object.hasOwn(FLIGHT_CHALLENGES, id) && FLIGHT_CHALLENGES[id]!.course === s.course ? FLIGHT_CHALLENGES[id]! : null;
+    const flashes = goal?.flashes ?? s.flashes; // a challenge keeps its own
     this.courseId = s.course;
-    this.flashes = s.flashes && [{ ...s.flashes[0] }, { ...s.flashes[1] }];
+    this.flashes = flashes && [{ ...flashes[0] }, { ...flashes[1] }];
     this.setC(s.c!);
     this.setThrust(s.thrust!);
-    this.challenge = typeof s.challenge === 'string' && Object.hasOwn(FLIGHT_CHALLENGES, s.challenge) ? s.challenge : null;
+    this.challenge = goal ? id! : null;
     if (other) this.reset();
     this.revision++;
     return { ok: true };
@@ -418,6 +434,8 @@ export class FlightSim {
     const vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
     if (!r || typeof r !== 'object' || !Number.isSafeInteger(r.stepIndex) || r.stepIndex! < 0 || !vec(r.x) || !vec(r.u)) return false;
     if (r.target !== null && !vec(r.target)) return false;
+    if ([r.u, r.target ?? r.u].some((u) => Math.hypot(1, ...u) > MAX_GAMMA * (1 + 1e-9))) return false;
+    if (typeof r.jumped !== 'boolean' || typeof r.turned !== 'boolean') return false;
     if (![r.t, r.tau, r.clock, r.work, r.effort, r.gammaStart, r.tauStart, r.roughness, r.epoch?.t, r.epoch?.x].every(Number.isFinite)) return false;
     if (!(r.trail instanceof Float64Array) || r.trail.length % 2 !== 0 || r.trail.length > 2 * TRAIL_POINTS || !r.trail.every(Number.isFinite)) return false;
     this.stepIndex = r.stepIndex!;
@@ -431,8 +449,8 @@ export class FlightSim {
     this.gammaStart = r.gammaStart!;
     this.tauStart = r.tauStart!;
     this.roughness = r.roughness!;
-    this.jumped = r.jumped === true;
-    this.turned = r.turned === true;
+    this.jumped = r.jumped;
+    this.turned = r.turned;
     this.revision++;
     return true;
   }

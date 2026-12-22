@@ -13,7 +13,7 @@ import { FlightView, type FlightDisplay } from './flightView';
 import { GLYPHS } from './glyphs';
 import { LookControls } from './lookControls';
 import {
-  COURSES, COURSE_ORDER, FLIGHT_CHALLENGES, FLIGHT_CHALLENGE_ORDER, FLIGHT_DT, FLIGHT_STEPS_PER_SECOND, MAX_C, MAX_THRUST, MAX_WARP, MIN_C,
+  COURSES, COURSE_ORDER, FLIGHT_CHALLENGES, FLIGHT_CHALLENGE_ORDER, FLIGHT_DT, FLIGHT_STEPS_PER_SECOND, MAX_C, MAX_GAMMA, MAX_THRUST, MAX_WARP, MIN_C,
 } from './sim/flightModel';
 import { FLIGHT_REGION, FlightSim } from './sim/flightSim';
 import { SpacetimePanel, type Frame } from './spacetimePanel';
@@ -300,7 +300,7 @@ export class FlightScene implements ModeScene {
     const energy = sim.energyCheck();
     const out: Diagnostic[] = [
       { id: 'speed', label: 'Speed', value: `${fmt(sim.speed(), 4)} m/s`, detail: `${fmt(sim.speed() / sim.c, 5)} of the speed of light, seen from home.` },
-      { id: 'gamma', label: 'γ', value: fmt(sim.gamma(), 4), detail: 'Seconds at home per second of yours.' },
+      { id: 'gamma', label: 'γ', value: `${fmt(sim.gamma(), 4)}${sim.limited ? ' · engine limit' : ''}`, detail: `Seconds at home per second of yours. The engine of this ship stops at γ = ${MAX_GAMMA}; nature sets no such limit.` },
       { id: 'home', label: 'Clock at home', value: `${sim.pilot.t.toFixed(2)} s`, detail: `It is ${fmt(sim.ahead(), 3)} s ahead of yours. "Now" at home is meant in the home frame.` },
       { id: 'clock', label: 'Your clock against ∫ dt/γ', value: `${sim.pilot.tau.toFixed(2)} s`, drift: clock.drift, limit: clock.limit, driftKind: 'relative', detail: 'Your own time added up a second way, from the clock at home. The limit is the error of that sum (trapezoid rule).' },
       { id: 'energy', label: 'Energy against the engine’s work', value: `${fmt(sim.gamma() - 1, 4)} m·c²`, drift: energy.drift, limit: energy.limit, driftKind: 'relative', detail: 'Kinetic energy (γ − 1)·m·c² against ∫ F·v dt. Starts anew when the speed or c is changed by hand.' },

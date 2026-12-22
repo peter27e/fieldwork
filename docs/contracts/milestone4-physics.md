@@ -102,6 +102,9 @@ export function deflection(b: number): number;
 /** Exact advance of the closest point per orbit between the turning points rMin < rMax: 2∫_{−π/2}^{π/2} dt/√(1 − 2(u₁ + u₂ + u(t))) − 2π, u₁ = 1/rMax, u₂ = 1/rMin,
  *  u(t) = (u₁+u₂)/2 + (u₂−u₁)/2·sin t. Written so that nothing cancels for wide orbits. NaN if there is no such bound orbit (1 − 2u₁ − 4u₂ ≤ 0). */
 export function periapsisAdvance(rMin: number, rMax: number): number;
+/** Nearest and farthest radius of a bound orbit with energy E < 1 and angular momentum L per mass, from the roots of 2u³ − u² + 2u/L² + (E² − 1)/L² = 0.
+ *  Null if the body is not bound outside the hole (E ≥ 1, or it falls in). Equal radii on a circle. */
+export function turningPoints(E: number, L: number): [rMin: number, rMax: number] | null;
 /** Height of Flamm's paraboloid, 2√(2(r − 2)); 0 for r ≤ 2. */
 export function flamm(r: number): number;
 /** Speed at which space falls in: √(2/r). */
@@ -168,6 +171,18 @@ export const CENTRE = 0.02;
 export function advanceBody(b: FallingBody, dT: number, thrust?: Vec3, tol?: number): 'moving' | 'centre';
 /** Proper acceleration that holds a body in place at x: 1/(r²·√(1 − 2/r)) outwards. Throws a RangeError for r ≤ 2. */
 export function hoverThrust(x: Vec3): Vec3;
+```
+
+Light in the same coordinates, forwards in time: dx/dT = k/|k| + V, dk/dT = √2·r^(−3/2)·(k − (3/2)(k·x̂)x̂). H = |k| + k·V(x) and x × k are conserved.
+```ts
+export interface LightRay { x: Vec3; k: Vec3; T: number }
+/** A flash from someone at rest at x (r > 2) into the direction `dir` (unit vector, that person's axes), |k| = 1 for the rain there, T = 0. RangeError for r ≤ 2. */
+export function shootLight(x: Vec3, dir: Vec3): LightRay;
+/** As `advanceBody`; the error of k counts relative to |k|. */
+export function advanceLight(l: LightRay, dT: number, tol?: number): 'moving' | 'centre';
+/** H and x × k. */
+export function lightEnergy(l: LightRay): number;
+export function lightMomentum(l: LightRay): Vec3;
 ```
 
 ## Many masses (`src/physics/relativity/weakField.ts`), first order in Φ/c²

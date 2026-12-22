@@ -14,6 +14,22 @@ export const orbitalRate = (r: number): number => Math.pow(r, -1.5);
 export const circularEnergy = (r: number): number => (r > 3 ? (1 - 2 / r) / Math.sqrt(1 - 3 / r) : NaN);
 export const circularMomentum = (r: number): number => (r > 3 ? Math.sqrt(r) / Math.sqrt(1 - 3 / r) : NaN);
 export const diskShift = (r: number, lambda: number): number => Math.sqrt(1 - 3 / r) / (1 - orbitalRate(r) * lambda);
+/** The cubic with u = v + 1/6 in trigonometric form; its three real roots are u₁ ≤ u₂ ≤ u₃, and the body moves between the first two. */
+export function turningPoints(E: number, L: number): [rMin: number, rMax: number] | null {
+  if (!(E < 1) || !(E > 0) || !(L * L > 0)) return null;
+  const il = 1 / (L * L);
+  const p = il - 1 / 12; // v³ + p·v + q = 0
+  const q = -1 / 108 + il / 6 + (0.5 * (E * E - 1)) * il;
+  if (p >= 0) return null;
+  const m = 2 * Math.sqrt(-p / 3);
+  const c = (3 * q) / (p * m);
+  // rounding on a circular orbit may push the cosine just past 1
+  if (Math.abs(c) > 1 + 1e-9) return null;
+  const a = Math.acos(Math.min(1, Math.max(-1, c))) / 3;
+  const v = [0, 1, 2].map((k) => m * Math.cos(a - (2 * Math.PI * k) / 3) + 1 / 6).sort((x, y) => x - y);
+  return v[0]! > 0 ? [1 / v[1]!, 1 / v[0]!] : null;
+}
+
 export const flamm = (r: number): number => (r > 2 ? 2 * Math.sqrt(2 * (r - 2)) : 0);
 export const rainSpeed = (r: number): number => Math.sqrt(2 / r);
 export const rainTime = (r1: number, r2: number): number => (Math.SQRT2 / 3) * (r1 ** 1.5 - r2 ** 1.5);

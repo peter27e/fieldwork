@@ -37,14 +37,15 @@ const next = new Float64Array(7);
 const err = new Float64Array(7);
 const NONE: Vec3 = [0, 0, 0];
 
-export function advanceBody(b: FallingBody, dT: number, thrust: Vec3 = NONE, tol = 1e-10): 'moving' | 'centre' {
-  if (norm(b.x) <= CENTRE) return 'centre';
+/** Moves x and p of something with mass 1 or 0 (light) by dT; own time runs only with mass. */
+function advance(b: { x: Vec3; p: Vec3; T: number }, mass: 0 | 1, dT: number, thrust: Vec3, tol: number): { fate: 'moving' | 'centre'; own: number } {
+  if (norm(b.x) <= CENTRE) return { fate: 'centre', own: 0 };
   const [ax, ay, az] = thrust;
   const f = (_t: number, s: Float64Array, d: Float64Array): void => {
     const x = s[0]!, yy = s[1]!, z = s[2]!, px = s[3]!, py = s[4]!, pz = s[5]!;
     const r2 = x * x + yy * yy + z * z;
     const k = Math.SQRT2 * r2 ** -0.75; // √2·r^(−3/2)
-    const g = Math.sqrt(1 + px * px + py * py + pz * pz);
+    const g = Math.sqrt(mass + px * px + py * py + pz * pz);
     const q = (1.5 * (px * x + py * yy + pz * z)) / r2;
     const pa = (px * ax + py * ay + pz * az) / (g + 1);
     d[0] = px / g - k * x;
@@ -53,7 +54,7 @@ export function advanceBody(b: FallingBody, dT: number, thrust: Vec3 = NONE, tol
     d[3] = k * (px - q * x) + (ax + px * pa) / g;
     d[4] = k * (py - q * yy) + (ay + py * pa) / g;
     d[5] = k * (pz - q * z) + (az + pz * pa) / g;
-    d[6] = 1 / g;
+    d[6] = mass / g;
   };
   y.set(b.x, 0);
   y.set(b.p, 3);
@@ -65,7 +66,7 @@ export function advanceBody(b: FallingBody, dT: number, thrust: Vec3 = NONE, tol
     h = Math.min(h, dT - done);
     dopri5Step(f, 0, y, h, next, err);
     const r = Math.hypot(y[0]!, y[1]!, y[2]!);
-    const p = 1 + Math.hypot(y[3]!, y[4]!, y[5]!);
+    const p = mass + Math.hypot(y[3]!, y[4]!, y[5]!);
     const e = Math.max(Math.hypot(err[0]!, err[1]!, err[2]!) / r, Math.hypot(err[3]!, err[4]!, err[5]!) / p, Math.abs(err[6]!) / h) / tol;
     if (!(e <= 1)) {
       h *= Number.isFinite(e) ? Math.max(0.2, 0.9 * e ** -0.2) : 0.2;
@@ -94,8 +95,37 @@ export function advanceBody(b: FallingBody, dT: number, thrust: Vec3 = NONE, tol
   b.p = [y[3]!, y[4]!, y[5]!];
   if (centre) b.x = scale(b.x, CENTRE / norm(b.x)); // on the edge, so that the next call stops at once
   b.T += done;
-  b.tau += y[6]!;
-  return centre ? 'centre' : 'moving';
+  return { fate: centre ? 'centre' : 'moving', own: y[6]! };
+}
+
+export function advanceBody(b: FallingBody, dT: number, thrust: Vec3 = NONE, tol = 1e-10): 'moving' | 'centre' {
+  const { fate, own } = advance(b, 1, dT, thrust, tol);
+  b.tau += own;
+  return fate;
+}
+
+export interface LightRay {
+  x: Vec3;
+  /** Momentum in the rain's frame; only its direction and its relative size matter. */
+  k: Vec3;
+  T: number;
+}
+
+export function shootLight(x: Vec3, dir: Vec3): LightRay {
+  const k = addVelocities(restBeta(x), dir);
+  return { x: [...x], k: scale(k, 1 / norm(k)), T: 0 };
+}
+
+export const lightEnergy = (l: LightRay): number => norm(l.k) - (Math.sqrt(2) * dot(l.k, l.x)) / norm(l.x) ** 1.5;
+export const lightMomentum = (l: LightRay): Vec3 => cross(l.x, l.k);
+
+export function advanceLight(l: LightRay, dT: number, tol = 1e-10): 'moving' | 'centre' {
+  const b = { x: l.x, p: l.k, T: l.T };
+  const { fate } = advance(b, 0, dT, NONE, tol);
+  l.x = b.x;
+  l.k = b.p;
+  l.T = b.T;
+  return fate;
 }
 
 export function hoverThrust(x: Vec3): Vec3 {

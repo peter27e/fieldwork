@@ -13,6 +13,8 @@ export const MAX_C = C_SI;
 export const MAX_THRUST = 60;
 /** Fastest speed that can be asked for, in units of c (γ ≈ 22). The engine alone can go beyond it. */
 export const MAX_BETA = 0.999;
+/** The engine stops pushing forwards here (β = 0.99995). Not physics: beyond it the numbers of the picture run out of digits. */
+export const MAX_GAMMA = 100;
 export const MAX_WARP = 3;
 
 /** Something on the course that glows like a hot body. x runs along the course, y up, z to the right. */
