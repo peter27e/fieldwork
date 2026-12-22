@@ -36,7 +36,8 @@ export function shareAbove(E: number, kx: number, ky: number, sigma: number): nu
   const m = Math.hypot(kx, ky) / s;
   const R = Math.sqrt(2 * E) / s;
   const nr = 400;
-  const na = 256;
+  // around the ring the density is a bump of width 1/√(r·m); the sum over the angle is exact to 1e-13 once a step is shorter than 0.8 of that
+  const na = Math.max(256, Math.ceil(8 * Math.sqrt(R * m)));
   let inside = 0;
   for (let i = 0; i < nr; i++) {
     const r = ((i + 0.5) * R) / nr;

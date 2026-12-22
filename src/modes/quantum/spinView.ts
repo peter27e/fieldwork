@@ -222,6 +222,7 @@ export class SpinView {
     let best: SpinHandle | null = null;
     let d = GRAB;
     for (const id of ['spin', 'axis', 'axis-back', 'field'] as const) {
+      if (id === 'field' && !this.field.object.visible) continue; // no field, no arrow, nothing to take hold of
       const q = Math.sqrt(r.distanceSqToPoint(this.points[id]));
       if (q < d) [best, d] = [id, q];
     }

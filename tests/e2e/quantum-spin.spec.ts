@@ -133,6 +133,40 @@ test('seen from the turning field, the field that the spin feels is the pink one
   await expect(label(page, 'felt here')).toHaveCount(0);
 });
 
+test('without a field there is no handle in the middle: a drag from there turns the view only', async ({ page }) => {
+  await preset(page, 'sterngerlach');
+  await fw(page, (f) => f.ui.collapse(true));
+  const before = await state(page);
+  await page.mouse.move(800, 450); // the middle of the sphere
+  await page.mouse.down();
+  await page.mouse.move(900, 500, { steps: 6 });
+  await page.mouse.up();
+  expect(await state(page)).toEqual(before);
+});
+
+test('a pulse is refused with a reason while time runs backwards', async ({ page }) => {
+  await stepBy(page, 100);
+  await fw(page, (f) => (f.clock.reverse.value = true));
+  await page.locator('.group', { hasText: 'Turning field' }).getByRole('button', { name: 'In pulses' }).click();
+  await page.keyboard.press('t');
+  await expect(page.locator('.toast', { hasText: 'Time is running backwards' }).first()).toBeVisible();
+  await fw(page, (f) => (f.clock.reverse.value = false));
+  await page.keyboard.press('t');
+  await expect(label(page, 'B₁')).toHaveCount(1);
+});
+
+test('the frequency in step follows the field, and says when there is none', async ({ page }) => {
+  await preset(page, 'precession');
+  expect(await value(page, 'instep')).toBe('28.02 MHz');
+  const size = page.locator('.group', { hasText: 'Static field' }).locator('.slider', { hasText: 'Size' }).locator('.val');
+  await size.click();
+  await page.keyboard.type('2');
+  await page.keyboard.press('Enter');
+  expect(await value(page, 'instep')).toBe('56.05 MHz');
+  await preset(page, 'sideways');
+  expect(await value(page, 'instep')).toBe('–');
+});
+
 test('a new user can follow all six steps', async ({ page }) => {
   const guide = page.locator('.guide');
   if (!(await guide.isVisible())) await page.keyboard.press('g');

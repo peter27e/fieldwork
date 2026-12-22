@@ -77,9 +77,10 @@ test('drift of norm and energy in float32', () => {
   const d = run.result.wave.drift;
   console.log(`after ${d.steps} steps: norm ${d.norm.at(-1)!.toExponential(2)}, energy ${d.energy.at(-1)!.toExponential(2)}; ${run.result.wave.msPerStep.toFixed(3)} ms per step at 512²`);
   expect(Math.abs(d.start - 1)).toBeLessThan(70 * U);
-  // √½ is 1.7e-8 too small in float32, which costs 1.03e-7 of the norm per step if nothing makes up for it. Making up for part of it must
-  // leave less than that. Everything else rounds up as often as down.
-  for (const [i, x] of d.norm.entries()) expect(Math.abs(x)).toBeLessThan(((i + 1) / 4) * d.steps * 1.03e-7);
+  // √½ is 1.7e-8 too small in float32, which costs between nothing and 1.03e-7 of the norm per step, depending on how the wave fills the
+  // spectrum. The solver makes up for half of the largest loss, so at most half of it is left, either way: 5.2e-8 per step, which is also the limit
+  // on the screen (`WaveSim.normLimit`). Everything else rounds up as often as down.
+  for (const [i, x] of d.norm.entries()) expect(Math.abs(x)).toBeLessThan(((i + 1) / 4) * d.steps * 5.2e-8);
   // Strang splitting conserves H + dt²·(⟨|∇V|²⟩/12 + ⟨p·V″·p⟩/24) up to higher orders, so H itself moves by at most twice the bracket. At the
   // edge of the wall |∇V| ≤ 25/dx and |V″| ≤ 25/dx²; k² = 37 and H ≥ k²/2 − 4.4 for this packet.
   const dx = 48 / 512;

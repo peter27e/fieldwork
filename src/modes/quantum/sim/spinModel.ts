@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../../physics/core/vec3';
 import { GAMMA_E } from '../../../physics/quantum/units';
 
-/** Nanoseconds per step. A field of MAX_B0 turns the spin by 0.044 rad per step; the error of the turning drive field is of second order in that. */
+/** Nanoseconds per step. A field of MAX_B0 turns the spin by 0.044 rad per step; the error of the turning drive field is of fourth order in that. */
 export const SPIN_DT = 0.05;
 /** 20 ns of the spin's time per second on the screen at ×1: a field of 1 mT turns the spin once in 1.8 s. */
 export const SPIN_STEPS_PER_SECOND = 400;

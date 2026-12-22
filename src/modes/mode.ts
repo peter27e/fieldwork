@@ -234,6 +234,8 @@ export interface ModeContext {
   toast(message: string): void;
   /** Tell the "how to use" guide what the user just did. */
   did(action: GuideAction): void;
+  /** True while the clock runs backwards. */
+  backwards(): boolean;
   /** True while UI elements (sliders, formula drags) own the pointer. */
   uiBusy(): boolean;
 }

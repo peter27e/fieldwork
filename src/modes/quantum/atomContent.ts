@@ -74,7 +74,7 @@ with the Laguerre polynomials $L$.
 **Larger atoms** are not like this: their electrons repel each other, and no closed form exists. The shapes and names of the states are still used for them as a first picture.`,
   },
   notes: [
-    'Every atom is magnified to the same size on the screen. The ruler below it gives the real scale: from 0.3 nm across for 1s to more than 10 nm for n = 7.',
+    'Every atom is magnified to the same size on the screen. The ruler below it gives the real scale: from 0.6 nm across for 1s to 14 nm for 7s.',
     'Time is slowed down so that the fastest beat of the mixture takes 5 s at speed ×1. The clock shows the real time in femtoseconds.',
     'Full brightness is reached where |ψ|² has the value given in the checks. Brightness follows the square root of |ψ|² (adjustable), so the thin outer parts are visible.',
     'The picture holds 99.9 % of each state. The cloud has no edge in reality; here it is faded out over the last fifth of the radius, where the electron is found in 0.5 to 5 % of all looks.',

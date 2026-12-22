@@ -87,7 +87,7 @@ export const WAVE_CHALLENGES: Record<string, WaveChallenge> = {
   },
   trap: {
     title: 'Trap it',
-    goal: 'Keep at least 80 % of a moving packet inside the square for 43 fs.',
+    goal: 'Keep at least 80 % of a moving packet inside the square, from the start until 43 fs.',
     packets: [{ x: 0, y: 0, sigma: 1.2, kx: 4, ky: 0 }],
     shapes: [],
     window: { x0: -6, y0: -6, x1: 6, y1: 6 },

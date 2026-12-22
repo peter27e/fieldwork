@@ -195,7 +195,8 @@ export class App {
       if (state && JSON.stringify(state) !== JSON.stringify(this.mode.serialize())) {
         try {
           void this.keeper.keep();
-          await this.replace('Open the link', (m) => m.deserialize(state), false);
+          // a link holds a setup and starts from the beginning, also when the setup differs too little for the scene to start anew by itself
+          await this.replace('Open the link', (m) => { m.deserialize(state); m.reset(); }, false);
         } catch {
           this.toast(unreadable);
         }
@@ -234,6 +235,7 @@ export class App {
       commit: (label) => this.commit(label),
       toast: (m) => this.toast(m),
       did: (a) => this.ui.did(a),
+      backwards: () => this.clock.reverse.peek(),
       uiBusy: () => this.uiBusy,
     };
     const wanted = scene ?? (preset !== null ? (mode.sceneOf?.(preset) ?? null) : null);

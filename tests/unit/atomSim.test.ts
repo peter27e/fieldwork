@@ -76,6 +76,19 @@ describe('atom: mixing', () => {
     expect(sim.addState().ok).toBe(false);
   });
 
+  it('choosing the quantum numbers a state already has changes nothing: time, dots and the measured level stay', () => {
+    const { sim } = make('ground');
+    run(sim, 30);
+    sim.repeat(100);
+    sim.measureEnergy();
+    const before = { step: sim.stepIndex, hits: sim.hits.length, level: sim.level };
+    expect(before.hits).toBeGreaterThan(0);
+    const c = sim.components[0]!;
+    expect(sim.setState(0, { n: c.n }).ok).toBe(true);
+    expect(sim.setState(0, { l: c.l, m: c.m }).ok).toBe(true);
+    expect({ step: sim.stepIndex, hits: sim.hits.length, level: sim.level }).toEqual(before);
+  });
+
   it('shares and phases', () => {
     const { sim } = make('rydberg');
     sim.setShare(1, 0.7);

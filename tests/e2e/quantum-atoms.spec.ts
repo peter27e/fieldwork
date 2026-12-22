@@ -182,6 +182,16 @@ test('switching between the scenes keeps both as they were left, and a preset na
   expect(problems).toEqual([]);
 });
 
+test('the button that is already lit leaves dots and time alone', async ({ page }) => {
+  await preset(page, 'clover');
+  await stepBy(page, 60);
+  await page.keyboard.press('n');
+  await expect.poll(() => value(page, 'hits')).toBe('100');
+  await page.locator('.group', { hasText: 'State 1' }).getByRole('button', { name: '3', exact: true }).click();
+  expect(await value(page, 'hits')).toBe('100');
+  await expect(page.locator('.timebar .clock')).not.toHaveText(/= 0\.000/);
+});
+
 test('a new user can follow all six steps', async ({ page }) => {
   const guide = page.locator('.guide');
   if (!(await guide.isVisible())) await page.keyboard.press('g');

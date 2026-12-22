@@ -542,8 +542,8 @@ export class WaveScene extends SceneBase implements QuantumScene {
     const percent = (x: number): string => `${(100 * Math.max(0, x)).toFixed(1)} %`;
     const out: Diagnostic[] = [
       {
-        id: 'probability', label: 'On the sheet + absorbed', value: `${percent(r.norm)} + ${percent(r.lost)}`, drift: r.norm + r.lost - 1, limit: 1e-3, driftKind: 'absolute',
-        detail: 'Total probability minus 1. The absorbed part is counted separately while the wave runs. What is left is rounding of the 32-bit numbers on the GPU, up to 5e-8 per step; the 64-bit version of the solver keeps 1e-12.',
+        id: 'probability', label: 'On the sheet + absorbed', value: `${percent(r.norm)} + ${percent(r.lost)}`, drift: r.norm + r.lost - 1, limit: sim.normLimit(), driftKind: 'absolute',
+        detail: 'Total probability minus 1. The absorbed part is counted separately while the wave runs. What is left is rounding of the 32-bit numbers on the GPU, up to 5e-8 per step. It adds up, so after 20 000 steps the limit grows with them. The 64-bit version of the solver keeps 1e-12.',
       },
     ];
     const e = sim.energy();

@@ -176,6 +176,7 @@ export class SpinScene extends SceneBase implements QuantumScene {
   }
 
   private pulse(): void {
+    if (this.ctx.backwards()) return this.ctx.toast('Time is running backwards. Turn it round with B to send a pulse.');
     if (this.sim.drive.always) {
       this.sim.setDrive({ always: false });
       this.ctx.commit('Drive in pulses');
@@ -240,7 +241,7 @@ export class SpinScene extends SceneBase implements QuantumScene {
       },
       {
         id: 'drive', title: 'Turning field B₁',
-        note: `Across z. In step at ${fmt(larmorMHz(size()), 4)} MHz for this B₀.`,
+        note: 'It turns about z. The checks show the frequency at which it is in step with the spin.',
         choices: [{
           id: 'mode', label: 'Switched on', options: [{ value: 'pulse', label: 'In pulses' }, { value: 'always', label: 'Always' }],
           get: () => (sim.drive.always ? 'always' : 'pulse'),
@@ -349,7 +350,7 @@ export class SpinScene extends SceneBase implements QuantumScene {
     const percent = (x: number): string => `${(100 * x).toFixed(1)} %`;
     const n = sim.norm();
     const out: Diagnostic[] = [
-      { id: 'norm', label: 'Length of the state', value: fmt(n, 6), drift: n - 1, limit: 1e-10, driftKind: 'absolute', detail: '|a|² + |b|². Every step is a rotation, so only rounding is left.' },
+      { id: 'norm', label: 'Length of the state', value: fmt(n, 6), drift: n - 1, limit: sim.normLimit(), driftKind: 'absolute', detail: '|a|² + |b|². Every step is a rotation, so only rounding is left. It adds up, so the limit grows with the number of steps.' },
     ];
     const drift = sim.energyDrift();
     out.push({
@@ -363,6 +364,12 @@ export class SpinScene extends SceneBase implements QuantumScene {
       id: 'down', label: 'Chance of ↓ along z', value: percent(down),
       ...(formula !== null ? { drift: down - formula, limit: 1e-4, driftKind: 'absolute' as const } : {}),
       detail: formula !== null ? 'Compared with Rabi’s formula. The difference is the error of the time step.' : 'Rabi’s formula applies from ↑ with a field along z and a drive that has been on, unchanged, since t = 0.',
+    });
+    const [bx, by, bz] = sim.b0;
+    const alongZ = bx === 0 && by === 0 && bz > 0;
+    if (sim.drive.b1 > 0) out.push({
+      id: 'instep', label: 'Turning field in step at', value: alongZ ? `${fmt(larmorMHz(bz), 4)} MHz` : '–',
+      detail: alongZ ? 'γB₀/2π: as often as the spin circles around the static field.' : 'The turning field turns about +z. It can be in step only with a spin that circles about +z too, so with a static field that points up.',
     });
     if (sim.drive.b1 > 0) out.push({ id: 'flip', label: 'Time for half a turn about B₁', value: `${fmt(Math.PI / (GAMMA_E * sim.drive.b1), 4)} ns`, detail: 'π/(γB₁): in step, this pulse length turns the spin over.' });
     const { up, down: against } = sim.tally;

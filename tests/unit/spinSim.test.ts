@@ -36,13 +36,36 @@ describe('spin: turning', () => {
         run(sim, 20);
         worst = Math.max(worst, Math.abs(1 - sim.chance([0, 0, 1]) - sim.formula()!));
       }
-      // the field turns by w·dt = 0.0097 rad per step and is held at its middle value: relative error (w·dt)²/24 = 4e-6 of the angle turned by
-      // the drive, 7 rad after 400 ns
-      expect(worst, id).toBeLessThan(3e-5);
+      // bound of the fourth-order step (tests/physics/quantum/spin.test.ts) for 1 mT, 0.1 mT, 0.195 rad/ns: 4e-13 per ns in the state, twice that in
+      // the chance, over 400 ns; rounding of 8000 steps is below 1e-11
+      expect(worst, id).toBeLessThan(4e-10);
     }
     const { sim } = make('resonance');
     run(sim, Math.PI / (GAMMA_E * 0.1));
     expect(1 - sim.chance([0, 0, 1])).toBeGreaterThan(0.9999);
+  });
+
+  it('stays within the stated 1e-4 of Rabi’s formula for ten minutes at the strongest fields', () => {
+    const { sim } = make('resonance');
+    sim.setField([0, 0, 5]);
+    sim.setDrive({ b1: 0.5, mhz: larmorMHz(5) });
+    let worst = 0;
+    for (let i = 0; i < 40; i++) {
+      run(sim, 300);
+      worst = Math.max(worst, Math.abs(1 - sim.chance([0, 0, 1]) - sim.formula()!));
+    }
+    // 12 µs are ten minutes at ×1. Measured 4e-6, and 6.5e-5 after ten minutes at ×16; what the info panel states is 1e-4.
+    expect(worst).toBeLessThan(1e-5);
+  });
+
+  it('a drive switched on later is not compared with Rabi’s formula, which counts from t = 0', () => {
+    const { sim } = make('precession');
+    sim.setStart([0, 0, 1]);
+    run(sim, 10);
+    sim.setDrive({ always: true });
+    expect(sim.formula()).toBeNull();
+    sim.reset();
+    expect(sim.formula()).toBe(0);
   });
 
   it('runs backwards to where it came from, through pulses', () => {
@@ -55,7 +78,9 @@ describe('spin: turning', () => {
     expect(sim.stepIndex).toBe(0);
     const s = SPIN_PRESETS.precession!.start;
     sim.direction().forEach((x, k) => expect(x).toBeCloseTo(s[k]!, 11)); // 11 200 small turns, rounding 1e-16 each
-    expect(Math.abs(sim.norm() - 1)).toBeLessThan(1e-12);
+    // 11 200 steps of at most 16 rounding units each (tests/physics/quantum/spin.test.ts); they add up, because equal steps round alike
+    expect(Math.abs(sim.norm() - 1)).toBeLessThan(11_200 * 16 * Number.EPSILON);
+    expect(Math.abs(sim.norm() - 1)).toBeLessThan(sim.normLimit());
   });
 
   it('a field changed on the way acts from then on; the energy check starts anew', () => {
@@ -149,6 +174,20 @@ describe('spin: the flip', () => {
     expect(passed).toEqual(['flip']);
   });
 
+  it('is solved as well when the drive is set while time runs, before the pulse', () => {
+    const { sim, passed } = make();
+    sim.startChallenge('flip');
+    run(sim, 30);
+    sim.setDrive({ mhz: 28.02 });
+    run(sim, 5);
+    sim.setDrive({ length: 178.4 });
+    sim.setDrive({ always: false }); // already so
+    sim.setField([0, 0, 1]); // already so
+    sim.pulse();
+    run(sim, 200);
+    expect(passed).toEqual(['flip']);
+  });
+
   it('is not solved as it opens, by the wrong frequency or length, two pulses, a turned field or a measurement', () => {
     const tries: [string, (s: SpinSim) => void][] = [
       ['as it opens', (s) => { s.startChallenge('flip'); s.pulse(); run(s, 400); }],
@@ -158,6 +197,8 @@ describe('spin: the flip', () => {
       ['a measurement', (s) => { s.setAxis([0, 0, -1]); s.pulse(); run(s, 60); while (s.measure() !== 1) { s.setAxis([1, 0, 0]); s.measure(); s.setAxis([0, 0, -1]); } run(s, 400); }],
       ['a field from the side', (s) => { s.setField([1, 0, 0]); run(s, 500 / larmorMHz(1)); s.setField([0, 0, 1]); s.setDrive({ b1: 1e-6, length: 1 }); s.pulse(); run(s, 5); }],
       ['a start upside down', (s) => { s.setStart([0, 0, -1]); s.setDrive({ b1: 1e-6, length: 1 }); s.pulse(); run(s, 5); }],
+      ['a stronger drive during the pulse', (s) => { s.setDrive({ b1: 0.05 }); s.pulse(); run(s, 80); s.setDrive({ b1: 0.129 }); run(s, 400); }],
+      ['a steady drive switched on and off', (s) => { s.setDrive({ always: true }); run(s, pi); s.setDrive({ always: false, b1: 1e-6, length: 1 }); s.pulse(); run(s, 5); }],
       ['no field', (s) => { s.setField([0, 0, 0]); s.setDrive({ mhz: 0 }); s.pulse(); run(s, 400); }],
     ];
     for (const [name, change] of tries) expect(solve(change).passed, name).toEqual([]);

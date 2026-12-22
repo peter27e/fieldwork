@@ -35,8 +35,12 @@ export interface SpinRun {
   results: number[];
   tally: Tally;
   tallyOf: string;
-  /** A field was changed during the run, or the spin measured. */
+  /** Steps taken since t = 0, back and forth. */
+  steps: number;
+  /** Something other than the present settings made the state what it is: a field changed on the way, or a measurement. */
   touched: boolean;
+  /** Any setting was changed during the run, or the spin measured. */
+  altered: boolean;
   /** Null while the turning field works. */
   energyStart: number | null;
   trail: Float64Array;
@@ -61,6 +65,8 @@ export class SpinSim {
   /** Counts every change except the passing of time. */
   revision = 0;
   private touched = false;
+  private steps = 0;
+  private altered = false;
   /** The state and axis that the tally belongs to. */
   private tallyOf = '';
   /** Energy when the field last changed; NaN while the turning field works. */
@@ -100,6 +106,7 @@ export class SpinSim {
     if (on !== before) this.energyStart = NaN;
     this.state = spinStep(this.state, this.field(on), this.time(), direction * SPIN_DT);
     this.stepIndex += direction;
+    this.steps++;
     if (this.stepIndex % TRAIL_EVERY === 0) this.mark();
     if (Number.isNaN(this.energyStart) && !on) this.energyStart = this.energy();
     this.judge();
@@ -119,6 +126,8 @@ export class SpinSim {
     this.trail = [];
     this.mark();
     this.touched = false;
+    this.altered = false;
+    this.steps = 0;
     this.energyStart = this.energy();
     this.revision++;
   }
@@ -137,14 +146,20 @@ export class SpinSim {
     if (!b.every(Number.isFinite)) return { ok: false, reason: 'That is not a field.' };
     const l = Math.hypot(...b);
     const f = l > MAX_B0 ? MAX_B0 / l : 1;
-    this.b0 = [b[0] * f, b[1] * f, b[2] * f];
-    this.changed();
+    const next: Vec3 = [b[0] * f, b[1] * f, b[2] * f];
+    if (next.every((x, k) => x === this.b0[k])) return { ok: true };
+    this.b0 = next;
+    this.changed(true);
     return { ok: true };
   }
 
   setDrive(d: Partial<Drive>): void {
-    this.drive = tidyDrive({ ...this.drive, ...d });
-    this.changed();
+    const old = this.drive;
+    const next = tidyDrive({ ...old, ...d });
+    if (next.b1 === old.b1 && next.mhz === old.mhz && next.length === old.length && next.always === old.always) return;
+    this.drive = next;
+    // before the first pulse the settings of a pulse have done nothing to the spin yet
+    this.changed(old.always || next.always || this.pulses.length > 0);
   }
 
   setAxis(v: Vec3): ActionResult {
@@ -156,8 +171,11 @@ export class SpinSim {
   }
 
   /** A field that changes during the run: the energy starts anew, and what needs an untouched run no longer applies. */
-  private changed(): void {
-    if (this.stepIndex !== 0) this.touched = true;
+  private changed(acts: boolean): void {
+    if (this.stepIndex !== 0) {
+      this.altered = true;
+      if (acts) this.touched = true;
+    }
     this.energyStart = this.energy();
     this.revision++;
   }
@@ -200,6 +218,11 @@ export class SpinSim {
     return this.state.reduce((s, x) => s + x * x, 0);
   }
 
+  /** What rounding can do to the length: at most 16 units in the last place per step, and equal steps round alike, so it adds up. */
+  normLimit(): number {
+    return Math.max(1e-10, 16 * Number.EPSILON * this.steps);
+  }
+
   /** Chance to find the spin with the axis. */
   chance(axis: Vec3 = this.axis): number {
     return probabilityUp(this.state, axis);
@@ -221,7 +244,7 @@ export class SpinSim {
   /** Rabi's formula for the chance of ↓ right now, where it applies: from ↑, static field along z, drive untouched since t = 0. */
   formula(): number | null {
     const alongZ = this.b0[0] === 0 && this.b0[1] === 0;
-    if (!this.drive.always || this.touched || this.pulses.length > 0 || !alongZ || this.start[2] !== 1) return null;
+    if (!this.drive.always || this.altered || this.pulses.length > 0 || !alongZ || this.start[2] !== 1) return null;
     return rabi(this.b0[2], this.drive.b1, (2 * Math.PI * this.drive.mhz) / 1000, this.time());
   }
 
@@ -234,6 +257,7 @@ export class SpinSim {
     if (this.results.length > 1000) this.results.shift();
     this.mark();
     this.touched = true;
+    this.altered = true;
     this.energyStart = this.energy();
     this.revision++;
     return outcome;
@@ -326,8 +350,8 @@ export class SpinSim {
   }
 
   running(): SpinRun {
-    const { stepIndex, state, pulses, results, tally, tallyOf, touched, energyStart, trail } = this;
-    return { ...structuredClone({ stepIndex, state, pulses, results, tally, tallyOf, touched }), energyStart: Number.isNaN(energyStart) ? null : energyStart, trail: Float64Array.from(trail), random: this.random.s };
+    const { stepIndex, state, pulses, results, tally, tallyOf, steps, touched, altered, energyStart, trail } = this;
+    return { ...structuredClone({ stepIndex, state, pulses, results, tally, tallyOf, steps, touched, altered }), energyStart: Number.isNaN(energyStart) ? null : energyStart, trail: Float64Array.from(trail), random: this.random.s };
   }
 
   resume(run: unknown): boolean {
@@ -340,13 +364,15 @@ export class SpinSim {
     if (!r.tally || !count(r.tally.up) || !count(r.tally.down) || typeof r.tallyOf !== 'string' || r.tallyOf.length > 200) return false;
     if (r.energyStart !== null && !Number.isFinite(r.energyStart)) return false;
     if (!(r.trail instanceof Float64Array) || r.trail.length % 4 !== 0 || r.trail.length > 4 * TRAIL_POINTS || !r.trail.every(Number.isFinite)) return false;
-    if (!count(r.random) || r.random! > 0xffffffff) return false;
+    if (!count(r.random) || r.random! > 0xffffffff || !count(r.steps)) return false;
+    this.steps = r.steps!;
     this.stepIndex = r.stepIndex!;
     this.state = [...r.state] as Spinor;
     this.pulses = r.pulses.map(([a, b]) => [a, b]);
     this.results = [...r.results];
     this.tally = { up: r.tally.up, down: r.tally.down };
     this.touched = r.touched === true;
+    this.altered = r.altered === true;
     this.trail = [...r.trail];
     this.random.s = r.random!;
     this.tallyOf = r.tallyOf;

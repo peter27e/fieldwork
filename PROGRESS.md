@@ -79,7 +79,7 @@ more feedback welcome.
   region and reads only its sim; picking takes a ray. `SceneBase` (camera, orbit controls, pointer) is what a first-person host replaces.
 - At a point: `AtomSim.psiAt` and `SpinSim.fields` / `chance` answer at once. In the wave lab ψ lives on the GPU, so a point is answered a few frames later
   (`readCell`); walls (`V`) are known at once. There is no force on a player from any of the three.
-- Sizes are magnified and time is slowed by a different factor in each scene (48 nm, up to 13 nm, a sphere that is not a place). A world that shows two of them needs
+- Sizes are magnified and time is slowed by a different factor in each scene (48 nm, up to 14 nm, a sphere that is not a place). A world that shows two of them needs
   signs for both, as the blueprint's scale rule says.
 - Holds up close: the cloud is computed per pixel, so it stays smooth from inside (93 fps on high, 58 on ultra); the wave surface has 192 to 512 cells per side.
 - Hard in first person: a wave lab costs 0.19 ms of GPU time per step at 512², 400 steps per second at ×1, whether one looks at it or not; several at once are untested. The cloud is
@@ -171,6 +171,17 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
   transition specs) and took the Learn pictures; it found and fixed a loaded wave growing for a second, teal teeth at the foot of high walls and a hyphen as minus.
 - Leak and layout tests now go through all three scenes. The cloud of an atom fades out over the last fifth of the radius instead of ending at a rim.
 - Checks: `npm test` 652/652, `npm run test:gpu` 80/80, all e2e specs 114 passed, build clean.
+
+### 2026-12-22: Quantum, review by two Sonnet agents (wave lab; atoms and spin), 14 findings, all fixed with tests
+- Spin: the step was of second order, which drifted from Rabi's formula by up to 4 % within minutes at 5 mT. Now fourth order (Magnus): at most 6.5e-5 after ten minutes at ×16. Contract and
+  physics tests changed first. An honest flip was refused if the drive was set while time ran. With no field an invisible handle sat in the middle. A pulse sent backwards in time did
+  nothing. The frequency "in step" went stale: it is a live row of the checks now, and says when there is none.
+- Atoms: the button already lit threw away dots, time and measurement. 1s is 0.6 nm across in the picture, not 0.3.
+- Wave lab: each challenge could be passed without doing it (edge off for a while; a packet that only visits the square; two packets without a wall). The verdict on the stripes could be that
+  of dots already cleared. A link to the packets already running did not start anew. The energy share of long, fast packets was up to 4 points too low. Start fresh kept the detector's resolution.
+- Both norm checks: rounding adds up (at most 5.2e-8 per step in 32 bits, 16 ε in 64), so a long healthy run turned red. The limits now grow with the number of steps, from the derived
+  bound. The GPU test was tightened to it (it allowed twice as much).
+- Checks: `npm test` 661/661, all Quantum, guide and saves specs.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

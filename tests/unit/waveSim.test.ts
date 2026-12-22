@@ -282,10 +282,46 @@ describe('wave lab: challenges', { timeout: 30_000 }, () => {
     for (const s of [over, hole, late, ahead]) expect(s.passed.size, s.status().text).toBe(0);
   });
 
+  it('tunnel: what comes back around the sheet while the edge is off does not count, also after switching it on again', async () => {
+    const around = await play('tunnel', (s) => {
+      s.setEdge(false);
+      run(s, 12);
+      s.setEdge(true);
+    }, 1);
+    expect(around.reading!.inside, 'the wave did get there').toBeGreaterThan(0.2);
+    expect(around.passed.size, around.status().text).toBe(0);
+    around.reset();
+    await around.readNow();
+    expect(around.status().text, 'R clears it').toContain('Tunnelled');
+  });
+
+  it('trap: flying in at the right moment, or out and back, is not being kept', async () => {
+    const visitor = await play('trap', (s) => s.launch([{ x: -18, y: 0, sigma: 1.2, kx: 4, ky: 0 }]), 5.05);
+    expect(visitor.reading!.inside).toBeGreaterThan(0.8);
+    expect(visitor.passed.size, visitor.status().text).toBe(0);
+    // one wall at x = 10 sends the packet back through the square
+    const bounced = make(128);
+    bounced.startChallenge('trap');
+    bounced.setShapes([{ kind: 'rect', x0: 10, y0: -SHEET / 2, x1: 11, y1: SHEET / 2, value: eV(6) }]);
+    for (let i = 0; i < 21; i++) {
+      run(bounced, 0.25);
+      await bounced.readNow();
+    }
+    expect(bounced.reading!.inside).toBeGreaterThan(0.8);
+    expect(bounced.passed.size, bounced.status().text).toBe(0);
+  });
+
   it('trap: a ring holds the packet, free space does not, a slow packet does not count', async () => {
     const ring = (await import('../../src/modes/quantum/sim/waveModel')).WAVE_PRESETS.corral!.shapes[0] as Stroke;
     const small: Stroke = { ...ring, points: ring.points.map((x) => x * 0.55), value: eV(6) };
-    const held = await play('trap', (s) => s.setShapes([small]), 5.2);
+    const held = make(128);
+    held.startChallenge('trap');
+    held.setShapes([small]);
+    // read often, as the app does once per frame: it has to be held at every moment
+    for (let i = 0; i < 42; i++) {
+      run(held, 0.125);
+      await held.readNow();
+    }
     expect([...held.passed], held.status().text).toEqual(['trap']);
     const free = await play('trap', () => {}, 5.2);
     const slow = await play('trap', (s) => s.launch([{ x: 0, y: 0, sigma: 2, kx: 0.2, ky: 0 }]), 5.2);
@@ -305,10 +341,42 @@ describe('wave lab: challenges', { timeout: 30_000 }, () => {
     const two = await collect([wall, cut(1.5), cut(-1.5)]);
     expect([...two.passed], two.status().text).toEqual(['fringes']);
     const one = await collect([wall, cut(0)]);
-    expect(one.status().text).toContain('no stripes');
+    expect(one.fringes()).toBeNull();
+    expect(one.status().text).toContain('1 of 2 slits');
     const none = await collect([wall]);
-    expect(none.status().text).toContain('of 300');
+    expect(none.status().text).toContain('0 of 2 slits');
     for (const s of [one, none]) expect(s.passed.size).toBe(0);
+    // two packets crossing without any wall make stripes too, but not by going two ways at once
+    const crossing = await play('fringes', (s) => {
+      s.setShapes([]);
+      s.launch([-4, 4].map((y) => ({ x: -12, y, sigma: 1.8, kx: 4, ky: -y / 4 })));
+      s.resolution = 0.3;
+    }, 4);
+    for (let i = 0; i < 4; i++) await crossing.repeat(1000);
+    await crossing.readNow();
+    expect(crossing.fringes(), 'they are there').not.toBeNull();
+    expect(crossing.passed.size, crossing.status().text).toBe(0);
+  });
+
+  it('the verdict on the stripes is that of the dots that are there now', async () => {
+    const wall = WAVE_CHALLENGES.fringes!.shapes[0]!;
+    const cut = (y: number): Shape => ({ kind: 'stroke', points: [-10 * CELL - 0.4, y, -2 * CELL + 0.4, y], radius: 0.5, value: 0 });
+    const s = await play('fringes', (x) => x.setShapes([wall, cut(1.5), cut(-1.5)]), 6);
+    const rnd = mulberry32(2);
+    const even = (N: number) => Array.from({ length: N }, () => ({ x: 10, y: 34 * rnd() - 17, edge: false }));
+    s.hits = even(4000);
+    expect(s.fringes()).toBeNull();
+    s.clearHits();
+    await s.repeat(4000); // as many as before
+    expect(s.hits.length).toBe(4000);
+    expect(s.fringes()).not.toBeNull();
+    // the oldest dots make room, so there are 6000 again and again
+    s.clearHits();
+    s.hits = even(6000);
+    expect(s.fringes()).toBeNull();
+    await s.repeat(6000);
+    expect(s.hits.length).toBe(6000);
+    expect(s.fringes()).not.toBeNull();
   });
 
   it('stripes are told from a single heap, from a box and from noise', () => {

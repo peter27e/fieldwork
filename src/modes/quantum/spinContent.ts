@@ -14,7 +14,7 @@ export const SPIN_GUIDE: GuideStep[] = [
 export const SPIN_INFO: InfoContent = {
   title: 'Spin',
   badge: 'NUMERICAL',
-  badgeDetail: String.raw`Every step of 0.05 ns turns the state exactly about the field at the middle of the step. In a static field this is the exact solution. For the turning field the error is of second order in the step; it is below $10^{-4}$ in every chance shown here. The length of the state is kept to rounding.`,
+  badgeDetail: String.raw`Every step of 0.05 ns is a rotation of the state. In a static field this is the exact solution. For the turning field the method (Magnus) has an error of fourth order in the step. In every chance shown here it stays below $10^{-4}$, even after ten minutes at speed ×16. The length of the state is kept to rounding.`,
   levels: {
     intuition: String.raw`An electron is a tiny magnet, and this magnet is called its **spin**. The purple arrow shows its state.
 

@@ -53,6 +53,12 @@ export interface WaveRun {
   random: number;
   measured: boolean;
   paintedLate: boolean;
+  /** Steps were taken without the absorbing edge. */
+  open: boolean;
+  /** Smallest share inside the window at any reading since t = 0. */
+  lowest: number;
+  /** Steps taken since t = 0, back and forth. */
+  taken: number;
 }
 
 export interface WaveEvents {
@@ -108,9 +114,15 @@ export class WaveSim {
   private readAt = -1;
   /** The potential was changed while the wave was running: then a particle can have gained energy from it. */
   private paintedLate = false;
+  /** Steps were taken without the absorbing edge: a part of the wave may have come around from the other side. */
+  private open = false;
+  /** Smallest share inside the window at any reading since t = 0. */
+  private lowest = 1;
+  private taken = 0;
   private stroke: Stroke | null = null;
   private pass: { at: number; height: number } | null = null;
-  private found: { count: number; fringes: Fringes | null } | null = null;
+  /** Verdict on the present hits, once it is worked out. */
+  private found: { fringes: Fringes | null } | null = null;
   private disposed = false;
 
   constructor(private readonly backend: WaveBackend, readonly region: Readonly<Region>, seed: number, private readonly events: WaveEvents = {}) {
@@ -146,6 +158,8 @@ export class WaveSim {
     if (this.pending * direction < 0) this.flush();
     this.pending += direction;
     this.stepIndex += direction;
+    this.taken++;
+    if (!this.edge) this.open = true;
     this.revision++;
     return true;
   }
@@ -164,6 +178,9 @@ export class WaveSim {
     this.stepIndex = 0;
     this.measured = false;
     this.paintedLate = false;
+    this.open = false;
+    this.lowest = 1;
+    this.taken = 0;
     setPackets(this.scratch, this.packets);
     this.backend.load(interleave(this.scratch), null);
     this.reading = null;
@@ -186,6 +203,7 @@ export class WaveSim {
       if (epoch !== this.epoch || this.disposed) return;
       this.reading = o;
       this.readAt = revision;
+      this.lowest = Math.min(this.lowest, o.inside);
       if (this.energyStart === null && mediumRevision === this.mediumRevision && o.norm > 0) this.energyStart = this.energy();
       this.judge();
     } catch (e) {
@@ -207,6 +225,14 @@ export class WaveSim {
       await new Promise((r) => setTimeout(r, 0));
     }
     return this.reading!;
+  }
+
+  /**
+   * What rounding can do to the total probability on the GPU: at most 5.2e-8 per step (half of what √½ in 32 bits loses, see `stepLoss` in
+   * `src/gpu/waveSolver.ts`), and it adds up. Up to 20 000 steps a thousandth is allowed.
+   */
+  normLimit(): number {
+    return Math.max(1e-3, 5.2e-8 * this.taken);
   }
 
   /** ⟨H⟩ per electron that is still on the sheet, or null. */
@@ -302,6 +328,7 @@ export class WaveSim {
 
   private load(e: WaveExperiment): void {
     this.edge = e.edge ?? true;
+    this.resolution = 0.6;
     this.packets = e.packets.map(tidyPacket);
     this.setShapes(e.shapes);
     this.reset();
@@ -395,11 +422,13 @@ export class WaveSim {
 
   private addHits(hits: Hit[]): void {
     this.hits = [...this.hits, ...hits].slice(-MAX_HITS);
+    this.found = null;
     this.revision++;
   }
 
   clearHits(): void {
     this.hits = [];
+    this.found = null;
     this.revision++;
   }
 
@@ -444,9 +473,25 @@ export class WaveSim {
 
   /** Stripes in the hits behind the wall, away from the upper and lower edge. */
   fringes(): Fringes | null {
-    const ys = this.hitsBeyond();
-    if (this.found?.count !== this.hits.length) this.found = { count: this.hits.length, fringes: findFringes(ys) };
+    this.found ??= { fringes: findFringes(this.hitsBeyond()) };
     return this.found.fringes;
+  }
+
+  /** Openings along the middle of the wall of the fringes challenge: stretches where V is below the electron's energy. */
+  openings(): number {
+    const p = this.packets[0];
+    const wall = WAVE_CHALLENGES.fringes!.shapes[0]!;
+    if (!p || wall.kind !== 'rect') return 0;
+    const { n, L } = this.backend;
+    const ix = Math.round(((0.5 * (wall.x0 + wall.x1)) * n) / L + n / 2);
+    const energy = 0.5 * (p.kx ** 2 + p.ky ** 2);
+    let count = 0;
+    for (let iy = 0, before = false; iy < n; iy++) {
+      const open = this.potential.V[iy * n + ix]! < energy;
+      if (open && !before) count++;
+      before = open;
+    }
+    return count;
   }
 
   private hitsBeyond(): number[] {
@@ -455,21 +500,24 @@ export class WaveSim {
     return this.hits.filter((h) => h.x > x0 && Math.abs(h.y) < clear).map((h) => h.y);
   }
 
-  /** What the active challenge asks for, as far as it has got; `null` for `why` when nothing is in the way. */
+  /** How far the active challenge has got, or what is in its way. */
   status(): { done: boolean; text: string } {
     const r = this.reading;
     if (!this.challenge) return { done: false, text: '' };
     if (!r) return { done: false, text: 'Looking …' };
     const percent = (x: number): string => `${(100 * x).toFixed(1)} %`;
+    if (!this.edge) return { done: false, text: 'Switch the absorbing edge on: without it the wave comes back from the other side.' };
+    if (this.open) return { done: false, text: 'The absorbing edge was off for a while, so a part of the wave may have come around. Press R.' };
+    if (this.packets.length !== 1) return { done: false, text: 'Use a single packet.' };
     if (this.challenge === 'fringes') {
+      const slits = this.openings();
+      if (slits !== 2) return { done: false, text: slits < 2 ? `${slits} of 2 slits cut into the wall` : `${slits} openings in the wall: two are asked for` };
       const n = this.hitsBeyond().length;
       if (n < FRINGE_HITS) return { done: false, text: `${n} of ${FRINGE_HITS} hits behind the wall` };
       const f = this.fringes();
       return f ? { done: true, text: `${n} hits, stripes every ${f.period.toFixed(1)} nm` } : { done: false, text: `${n} hits behind the wall, but no stripes yet` };
     }
-    if (!this.edge) return { done: false, text: 'Switch the absorbing edge on: without it the wave comes back from the other side.' };
     if (this.measured) return { done: false, text: 'A measurement changes the wave. Press R and leave the detector alone.' };
-    if (this.packets.length !== 1) return { done: false, text: 'Use a single packet.' };
     if (this.challenge === 'tunnel') {
       if (this.paintedLate) return { done: false, text: 'The wall changed while the wave was running, and that can give it energy. Press R.' };
       const through = r.inside + r.lostInside;
@@ -482,6 +530,10 @@ export class WaveSim {
     }
     const p = this.packets[0]!;
     if (0.5 * (p.kx ** 2 + p.ky ** 2) < TRAP_ENERGY) return { done: false, text: 'Too slow to need a trap: launch it with at least 0.3 eV.' };
+    const w = this.window();
+    const within = (from: number, to: number): number => shareAbove1D(from, p.sigma) - shareAbove1D(to, p.sigma);
+    if (within(w.x0 - p.x, w.x1 - p.x) * within(w.y0 - p.y, w.y1 - p.y) < TRAP_SHARE) return { done: false, text: 'It has to start inside the square.' };
+    if (this.lowest < TRAP_SHARE) return { done: false, text: `Down to ${percent(this.lowest)} in the square on the way. Change the trap and press R.` };
     const t = this.time();
     return { done: t >= TRAP_TIME && r.inside >= TRAP_SHARE, text: `${percent(r.inside)} in the square, ${(100 * Math.min(1, t / TRAP_TIME)).toFixed(0)} % of the time` };
   }
@@ -512,14 +564,17 @@ export class WaveSim {
     if (!s.packets.every(packetOk) || !shapes) return bad;
     const packets = s.packets.map(tidyPacket);
     const same = JSON.stringify(packets) === JSON.stringify(this.packets);
-    this.challenge = typeof s.challenge === 'string' && WAVE_CHALLENGES[s.challenge] ? s.challenge : null;
+    const challenge = typeof s.challenge === 'string' && WAVE_CHALLENGES[s.challenge] ? s.challenge : null;
+    // what a challenge counts begins at t = 0
+    const other = challenge !== null && challenge !== this.challenge;
+    this.challenge = challenge;
     this.resolution = isNumber(s.resolution) ? clamp(s.resolution, RESOLUTION_RANGE) : 0.6;
     const edge = s.edge !== false;
     if (edge !== this.edge || JSON.stringify(shapes) !== JSON.stringify(this.shapes)) {
       this.edge = edge;
       this.setShapes(shapes);
     }
-    if (!same || restart) {
+    if (!same || restart || other) {
       this.packets = packets;
       this.changed();
       this.reset();
@@ -531,10 +586,10 @@ export class WaveSim {
   /** The running state at the moment of the call; only the copy of the wave is waited for. */
   running(): Promise<WaveRun> {
     this.flush();
-    const { stepIndex, measured, paintedLate } = this;
+    const { stepIndex, measured, paintedLate, open, lowest, taken } = this;
     const random = this.random.s;
     const hits = Float64Array.from(this.hits.flatMap((h) => [h.x, h.y, h.edge ? 1 : 0]));
-    return this.backend.read().then(({ psi, lost }) => ({ stepIndex, psi, lost, hits, random, measured, paintedLate }));
+    return this.backend.read().then(({ psi, lost }) => ({ stepIndex, psi, lost, hits, random, measured, paintedLate, open, lowest, taken }));
   }
 
   /** Continue from a running state of this setup. False, and nothing changed, if it is damaged or from another grid. */
@@ -545,12 +600,16 @@ export class WaveSim {
     if (!r || typeof r !== 'object' || !Number.isInteger(r.stepIndex) || !reals(r.psi, 2 * cells) || !reals(r.lost, cells)) return false;
     if (!(r.hits instanceof Float64Array) || r.hits.length % 3 !== 0 || r.hits.length > 3 * MAX_HITS || !r.hits.every(Number.isFinite)) return false;
     if (!Number.isInteger(r.random) || r.random! < 0 || r.random! > 0xffffffff) return false;
+    if (!Number.isFinite(r.lowest) || !Number.isSafeInteger(r.taken) || r.taken! < 0) return false;
     this.pending = 0;
     this.epoch++;
     this.stepIndex = r.stepIndex!;
     this.random.s = r.random!;
     this.measured = r.measured === true;
     this.paintedLate = r.paintedLate === true;
+    this.open = r.open === true;
+    this.lowest = r.lowest!;
+    this.taken = r.taken!;
     this.hits = [];
     for (let i = 0; i < r.hits.length; i += 3) this.hits.push({ x: r.hits[i]!, y: r.hits[i + 1]!, edge: r.hits[i + 2] === 1 });
     this.found = null;

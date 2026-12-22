@@ -284,6 +284,13 @@ test('a link opens at t = 0 without any key press', async ({ page }) => {
   await page.evaluate((h) => (location.hash = h), `#/quantum/waves?s=${encoded}`);
   await expect.poll(async () => (await setup(page)).shapes.length).toBe(1);
   await expect.poll(() => femtoseconds(page)).toBe(0);
+  // also when the link holds the packets that are running here already
+  await fw(page, (f) => f.deserialize({ ...(f.serialize() as object), resolution: 1 }));
+  await stepBy(page, 200);
+  expect(await femtoseconds(page)).toBeGreaterThan(0);
+  await page.evaluate((h) => (location.hash = h), `#/quantum/waves?s=${encoded}`);
+  await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+  await expect.poll(() => femtoseconds(page)).toBe(0);
   expect(problems).toEqual([]);
 });
 

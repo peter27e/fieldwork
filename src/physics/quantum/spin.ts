@@ -75,10 +75,19 @@ export function fieldAt(f: SpinField, t: number): Vec3 {
   return [f.b0[0] + f.b1 * Math.cos(a), f.b0[1] + f.b1 * Math.sin(a), f.b0[2]];
 }
 
+const GAUSS = Math.sqrt(3) / 6;
+
 export function spinStep(s: Spinor, f: SpinField, t: number, dt: number): Spinor {
-  const B = fieldAt(f, t + 0.5 * dt);
-  const k = GAMMA_E * dt;
-  return rotateSpinor(s, [k * B[0], k * B[1], k * B[2]]);
+  // the field at the two Gauss points of the step; the second term makes up for rotations about different axes not commuting
+  const p = fieldAt(f, t + (0.5 - GAUSS) * dt);
+  const q = fieldAt(f, t + (0.5 + GAUSS) * dt);
+  const g = GAMMA_E * dt;
+  const c = 0.5 * GAUSS * g * g;
+  return rotateSpinor(s, [
+    0.5 * g * (p[0] + q[0]) - c * (p[1] * q[2] - p[2] * q[1]),
+    0.5 * g * (p[1] + q[1]) - c * (p[2] * q[0] - p[0] * q[2]),
+    0.5 * g * (p[2] + q[2]) - c * (p[0] * q[1] - p[1] * q[0]),
+  ]);
 }
 
 export function rabi(b0: number, b1: number, w: number, t: number): number {

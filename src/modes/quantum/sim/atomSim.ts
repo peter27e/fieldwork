@@ -11,7 +11,7 @@ import {
 import type { ActionResult } from './waveSim';
 
 /**
- * Local unit: 1/8 of the radius of the atom in the picture. Atoms from 0.3 nm to 7 nm across are magnified to the same size; `extent()`
+ * Local unit: 1/8 of the radius of the atom in the picture. Atoms from 0.6 nm to 14 nm across are magnified to the same size; `extent()`
  * gives the Bohr radii that fill the region.
  */
 export const ATOM_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 8, worldPerUnit: 1 };
@@ -121,6 +121,7 @@ export class AtomSim {
     const n = q.n ?? c.n;
     const l = Math.min(q.l ?? c.l, n - 1);
     const m = Math.max(-l, Math.min(l, q.m ?? c.m));
+    if (n === c.n && l === c.l && m === c.m) return { ok: true }; // the button that is already lit: the run goes on
     return this.setComponents(this.components.map((o, j) => (j === i ? { ...o, n, l, m } : o)));
   }
 

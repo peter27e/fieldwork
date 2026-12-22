@@ -37,6 +37,37 @@ describe('barrier', () => {
     expectNear(packetTransmission(6, 1, 0, 0.4), 1, 3e-9);
   });
 
+  it('shareAbove: long, fast packets too, whose energy is sharp', () => {
+    // in Cartesian coordinates: |ky| ≤ √(2E − kx²) has the chance erf, integrated over kx
+    const byStrips = (E: number, k: number, sigma: number): number => {
+      const s = 1 / (2 * sigma);
+      const N = 20_000;
+      const R = Math.sqrt(2 * E);
+      let below = 0;
+      for (let i = 0; i < N; i++) {
+        // kx = R·sin φ, so that the strips get thin where √ is steep
+        const phi = -Math.PI / 2 + (Math.PI * (i + 0.5)) / N;
+        const kx = R * Math.sin(phi);
+        const z = (R * Math.cos(phi)) / s;
+        const w = Math.exp(-0.5 * ((kx - k) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+        if (w > 1e-15) below += ((w * R * Math.cos(phi) * Math.PI) / N) * within(z);
+      }
+      return 1 - below;
+    };
+    const within = (z: number): number => {
+      let sum = 0;
+      const h = Math.min(z, 9) / 400;
+      for (let i = 0; i < 400; i++) sum += Math.exp(-0.5 * ((i + 0.5) * h) ** 2) * h;
+      return Math.min(1, (2 * sum) / Math.sqrt(2 * Math.PI));
+    };
+    for (const [k, sigma] of [[12, 4], [12, 1.2], [3, 1.2]] as const) {
+      for (const E of [0.5 * k * k, 0.5 * (k + 0.5 / sigma) ** 2, 0.5 * (k - 0.5 / sigma) ** 2]) {
+        // 400 rings up to R = 2σ·√(2E) ≤ 100 standard deviations, midpoint rule cut off where the density is steepest: h²/24·0.24 = 6e-4
+        expectNear(shareAbove(E, k, 0, sigma), byStrips(E, k, sigma), 6e-4, `k = ${k}, σ = ${sigma}, E = ${E}`);
+      }
+    }
+  });
+
   it('shareAbove: closed form for a packet at rest, sampling for a moving one', () => {
     // at rest |k|² is exponential: P = e^(−E/σ_k²), σ_k = 1/(2σ). Midpoint rule with step h = R/400: error < h²·R/24·max|f″| < 1e-5
     for (const E of [0.1, 0.5, 2]) expectNear(shareAbove(E, 0, 0, 0.7), Math.exp(-E / (1 / 1.4) ** 2), 1e-5);

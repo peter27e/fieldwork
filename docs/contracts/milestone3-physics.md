@@ -136,8 +136,9 @@ export function measureSpin(s: Spinor, axis: Vec3, u: number): { outcome: 1 | -1
 /** A static field plus a field of size b1 turning about +z with angular frequency w: B(t) = B₀ + b1·(cos(wt + phase), sin(wt + phase), 0). mT and ns. */
 export interface SpinField { b0: Vec3; b1: number; w: number; phase: number }
 export function fieldAt(f: SpinField, t: number): Vec3;
-/** One step with the field at the middle of the step: rotation by γ·B(t + dt/2)·dt. Exact for a constant field, second order in dt otherwise,
- *  unitary, and exactly undone by the step from t + dt with −dt. */
+/** One step of the fourth-order Magnus method: with B₁, B₂ = B(t + (½ ∓ √3/6)·dt), rotation by ½·γ·dt·(B₁ + B₂) − (√3/12)·(γ·dt)²·B₁×B₂.
+ *  Exact for a constant field, fourth order in dt otherwise, unitary, and exactly undone by the step from t + dt with −dt.
+ *  (Second order with the field at the middle of the step until 2026-12-22: at 5 mT that error reached 4 % within a minute on the screen.) */
 export function spinStep(s: Spinor, f: SpinField, t: number, dt: number): Spinor;
 /** Rabi's formula: probability of ↓ at time t for a spin that starts ↑ with B₀ = b0·ẑ: Ω²/(Ω² + Δ²)·sin²(½·t·√(Ω² + Δ²)), Ω = γ·b1, Δ = w − γ·b0. */
 export function rabi(b0: number, b1: number, w: number, t: number): number;

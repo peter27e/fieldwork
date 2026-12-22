@@ -306,13 +306,16 @@ describe('spin: fields and time stepping', () => {
   }
 
   /**
-   * Global error bound of the midpoint rule for H = γB·σ/2: T·dt²·(‖H″‖/24 + ‖[H, H′]‖/12) in the state,
-   * with ‖H″‖ = γ·b1·w²/2 and ‖[H, H′]‖ ≤ 2·(γ(|B₀| + b1)/2)·(γ·b1·w/2). The next order is smaller by (ω·dt)².
+   * Global error bound of the fourth-order Magnus step with Gauss points c = √3/6, from its difference to the Magnus series written with
+   * α_k = dt^k·A^(k−1)/(k−1)! at the middle of the step (Blanes et al., Phys. Rep. 470 (2009), section 5): per step
+   * −α₅/180 + [α₁,α₄]/180 + [α₂,α₃]/360 − [α₁,α₁,α₃]/360 + [α₂,α₁,α₂]/240 − [α₁,α₁,α₁,α₂]/720.
+   * With ‖A‖ ≤ a = γ(|B₀| + b1)/2, ‖A^(k)‖ ≤ d_k = γ·b1·w^k/2 and ‖[X, Y]‖ ≤ 2‖X‖‖Y‖. The next order is smaller by (ω·dt)².
    */
-  function midpointBound(f: SpinField, T: number, dt: number): number {
-    const h2 = (GAMMA_E * f.b1 * f.w * f.w) / 2;
-    const comm = 2 * ((GAMMA_E * (len(f.b0) + f.b1)) / 2) * ((GAMMA_E * f.b1 * Math.abs(f.w)) / 2);
-    return T * dt * dt * (h2 / 24 + comm / 12);
+  function magnusBound(f: SpinField, T: number, dt: number): number {
+    const a = (GAMMA_E * (len(f.b0) + f.b1)) / 2;
+    const d = (k: number): number => (GAMMA_E * f.b1 * Math.abs(f.w) ** k) / 2;
+    const c = d(4) / 4320 + (2 * a * d(3)) / 1080 + (2 * d(1) * d(2)) / 720 + (4 * a * a * d(2)) / 720 + (4 * a * d(1) ** 2) / 240 + (8 * a ** 3 * d(1)) / 720;
+    return T * dt ** 4 * c;
   }
 
   it('fieldAt is B₀ + b1·(cos(wt + phase), sin(wt + phase), 0)', () => {
@@ -341,21 +344,21 @@ describe('spin: fields and time stepping', () => {
     expectVecNear(bloch(q), [0, 1, 0], TOL, 'quarter period');
   });
 
-  it('is second order in dt for a turning field', () => {
+  it('is fourth order in dt for a turning field', () => {
     const s = spinUpAlong([0.2, -0.5, 0.8]);
     const t0 = 0;
     const T = 5;
     const want = exact(s, turning, T);
-    const errs = [200, 400, 800].map((N) => {
+    const errs = [100, 200, 400].map((N) => {
       const out = run(s, turning, t0, T, N);
       const e = Math.hypot(...out.map((v, i) => v - want[i]));
-      expect(e, `bound at N = ${N}`).toBeLessThan(midpointBound(turning, T, T / N) + 16 * N * EPS);
-      expect(e, 'above rounding').toBeGreaterThan(1e-9);
+      expect(e, `bound at N = ${N}`).toBeLessThan(magnusBound(turning, T, T / N) + 16 * N * EPS);
+      expect(e, 'above rounding').toBeGreaterThan(1000 * N * EPS);
       return e;
     });
-    // The next term is of relative size (ω·dt)² ≤ (2.5·0.025)² = 4e-3, which shifts the order by less than 0.02.
-    expectNear(observedOrder(errs[0], errs[1]), 2, 0.02, 'order 200→400');
-    expectNear(observedOrder(errs[1], errs[2]), 2, 0.02, 'order 400→800');
+    // The next term is of relative size (ω·dt)² ≤ (2.5·0.05)² = 0.016, which shifts the order by at most lb((1 + 0.016)/(1 + 0.004)) = 0.017.
+    expectNear(observedOrder(errs[0], errs[1]), 4, 0.02, 'order 100→200');
+    expectNear(observedOrder(errs[1], errs[2]), 4, 0.02, 'order 200→400');
   });
 
   it('one step is undone by the step from t + dt with −dt', () => {
@@ -366,7 +369,7 @@ describe('spin: fields and time stepping', () => {
       const t = uniform(rand, -10, 10);
       const dt = uniform(rand, -0.5, 0.5);
       const back = spinStep(spinStep(s, f, t, dt), f, t + dt, -dt);
-      // The midpoint time is recomputed with a rounding of |t|ε ≤ 11ε, which turns the field by 33ε; times γ·b1·dt < 1.
+      // The times of the two field values are recomputed with a rounding of |t|ε ≤ 11ε, which turns the field by 33ε; times γ·b1·dt < 1.
       expectVecNear(back, s, 64 * EPS, `t = ${t}, dt = ${dt}`);
     }
   });
@@ -402,7 +405,7 @@ describe('spin: fields and time stepping', () => {
         for (; i < N; i++) s = spinStep(s, f, i * dt, dt);
         const down = s[2] * s[2] + s[3] * s[3];
         // Probability error ≤ 2 × state error.
-        expectNear(down, rabi(b0, b1, w, N * dt), 2 * midpointBound(f, N * dt, dt) + 16 * N * EPS, `w = ${w}, t = ${N * dt}`);
+        expectNear(down, rabi(b0, b1, w, N * dt), 2 * magnusBound(f, N * dt, dt) + 16 * N * EPS, `w = ${w}, t = ${N * dt}`);
       }
     }
   });
@@ -417,7 +420,7 @@ describe('spin: fields and time stepping', () => {
     for (const phase of [0, 2.1]) {
       const f: SpinField = { b0: [0, 0, b0], b1, w, phase };
       const N = 20000;
-      const tol = 2 * midpointBound(f, T, T / N) + 16 * N * EPS;
+      const tol = 2 * magnusBound(f, T, T / N) + 16 * N * EPS;
       expect(tol).toBeLessThan(1e-4);
       expectNear(probabilityUp(run([1, 0, 0, 0], f, 0, T, N), [0, 0, 1]), 0, tol, 'flipped');
       expectNear(probabilityUp(run([1, 0, 0, 0], f, 0, T / 2, N / 2), [0, 0, 1]), 0.5, tol, 'equator');
