@@ -93,7 +93,9 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 ## Agent workflow
 - Contracts in `docs/contracts/` come first, whoever writes the code. Integration and UI stay in the main session.
 - Now, while the usage budget is low (user, 2026-12-20; until the user says otherwise): the main session writes everything
-  important (tests, solvers, integration); one Sonnet agent reviews it, runs the tests, updates PROGRESS.md and commits.
+  important (tests, solvers, integration); one Sonnet agent reviews it, makes the quick fixes, runs the tests, updates
+  PROGRESS.md and commits.
+- Agents for review, quick fixes and similar small jobs run on Sonnet 5.6 or newer (user, 2026-12-22): `model: "sonnet"`.
 - With a normal budget: one Opus agent writes the physics tests from the contract, a second one implements the solvers without
   touching the tests, each in its own git worktree; the main session reviews and merges.
 - Work marked "hardest: for Fable 5.2" in the blueprint: ask the user whether credits for it are available before starting it.

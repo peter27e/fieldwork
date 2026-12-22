@@ -110,6 +110,8 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
 - Instructions name the model family (Opus, Sonnet), not a version, and commits use the attribution line of the running model.
 - `CLAUDE.md`, "Agent workflow": the two rules that contradicted each other (separate test and solver agents; one reviewer) now say when each
   applies. The user's decisions are unchanged. `docs/plans/open-agent-tasks.md` follows it, and its worker count is corrected.
+- Agents for review, quick fixes and similar small jobs run on Sonnet 5.6 or newer (the user's choice). Checked in the session records: the
+  review of the saves already ran on Sonnet 5.6.
 - The log of milestones 1 and 2 moved unchanged to `docs/progress-log.md`, so a session starts with a much shorter `PROGRESS.md`.
 
 ## Needs your review
