@@ -488,7 +488,7 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Left as is: in single frames the thin shaft of the Tensors preview arrow has a gap when it is exactly vertical.
 - Kept on purpose: lines are drawn DPR times their nominal width on Retina screens, as the WebGL version did (`lines.ts`).
 - Frame time of the whole app on the M3, ultra, 2560 × 1440, headless, no display limit: WebGL2 9–12 ms, WebGPU 2–5 ms (corrected for work
-  still queued on the GPU, at most 14 %). Please check the fps on your own screen.
+  still queued on the GPU, at most 14 %). The user's own readings are below.
 - Checks: typecheck clean; `npm test` 425/425 (new: `tests/unit/buffers.test.ts`); `npm run test:gpu` 70/70 (11 s) and the e2e suite 61 passed, 3 skipped (the Learn picture
   maker), both on the real GPU; build ok; GPU memory equal after 1 and 21 mode switches, buffers now included.
 - Not tested: Safari, Edge, a real driver reset (the test destroys the device), the RTX 4080 machine.
@@ -501,6 +501,12 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   change less than 0.1 % of the picture (26 % with the bug, 0.000 % now, both modes; the user confirmed the flight). The debug hook's `settled()` now also works in flight.
 - All other pictures of the e2e suite compared with the WebGL ones: what differs is the moment they were taken.
 - Checks: typecheck clean; `npm test` 425/425; full `npm run test:e2e` 63 passed, 3 skipped (3.0 min); `test:gpu` 70/70 and build ok before the merge.
+
+### 2026-12-22, WebGPU: the user's fps readings on the Mac
+- Matrices on ultra: a constant 42–43 fps before the port, 60 now, so the target of milestone 2 is met on ultra too. Everything else about 60
+  on high and ultra, as before. 60 is most likely the display's limit, so these readings do not show how much headroom is left.
+- Compared with this, the headless frame times above are too good in absolute terms (Matrices on ultra before the port: 11 ms measured, about
+  23 ms on the user's screen). Use them to compare versions, not to predict fps.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -605,7 +611,7 @@ Decisions taken while you were away that you should check.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
   pixels at the default sizes (a bigger ball or wire shows more).
 - E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
-- Matrices: fps 60 high, 43 ultra (user); the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
+- Matrices: fps 60 on high and ultra since the WebGPU port (user; 43 on ultra before); the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
 
 - Learn: the order demo's second goal needs the first solved again in the same visit; demos start fresh each time a page opens.
 
