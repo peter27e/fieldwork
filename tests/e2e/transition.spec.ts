@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fw, open, watchConsole } from './helpers';
+import { changed, dump, grab, MIN_CHANGED } from './pixels';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -57,5 +58,45 @@ for (const id of ['vectors', 'matrices']) {
     await page.screenshot({ path: `shots/fly-${id}-out-2.png` });
     expect(await leaking()).toEqual([]);
     expect(problems).toEqual([]);
+  });
+}
+
+for (const id of ['vectors', 'matrices']) {
+  test(`${id}: the portal shows the scene itself, so landing changes nothing in the picture`, async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await fw(page, (f) => f.quality('high'));
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await page.evaluate((m) => {
+      const f = (window as unknown as { __fieldwork: { enter(x: string): void; serialize(): { view: Record<string, unknown> }; deserialize(s: unknown): void; clock: { paused: { value: boolean } } } }).__fieldwork;
+      f.enter(m);
+      f.clock.paused.value = true;
+      if (m === 'vectors') {
+        const s = f.serialize();
+        f.deserialize({ ...s, view: { ...s.view, tracers: 'off' } }); // they drift by themselves, also in a paused scene
+      }
+    }, id);
+    let flown = 0;
+    const fly = async (ms: number) => {
+      await page.clock.fastForward(ms);
+      flown += ms;
+    };
+    await fly(200);
+    // the field worker answers in real time, which the stopped clock knows nothing about
+    await expect.poll(async () => (await fly(20), fw(page, (f) => f.settled())), { intervals: [50] }).toBe(true);
+    // 1.3 s of the 1.35 s flight: the disc covers the screen, the eased camera is 0.02 % from its end
+    expect(flown).toBeLessThan(1200);
+    while (flown < 1300) await fly(Math.min(300, 1300 - flown));
+    expect(await fw(page, (f) => f.state())).toBe('flying-in');
+    const through = await grab(page);
+    await page.clock.fastForward(200);
+    expect(await fw(page, (f) => f.state())).toBe('mode');
+    await page.clock.fastForward(50);
+    const landed = await grab(page);
+    dump(`landing-${id}-through`, through);
+    dump(`landing-${id}-landed`, landed);
+    const part = changed(through, landed);
+    console.log(`landing in ${id}: ${(100 * part).toFixed(3)} % of the view changes`);
+    expect(part).toBeLessThan(MIN_CHANGED); // below what a person notices (pixels.ts)
   });
 }

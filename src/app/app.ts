@@ -544,7 +544,7 @@ export class App {
       },
       clock: this.clock,
       /** Nothing pending: no queued steps, and the mode has no unfinished work (see `Mode.settled`). */
-      settled: () => this.state === 'mode' && this.clock.pendingSteps === 0 && (this.mode?.settled?.() ?? true),
+      settled: () => this.mode !== null && this.clock.pendingSteps === 0 && (this.mode?.settled?.() ?? true),
       quality: (p: QualityPreset) => this.quality.setPreset(p),
       camera: (position: [number, number, number], target: [number, number, number]) => this.mode?.setCamera?.(position, target),
     };

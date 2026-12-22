@@ -18,6 +18,7 @@ function portalMaterial(preview: THREE.Texture, built: boolean) {
   const hover = uniform(0);
   const mixed = uniform(0);
   const mode = texture(preview, screenUV);
+  mode.mergeable = false; // both start with the same texture; merged into one slot, `mode` could never show another
   const at = uv();
   // a render target's first row is its top one in WebGPU, while v grows upwards on the disc
   const live = texture(preview, vec2(at.x, at.y.oneMinus())).rgb;

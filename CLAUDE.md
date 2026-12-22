@@ -76,7 +76,8 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   `wgslFn`, with the reason in a comment. Solver state lives in storage buffers (`Vec4Buffer`, `ComputeKernel` in `src/gpu/gpgpu.ts`).
   Traps: a point is 1 px (use `src/render/dots.ts`), no `LineLoop`, WGSL may assume there is no NaN or infinity, `sin`/`cos` are
   specified on [−π, π] only, coloured instances only through `colouredInstances` (`src/render/buffers.ts`), render targets are not flipped
-  (sample at 1 − v on a mesh), buffers are freed only by `dispose()`.
+  (sample at 1 − v on a mesh), buffers are freed only by `dispose()`, texture nodes that start with the same texture share one
+  slot (set `mergeable = false` on a node whose `value` is swapped later).
 - Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
   transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
   Five challenges: match, spiral, mirror, flatten, commute.
