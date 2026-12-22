@@ -23,8 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 3 (Quantum), step 1 (saves) is built and waits for the user's try-out**; design and order of steps in
-`docs/plans/2026-12-22-quantum-design.md`. Next step after the user's go: the wave lab. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
+**Milestone 3 (Quantum) is being built, all three scenes in one go** (the user's decision of 2026-12-22; they try saves and scenes afterwards). Design in
+`docs/plans/2026-12-22-quantum-design.md`, state in the session log below. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 in `docs/progress-log.md`); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
@@ -113,6 +113,19 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
 - Agents for review, quick fixes and similar small jobs run on Sonnet 5.6 or newer (the user's choice). Checked in the session records: the
   review of the saves already ran on Sonnet 5.6.
 - The log of milestones 1 and 2 moved unchanged to `docs/progress-log.md`, so a session starts with a much shorter `PROGRESS.md`.
+
+### 2026-12-22, Milestone 3, physics of all three scenes and the GPU wave solver
+- The user's four decisions for the building are in the design document: all three scenes now, finished steps go to `main`, waves in flat 2D, open
+  choices decided and listed under "Needs your review".
+- Contract `docs/contracts/milestone3-physics.md`. Two Sonnet agents wrote the tests from it without seeing a solver (101 tests, tried against throwaway
+  solvers and against bugs put in on purpose); the solvers in `src/physics/quantum/` were written in parallel. One disagreement: `measureSpin`
+  normalised its axis twice, so its probability differed from `probabilityUp` in the last bit. Fixed in the solver.
+- GPU split step at 512²: 0.19 ms per step on the M3. Same numbers bit for bit whether steps are sent in one batch or one by one.
+- float32 loses norm systematically because √½ is a little too small there (1e-7 per step). The kinetic factor makes up for half of it, which is what
+  wave packets lose; what is left is at most 5e-8 per step.
+- Trap: `toReadOnly()` in TSL changes the node it is called on. `readOnly()` in `src/gpu/waveSolver.ts` makes a second node on the same buffer.
+- The GPU specs load the wave checks separately (`gpu-check.html?part=wave`), so the whole suite takes 11 s.
+- Checks: `npm test` 569/569, `npm run test:gpu` 80/80, typecheck clean.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

@@ -1,3 +1,4 @@
+import type { WaveObservation } from '../physics/quantum/backend';
 import type { GpuMemory } from '../render/gpuMemory';
 import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources, ParticleState } from '../physics/vectors/types';
@@ -268,7 +269,30 @@ export interface SwarmDump {
   qm: number[];
 }
 
+/** The wave solver against the float64 one (`src/gpu/waveCheck.ts`). Distances are relative, ‖a − b‖/‖b‖. */
+export interface WaveCheck {
+  agreement: {
+    n: number;
+    steps: number;
+    psi: number;
+    lost: number;
+    gpu: WaveObservation;
+    cpu: WaveObservation;
+    /** Numbers that differ between one batch of steps and the same steps one by one. */
+    batching: number;
+  }[];
+  /** A few changed rows of the potential: how much they matter, and numbers that differ from uploading all rows. */
+  paint: { effect: number; differing: number };
+  reversal: { steps: number; distance: number };
+  /** Norm minus its start and relative change of the energy per particle, at four times up to `steps`. */
+  drift: { steps: number; start: number; norm: number[]; energy: number[] };
+  msPerStep: number;
+  leaks: { before: GpuMemory; after: GpuMemory };
+}
+
 export interface GpuCheckResult {
+  /** Only on `gpu-check.html?part=wave`, which runs nothing else. */
+  wave: WaveCheck;
   ready: boolean;
   error?: string;
   renderer: string;

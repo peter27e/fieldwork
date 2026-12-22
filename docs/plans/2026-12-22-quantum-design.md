@@ -16,6 +16,22 @@ more complex setups that take time to construct".
 Challenges: the brief's three (tunnel, trap, flip a spin) and a fourth, making the double-slit fringes appear. Quantum gets a guide and a
 Learn chapter like the other modes.
 
+## Decided for the building (user, 2026-12-22)
+- All three scenes are built in one go; the user tries them afterwards. Every finished and fully checked step goes to `main`.
+- The wave lab is a flat 2D sheet, absorbed at the edge, with the absorbed part counted and shown.
+- Open choices: take what fits the brief best, keep it easy to change, list it under "Needs your review" in `PROGRESS.md`.
+
+## How the wave lab works
+- **Units:** ħ = mₑ = 1, lengths in nm. The sheet is 48 nm wide with 512² cells; one step is 1/256 of the time unit (34 as).
+- **Solver:** `GpuWave` (`src/gpu/waveSolver.ts`). A workgroup transforms a whole row or column in its own memory, so a time step is two passes over
+  the grid. Measured on the user's Mac: 0.19 ms per step (the blueprint feared 2.4 ms). The same splitting in float64 is `src/physics/quantum/wave2d.ts`;
+  `WaveBackend` (`src/physics/quantum/backend.ts`) is what the sim sees of either.
+- **State:** the setup is small: the packets at t = 0, the painted shapes in order (later ones cover earlier ones), edge, brush and detector. ψ and
+  what each cell has absorbed are running state. So Undo can take back a wall without touching the wave.
+- **Measuring:** a detector of resolution s finds the electron at a place drawn from |ψ|²; ψ is multiplied by a Gaussian of that width there, which
+  keeps its local momentum. If the edge had absorbed it, it is found there. "Repeat" draws many runs of the same experiment from the same |ψ|², without
+  collapsing anything, and says so.
+
 ## Not included
 - Walls or fields inside an atom (needs a 3D Schrödinger solver; blueprint 4.5, "hardest: for Fable 5.2").
 - Two-way coupling with other sims, world saves.

@@ -3,6 +3,7 @@ import type { FieldSources } from '../physics/vectors/types';
 import { GpuSwarm, type SwarmGun } from './gpuSwarm';
 import { FlowTracers } from './flowTracers';
 import { FieldSampler } from './fieldSampler';
+import { waveCheck } from './waveCheck';
 import { gpuMemory } from '../render/gpuMemory';
 import { makeFloorGrid } from '../render/floorGrid';
 import {
@@ -212,7 +213,12 @@ async function resumeCheck(renderer: THREE.WebGPURenderer): Promise<GpuCheckResu
   };
 }
 
-async function run(): Promise<GpuCheckResult> {
+async function run(): Promise<Omit<GpuCheckResult, 'wave'>> {
+  if (new URLSearchParams(location.search).get('part') === 'wave') {
+    const renderer = new THREE.WebGPURenderer({ antialias: false });
+    await renderer.init();
+    return { ready: true, wave: await waveCheck(renderer) } as GpuCheckResult;
+  }
   // An off-DOM canvas: the checks render only into float targets.
   const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
   await renderer.init();
@@ -379,7 +385,7 @@ window.__gpuDemo = demo;
 
 run()
   .then((r) => {
-    window.__gpuCheck = r;
+    window.__gpuCheck = r as GpuCheckResult;
   })
   .catch((e: unknown) => {
     console.error(e);
