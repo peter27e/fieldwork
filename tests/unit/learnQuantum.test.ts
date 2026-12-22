@@ -46,7 +46,10 @@ describe('Quantum chapter', () => {
       expect(q.options.filter((o) => o.right).length, q.question).toBe(1);
       for (const o of q.options) expect(o.why.length, o.text).toBeGreaterThan(10);
     }
-    const d = p.demo!();
+    // as in the other subjects (learnDemos.test.ts): the page on the scene shows a picture of it instead of a demo
+    if (p.id !== 'scene') expect(p.demo).toBeDefined();
+    const d = p.demo?.();
+    if (!d) return;
     expect(d.tasks.length).toBeGreaterThan(0);
     for (const t of d.tasks) expect(t.met(), `${t.id} must not be solved from the start`).toBe(false);
     for (const [, value] of d.readout()) expect(value).not.toMatch(/NaN|undefined|Infinity/);

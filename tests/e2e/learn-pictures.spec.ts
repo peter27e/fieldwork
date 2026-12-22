@@ -16,13 +16,14 @@ const preset = (page: Page, id: string): Promise<void> =>
   page.evaluate((p) => (window as unknown as { __fieldwork: FW }).__fieldwork.preset(p), id);
 const settle = (page: Page): Promise<unknown> => page.waitForFunction(() => (window as unknown as { __fieldwork: FW }).__fieldwork.settled(), null, { timeout: 60_000 });
 
-async function scenes(page: Page, mode: string, quality: 'low' | 'high', list: [preset: string, steps: number][]): Promise<void> {
+async function scenes(page: Page, mode: string, quality: 'low' | 'high', list: [preset: string, steps: number][], eye?: [number, number, number]): Promise<void> {
   await page.setViewportSize(SCENE);
   await open(page);
   await page.evaluate((q) => (window as unknown as { __fieldwork: FW }).__fieldwork.quality(q), quality);
   await enterMode(page, mode);
+  if (eye) await page.evaluate((e) => (window as unknown as { __fieldwork: FW }).__fieldwork.camera(e, [0, 0, 0.5]), eye);
   await fw(page, (f) => f.ui.collapse(true));
-  await page.mouse.move(5, 625);
+  await page.mouse.move(5, eye ? 5 : 625); // from nearer, the lower corner is on the sheet and would show the probe
   for (const [id, steps] of list) {
     await preset(page, id);
     await stepBy(page, steps);
@@ -52,4 +53,29 @@ test('Vectors scenes', async ({ page }) => {
 
 test('Matrices scenes', async ({ page }) => {
   await scenes(page, 'matrices', 'high', [['shear', 200], ['flatten', 200], ['stretch', 200], ['noncommuting', 200], ['spiral', 90]]);
+});
+
+/** Nearer than the opening view: a Learn picture is small. */
+const QUANTUM_EYE: [number, number, number] = [1, 14, 16];
+
+test('Quantum scenes', async ({ page }) => {
+  // steps of 1/256 of 8.64 fs until each thing can be seen; crossing while the two waves are on top of each other
+  await scenes(page, 'quantum', 'high', [['slits', 1000], ['tunnel', 800], ['bowl', 600], ['crossing', 600], ['free', 900]], QUANTUM_EYE);
+});
+
+test('Quantum: the dots behind two slits', async ({ page }) => {
+  await page.setViewportSize(SCENE);
+  await open(page);
+  await fw(page, (f) => f.quality('high'));
+  await enterMode(page, 'quantum');
+  await page.evaluate((e) => (window as unknown as { __fieldwork: FW }).__fieldwork.camera(e, [0, 0, 0.5]), QUANTUM_EYE);
+  await page.mouse.move(5, 5);
+  await preset(page, 'slits');
+  await stepBy(page, 1000);
+  for (let i = 0; i < 10; i++) await page.keyboard.press('n');
+  await page.waitForFunction(() => (window as unknown as { __fieldwork: FW }).__fieldwork.diagnostics().some((d) => d.id === 'hits' && d.value === '1,000'));
+  await fw(page, (f) => f.ui.collapse(true));
+  await settle(page);
+  await page.waitForTimeout(1500);
+  await shot(page, 'quantum/learn/slits-dots');
 });

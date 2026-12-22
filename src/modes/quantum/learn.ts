@@ -1,5 +1,12 @@
 import type { LearnChapter } from '../../ui/learnTypes';
 import { atomDemo, interferenceDemo, measureDemo, packetDemo, spinDemo, tunnelDemo, waveDemo } from './learnDemos';
+import bowl from './learn/bowl.jpg';
+import crossing from './learn/crossing.jpg';
+import free from './learn/free.jpg';
+import slitsDots from './learn/slits-dots.jpg';
+import tunnel from './learn/tunnel.jpg';
+
+const size = { width: 1120, height: 630 };
 
 export const QUANTUM_CHAPTER: LearnChapter = {
   id: 'quantum',
@@ -18,6 +25,7 @@ The electron is **not** smeared out like a cloud of paint. Every time a detector
 
 What $\psi$ really **is**, beyond giving these chances, is still argued about. The chances themselves have passed every test.`,
       demo: waveDemo,
+      picture: { src: bowl, alt: 'A narrow coloured wave packet inside a round blue well on a flat sheet', ...size },
       quiz: [
         {
           question: 'The wave is twice as high in |ψ|² at place P as at place Q. What does that mean?',
@@ -51,6 +59,7 @@ Where the two hands point the same way, you get up to **twice** the sum of the t
 
 It is not two electrons bumping into each other. One electron is enough, and the stripes build up dot by dot.`,
       demo: interferenceDemo,
+      picture: { src: crossing, alt: 'Two parts of one wave crossing, with stripes where they overlap', ...size },
       quiz: [
         {
           question: 'Two parts of a wave have equal size and opposite phase at a point. What is found there?',
@@ -84,6 +93,7 @@ Here $\hbar$ is Planck's constant divided by $2\pi$. This is the **uncertainty r
 
 The mix has a result: the fast parts run ahead and the slow parts fall behind, so a free packet **spreads out**. The narrower it starts, the faster it spreads.`,
       demo: packetDemo,
+      picture: { src: free, alt: 'A wave packet that has spread out on its way, with nothing in front of it', ...size },
       quiz: [
         {
           question: 'You squeeze a packet to half its width. Its spread of momentum',
@@ -115,6 +125,7 @@ The opposite surprise happens too: a wall **lower** than the energy can throw pa
 
 The electron does not split in two, and it does not borrow energy. The wave splits. A detector then finds the whole electron on one side or on the other. The two numbers are the chances.`,
       demo: tunnelDemo,
+      picture: { src: tunnel, alt: 'A wave at a thin orange wall: one part thrown back and one part beyond it', ...size },
       quiz: [
         {
           question: '30 % of a wave got through a wall. You put a detector behind it. What happens with one electron?',
@@ -146,6 +157,7 @@ A narrow wave has a wide spread of momentum, so it soon spreads out again.
 
 Whether the collapse is a real event or only our bookkeeping is a question of **interpretation**. Some readings (many worlds, for example) have no collapse at all, yet predict the same results here.`,
       demo: measureDemo,
+      picture: { src: slitsDots, alt: 'The wave behind and in front of two slits, with 1000 dots where single electrons were found', ...size },
       quiz: [
         {
           question: 'What counts as a measurement?',
@@ -231,6 +243,44 @@ In a magnetic field the arrow circles around the field, about 28 million times a
         },
       ],
       tryIt: { preset: 'sterngerlach', label: 'Open the spin measurements' },
+    },
+    {
+      id: 'scene',
+      title: 'What you see in the scene',
+      text: 'This is the double slit, the scene Quantum starts with, after the wave has met the wall and 1000 runs have been collected. The numbers in the picture match the list below it.',
+      picture: {
+        src: slitsDots,
+        alt: 'The double slit scene with numbered parts',
+        ...size,
+        markers: [
+          { x: 45, y: 89, title: 'The wall', text: 'Orange means higher than the electron’s energy: a ball could not pass. You can paint your own with the Wall tool.' },
+          { x: 49, y: 47.5, title: 'The two slits', text: 'The only openings. The wave goes through both at once.' },
+          { x: 26, y: 31, title: 'The part thrown back', text: 'Height and brightness show |ψ|²: the higher, the more likely the electron is found there.' },
+          { x: 71.5, y: 45, title: 'The part that got through', text: 'It fans out. In the dark lines between the fans, the two openings cancel each other.' },
+          { x: 31, y: 76, title: 'The colours', text: 'The phase of ψ. Neighbouring stripes of one colour are one wavelength apart.' },
+          { x: 70, y: 73.5, title: 'The dots', text: 'Each is one run of the experiment: one electron, found once. Together they copy |ψ|².' },
+          { x: 64, y: 21.3, title: 'The inner line', text: 'Beyond it the sheet absorbs the wave, so that nothing comes back from the border.' },
+        ],
+      },
+      quiz: [
+        {
+          question: 'One part of the scene is low and dark, another high and bright. Where will more dots fall?',
+          options: [
+            { text: 'On the high, bright part', right: true, why: 'Height and brightness show |ψ|², the chance per area.' },
+            { text: 'On the dark part, since the electron is not there yet', why: 'A small |ψ|² means a small chance.' },
+            { text: 'Evenly on both', why: 'The dots are drawn from |ψ|².' },
+          ],
+        },
+        {
+          question: 'What does one dot stand for?',
+          options: [
+            { text: 'A piece of one electron', why: 'An electron is only ever found whole.' },
+            { text: 'One whole electron, found in one run', right: true, why: 'Only many runs together show the pattern.' },
+            { text: 'A place where the wall was hit', why: 'The dots lie where the detector found the electron.' },
+          ],
+        },
+      ],
+      tryIt: { preset: 'slits', label: 'Open the double slit' },
     },
   ],
 };
