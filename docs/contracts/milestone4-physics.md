@@ -16,7 +16,7 @@ General rules (as in milestones 1 to 3)
 ```ts
 /** Planck's law per wavelength, B_λ(T) in W·sr⁻¹·m⁻²·nm⁻¹. 0 for T ≤ 0. No overflow for small nm·T. */
 export function planck(nm: number, T: number): number;
-/** CIE 1931 2° colour matching functions, the multi-lobe fit of Wyman, Sloan and Shirley (2013). */
+/** CIE 1931 2° colour matching functions, the multi-lobe fit of Wyman, Sloan and Shirley (2013) with the constants of its Table 1. */
 export function cie1931(nm: number): Vec3;
 /** 683 lm/W · ∫ B_λ·(x̄, ȳ, z̄) dλ over 360 to 830 nm. The second entry is the luminance in cd/m². */
 export function blackbodyXYZ(T: number): Vec3;
@@ -36,12 +36,12 @@ export type SpacetimeEvent = [t: number, x: number, y: number, z: number];
 export function gammaOf(beta: Vec3): number;
 /** Celerity u = γβ, and back: β = u/√(1 + u²) (always slower than light). */
 export function celerity(beta: Vec3): Vec3;
-export function betaOf(u: Vec3): Vec3;
+export function betaOf(u: Vec3): Vec3;                      // rounds to 1 for u above about 10⁷
 /** The event in the frame that moves with β: t′ = γ(t − β·x), x′ = x + (γ²/(γ+1)·β·x − γt)·β. */
 export function boost(e: SpacetimeEvent, beta: Vec3): SpacetimeEvent;
 /** −Δt² + |Δx|². */
 export function interval(a: SpacetimeEvent, b: SpacetimeEvent): number;
-/** Velocity, in the outer frame, of something that moves with v in a frame that itself moves with u: u ⊕ v. */
+/** Velocity, in the outer frame, of something that moves with v in a frame that itself moves with u: u ⊕ v. |u| < 1; v may be light, |v| = 1. */
 export function addVelocities(u: Vec3, v: Vec3): Vec3;
 /** Direction of sight in the observer's frame for direction n in the rest frame of the stars: cos θ′ = (cos θ + β)/(1 + β·cos θ), same azimuth. Unit vector. */
 export function aberrate(n: Vec3, beta: Vec3): Vec3;
@@ -54,7 +54,7 @@ export function seenAt(x: Vec3, beta: Vec3): Vec3;
 export function measuredAt(x: Vec3, beta: Vec3): Vec3;
 /** For a point at x now, moving with constant w (|w| < 1): the time t ≤ 0 at which it sent the light that arrives at the origin now: |x + w·t| = −t. */
 export function retardedTime(x: Vec3, w: Vec3): number;
-/** β for the picture when the warp is drawn `scale` times as strong: same direction, rapidity scale·artanh|β|. */
+/** β for the picture when the warp is drawn `scale` times as strong: same direction, rapidity scale·artanh|β|. scale ≥ 0; the result is kept below 1 (γ ≤ 10⁶). */
 export function warpBeta(beta: Vec3, scale: number): Vec3;
 /** The slowest frame in which two events happen at the same time: β = Δt·Δx/|Δx|². Null if they are not spacelike (|Δt| ≥ |Δx|). */
 export function simultaneousFrame(a: SpacetimeEvent, b: SpacetimeEvent): Vec3 | null;
@@ -69,7 +69,9 @@ export interface Pilot {
   tau: number;    // the pilot's own time
 }
 /** `dtau` of the pilot's time with proper acceleration a, whose axes are those of the pure boost at the start of the step. Exact for a thrust that keeps its
- *  direction for the pilot (hyperbolic motion, any starting velocity), whatever the size of dtau. a = 0 coasts exactly. Changes p. */
+ *  direction for the pilot (hyperbolic motion, any starting velocity), whatever the size of dtau ≥ 0. a = 0 coasts exactly. Changes p.
+ *  Across the motion the axes of the pure boost turn a little against the pilot's gyroscopes during a step (Thomas precession), so many short steps with the same a mean "always
+ *  the same direction on the axes of the pure boost", and one long step "the same direction for the gyroscopes". Along the motion both are the same. */
 export function thrustStep(p: Pilot, a: Vec3, dtau: number): void;
 ```
 With s = a·Δτ (vector), S = sinh|s|, C = cosh|s|, ŝ its direction, γ and u before the step: Δ(t′, x′) = (S/|a|, (C − 1)/|a|·ŝ) in the frame at the start and new
@@ -138,6 +140,10 @@ export function seenMap(r: number): SeenMap;
 /** Direction of sight (rain frame) in which an eye at x, |x| = m.r, sees a point at p. Null if none arrives (p at r ≤ 2 for an eye outside). Error below 1e-3 rad for
  *  |p| from 2.05 to 100 and angles between x and p up to 0.98π. */
 export function seenDirection(m: SeenMap, x: Vec3, p: Vec3): Vec3 | null;
+/** The same, followed exactly instead of read from the table, with the time T the light was under way. One answer outside. Two for a point inside the horizon seen from further
+ *  in (|x| < |p| < 2): light sent outwards and light sent inwards both reach the eye; the first answer is the one with E > 0. Empty if none arrives. */
+export interface SeenLight { n: Vec3; delay: number }
+export function seenLight(m: SeenMap, x: Vec3, p: Vec3): SeenLight[];
 ```
 
 ## Bodies (`src/physics/relativity/fall.ts`)
