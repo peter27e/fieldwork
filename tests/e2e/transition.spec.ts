@@ -21,7 +21,7 @@ const labels = (page: Page) =>
     });
   });
 
-for (const id of ['vectors', 'matrices']) {
+for (const id of ['vectors', 'matrices', 'quantum']) {
   test(`${id}: labels are only visible through the portal while flying in and out`, async ({ page }) => {
     const problems = watchConsole(page);
     await page.clock.install(); // the flight takes 1.35 s; a stopped clock lets us look at exact moments of it
@@ -31,7 +31,9 @@ for (const id of ['vectors', 'matrices']) {
     // The portal as the home screen shows it: radius 0.8 at distance 10.5 with a 38° camera; its caption
     // hangs 0.96 below the centre (home.ts). Early in the flight the eased camera has hardly moved.
     const unit = 900 / (2 * 10.5 * Math.tan((19 * Math.PI) / 180));
-    const at = await page.locator('.portal-label').nth(id === 'vectors' ? 0 : 1).evaluate((e: HTMLElement) => ({ x: parseFloat(e.style.left), y: parseFloat(e.style.top) }));
+    // the portals stand in the order of the registry
+    const index = (await page.evaluate(`import('/src/modes/registry.ts').then((m) => m.MODES.findIndex((x) => x.id === '${id}'))`)) as number;
+    const at = await page.locator('.portal-label').nth(index).evaluate((e: HTMLElement) => ({ x: parseFloat(e.style.left), y: parseFloat(e.style.top) }));
     const outside = (l: { x: number; y: number }) => Math.hypot(l.x - at.x, l.y - (at.y - 0.96 * unit)) > 0.8 * unit + 12;
     const leaking = async () => (await labels(page)).filter((l) => l.visible && outside(l)).map((l) => l.text);
 
@@ -61,7 +63,7 @@ for (const id of ['vectors', 'matrices']) {
   });
 }
 
-for (const id of ['vectors', 'matrices']) {
+for (const id of ['vectors', 'matrices', 'quantum']) {
   test(`${id}: the portal shows the scene itself, so landing changes nothing in the picture`, async ({ page }) => {
     await page.clock.install();
     await open(page);

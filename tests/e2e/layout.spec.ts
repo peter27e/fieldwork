@@ -6,6 +6,7 @@ test.describe.configure({ mode: 'parallel' });
 const PRESETS = {
   vectors: ['dipole', 'gauss', 'wires', 'cyclotron', 'exb', 'trap', 'quadrupole', 'empty'],
   matrices: ['identity', 'shear', 'stretch', 'rotation', 'reflection', 'flatten', 'noncommuting', 'spiral', 'saddle'],
+  quantum: ['slits', 'tunnel', 'bowl', 'corral', 'crossing', 'free'],
 };
 /** Common laptop and desktop windows, and one narrow one where the bar no longer fits beside the formula. */
 const WIDTHS = [1100, 1280, 1366, 1440, 1536, 1680, 1920];
@@ -25,7 +26,7 @@ const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info'
 const overlap = (a: Box | null, b: Box | null): boolean =>
   !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
-for (const mode of ['vectors', 'matrices'] as const) {
+for (const mode of ['vectors', 'matrices', 'quantum'] as const) {
   test(`${mode}: the playback bar, the formula panel and the right column never cover each other`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -83,6 +83,33 @@ test('Matrices: a new user can follow all six steps', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('Quantum: a new user can follow all six steps', async ({ page }) => {
+  const problems = watchConsole(page);
+  await open(page, '', { newUser: true });
+  await fw(page, (f) => f.quality('low'));
+  await enterMode(page, 'quantum');
+  await expect(guide(page)).toBeVisible();
+  await page.screenshot({ path: 'shots/guide-quantum.png' });
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  await page.keyboard.press('2');
+  await drag(page, 760, 470, 90, -20);
+  await ticked(page, 'launch');
+  await page.keyboard.press('3');
+  await drag(page, 900, 420, 10, 90);
+  await ticked(page, 'paint');
+  await page.keyboard.press('x');
+  await ticked(page, 'measure');
+  await page.keyboard.press('r');
+  await ticked(page, 'reset');
+  await page.waitForTimeout(1500); // the wave runs on towards the wall, as the text says
+  await page.keyboard.press('n');
+  await ticked(page, 'repeat');
+  await expect(guide(page)).toContainText('That is all you need');
+  await page.screenshot({ path: 'shots/guide-quantum-done.png' });
+  expect(problems).toEqual([]);
+});
+
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {
   await open(page, '#/matrices', { newUser: true });
   await expect(guide(page)).toBeVisible();
