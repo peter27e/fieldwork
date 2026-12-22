@@ -59,7 +59,8 @@ response strengths; a region's shape follows its effect, and large effects may r
 refused with the reason and an alternative; the game may act on closed-form phenomena (they become
 numerical); the black hole can pull the player in, lenses the world around it, and its visual warping
 is a named setting to tune. The app runs on WebGPU (final, 2026-12-22), and a save holds the full running
-state (2026-12-22). These decide no story, goals,
+state (2026-12-22). At high speed the world visibly warps around the player (2026-12-23): the real effect near light speed, made to happen at
+playable speeds by a slower c, its strength a named setting; the demo is in Relativity's flight scene. These decide no story, goals,
 progression, world structure or art direction.
 
 ## Reporting

@@ -23,7 +23,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 4 (Relativity) is being designed**; nothing is built yet. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
+**Milestone 4 (Relativity) is being built.** Design, approved by the user on 2026-12-23: `docs/plans/2026-12-23-relativity-design.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 in `docs/progress-log.md`); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
@@ -101,6 +101,8 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - fps: around 60 in all modes. The choices in item 5 of "Needs your review" stand.
 - Checked before the design: the weak-field metric of the brief (Scene C) makes a planet's orbit precess by 4/3 of the true value (numerically 1.33334 at a = 10⁶ M, e = 0.2;
   Schwarzschild 1.000005; it has β = 0 in the post-Newtonian formula (2 + 2γ − β)/3). So it may be used for light and clocks, not for the precession of orbits.
+- Design approved, with one addition by the user: the world should warp around the player at high speed, with a demo in the sim ("Warp run" in the flight scene; `VISION.md`).
+- The user allows pushing every finished, fully checked step of this milestone to `main` on GitHub, and up to five Sonnet agents.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -248,7 +250,7 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 4 (Relativity): the user approves the design, then contract, tests, solvers. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
+1. Milestone 4 (Relativity): contract `docs/contracts/milestone4-physics.md`, then tests, solvers, the three scenes (order in the design). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
    MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
    following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
