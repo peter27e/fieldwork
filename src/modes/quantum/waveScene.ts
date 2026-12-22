@@ -86,7 +86,7 @@ export class WaveScene extends SceneBase implements QuantumScene {
   private disposed = false;
 
   constructor(host: SceneHost) {
-    super(host, [1.5, 20, 23], [0, 0, 1.5]);
+    super(host, [-12.5, 20, 19], [0, 0, 1.5]); // across the walls of the presets, so that one can see through the slits
     this.wave = new GpuWave(host.ctx.renderer, GRID, SHEET, DT);
     this.sim = new WaveSim(this.wave, WAVE_REGION, crypto.getRandomValues(new Uint32Array(1))[0]!, {
       passed: (id) => host.onPassed(id, WAVE_CHALLENGES[id]?.title ?? id),
@@ -267,7 +267,7 @@ export class WaveScene extends SceneBase implements QuantumScene {
     const hit = await this.sim.measure();
     if (this.disposed) return;
     if (!hit) return;
-    if (hit.edge) this.ctx.toast('The edge had already absorbed the electron, at the marked place');
+    if (hit.edge) this.ctx.toast('Too late to find it on the sheet: the edge had already absorbed the electron, at the marked place. Press R and measure sooner.');
     this.ctx.did('measure');
     this.bump();
   }

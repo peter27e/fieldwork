@@ -6,7 +6,7 @@ export const WAVE_GUIDE: GuideStep[] = [
   { id: 'look', on: ['look'], title: 'Look around', text: 'Drag to turn the view, scroll to zoom. With a tool in hand, drag beside the sheet. The right button slides it.' },
   { id: 'launch', on: ['launch'], title: 'Launch an electron', text: 'Press [2], then drag on the sheet: where you press is where it starts, and the arrow is its speed.' },
   { id: 'paint', on: ['paint'], title: 'Paint a wall', text: 'Press [3] and draw, also while the wave is running. [4] digs a well, [5] erases.' },
-  { id: 'measure', on: ['measure'], title: 'Measure', text: 'Press [X]. The electron is found at one place, and the wave shrinks to it.' },
+  { id: 'measure', on: ['measure'], title: 'Measure', text: 'Press [R], wait about two seconds, then press [X] while the wave is still on the sheet. The electron is found at one place, and the wave shrinks to it.' },
   { id: 'reset', on: ['reset'], title: 'Again', text: 'Press [R]. The same electron starts again from the beginning.' },
   { id: 'repeat', on: ['repeat'], title: 'A hundred runs', text: 'Let the wave pass the slits, then press [N]. Every dot is one electron, found once.' },
 ];
@@ -66,7 +66,7 @@ where $\mathcal F$ is the Fourier transform. Half of $V$ goes before and half af
 **Where the collapse comes from** is not explained by the wave equation. That measuring gives one result with probability $|\psi|^2$ is a rule of its own, tested to great precision. What it means is still discussed.`,
   },
   notes: [
-    'Height and brightness are scaled to the largest |ψ|² on the sheet, and the scale follows it. The legend gives the value. Brightness rises with the square root of |ψ|² (adjustable), so weak parts stay visible.',
+    'Height and brightness are scaled to the largest |ψ|² on the sheet, and the scale follows it. "Largest |ψ|²" in the checks gives the value. Brightness rises with the square root of |ψ|² (adjustable), so weak parts stay visible.',
     'The height of a wall is drawn compressed: a wall of 3 eV has 63 % of the height of an endless one.',
     'Hue is the phase. A constant added to all energies would make all colours turn faster and change nothing else: only differences of phase matter.',
     'One time unit of the solver is 8.64 fs. At speed ×1 one real second shows about 13.5 fs.',
@@ -86,7 +86,7 @@ export const WAVE_TERMS: Record<string, string> = {
   chance: 'The probability per area of finding the electron.',
   energy: 'Kinetic energy of the middle of the packet. Change it under "Packet".',
   k: 'Wavenumber: how fast the phase turns from place to place. ħ·k is the momentum.',
-  T: 'Share of a packet like this one that gets through a wall like this one.',
+  T: 'Share that gets through, for a plane wave with the energy of the middle of the packet. "Formula for this packet" in the checks averages over all its energies.',
 };
 
 export const WAVE_PRESET_TEXT: Record<string, string> = {
@@ -100,6 +100,6 @@ export const WAVE_PRESET_TEXT: Record<string, string> = {
 
 export const WAVE_CHALLENGE_HINT: Record<string, string> = {
   tunnel: 'Thin walls let more through: erase part of its thickness or change it under "Wall". An energy just below the top helps, and a long packet has a sharper energy.',
-  trap: 'A ring of wall works, and so does a deep well. The packet has to start moving, with at least 0.3 eV.',
-  fringes: 'Take a small eraser and cut straight through, twice, about 3 nm apart. Let the wave reach the right edge before you press N. Equal slits give the clearest stripes.',
+  trap: 'A ring of wall works, and so does a deep well. The packet has to start moving, with at least 0.3 eV. Take your time: press Space to pause and R to go back to the start, draw, then press Space again.',
+  fringes: 'Take a small eraser and cut straight through, twice, about 3 nm apart. Let the wave reach the right edge before you press N. Equal slits give the clearest stripes. Only the hits behind the wall count, so the button "1000 runs" is quicker.',
 };

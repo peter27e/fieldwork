@@ -4,8 +4,8 @@ import type { GuideStep, InfoContent } from '../mode';
 
 export const SPIN_GUIDE: GuideStep[] = [
   { id: 'look', on: ['look'], title: 'Look around', text: 'Drag to turn the view, scroll to zoom.' },
-  { id: 'field', on: ['move'], title: 'Turn the field', text: 'Drag the tip of the orange arrow. The spin circles around the field, wherever it points.' },
-  { id: 'pulse', on: ['launch'], title: 'Send a pulse', text: 'Press [T]. While the pink field is on, it tips the spin over.' },
+  { id: 'pulse', on: ['launch'], title: 'Send a pulse', text: 'Press [T]. From now on the pink field comes in pulses. It turns in step with the spin, so every pulse tips it further, down or up again.' },
+  { id: 'field', on: ['move'], title: 'Turn the field', text: 'Drag the tip of the orange arrow. The spin circles around the field, wherever it points. The pink field is out of step now and hardly does anything.' },
   { id: 'repeat', on: ['repeat'], title: 'Ask a hundred spins', text: 'Press [N]: a hundred spins in this state are measured along the white axis. Drag an end of the axis to turn it.' },
   { id: 'measure', on: ['measure'], title: 'Ask this one', text: 'Press [X]. The answer is + or −, and the spin now points that way.' },
   { id: 'reset', on: ['reset'], title: 'Again', text: 'Press [R]. The spin starts from the beginning.' },
@@ -24,7 +24,7 @@ After a measurement the arrow points along the answer. What it was before is gon
 
 **In a magnetic field** the arrow does not turn towards the field. It **circles** around it, always at the same angle, like a tilted spinning top. Twice the field, twice as fast: 28 million turns per second for every millitesla.
 
-**How to turn it over?** A weak second field (pink) helps, if it turns **in step** with the arrow. Then it pushes in the same sense at every moment, and the small pushes add up. Out of step they cancel. This is **resonance**. MRI scanners do it with the spins of the protons in your body, and many quantum computers with single electrons.
+**How to turn it over?** A weak second field (pink) helps, if it turns **in step** with the arrow. Then it pushes in the same sense at every moment, and the small pushes add up. Out of step they cancel. This is **resonance**. MRI scanners do it with the spins of the protons in your body, and some quantum computers with single electrons.
 
 Things to try:
 

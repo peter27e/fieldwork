@@ -6,6 +6,7 @@
  *
  * Setup and running state are separate: a changed wall or edge acts on the wave that is there and never restarts it.
  */
+import { WAVE_TIME_FS } from '../../../physics/quantum/units';
 import type { Region } from '../../../physics/core/region';
 import { randomState, type RandomState } from '../../../physics/core/random';
 import { interleave, type Reals, type WaveBackend, type WaveObservation } from '../../../physics/quantum/backend';
@@ -535,7 +536,7 @@ export class WaveSim {
     if (within(w.x0 - p.x, w.x1 - p.x) * within(w.y0 - p.y, w.y1 - p.y) < TRAP_SHARE) return { done: false, text: 'It has to start inside the square.' };
     if (this.lowest < TRAP_SHARE) return { done: false, text: `Down to ${percent(this.lowest)} in the square on the way. Change the trap and press R.` };
     const t = this.time();
-    return { done: t >= TRAP_TIME && r.inside >= TRAP_SHARE, text: `${percent(r.inside)} in the square, ${(100 * Math.min(1, t / TRAP_TIME)).toFixed(0)} % of the time` };
+    return { done: t >= TRAP_TIME && r.inside >= TRAP_SHARE, text: `${percent(r.inside)} in the square · ${Math.min(43, t * WAVE_TIME_FS).toFixed(0)} of 43 fs` };
   }
 
   private judge(): void {

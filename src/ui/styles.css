@@ -1100,6 +1100,15 @@ select.quality {
   color: var(--dim);
 }
 
+ul.list {
+  margin: 0 0 10px;
+  padding: 0 0 0 16px;
+}
+
+ul.list li {
+  margin-bottom: 4px;
+}
+
 .info .notes {
   margin: 10px 0 0;
   padding: 10px 0 0;

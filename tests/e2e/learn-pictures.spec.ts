@@ -56,7 +56,7 @@ test('Matrices scenes', async ({ page }) => {
 });
 
 /** Nearer than the opening view: a Learn picture is small. */
-const QUANTUM_EYE: [number, number, number] = [1, 14, 16];
+const QUANTUM_EYE: [number, number, number] = [-9, 14, 13.5];
 
 test('Quantum scenes', async ({ page }) => {
   // steps of 1/256 of 8.64 fs until each thing can be seen; crossing while the two waves are on top of each other

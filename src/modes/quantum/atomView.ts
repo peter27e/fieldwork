@@ -349,7 +349,7 @@ export class AtomView {
         add(new THREE.Vector3(), now, LAUNCH_COLOR);
         mark(now, LAUNCH_COLOR);
       }
-      if (now.length() > 0.04 * R) label('mean', now, `<span style="color:${LAUNCH_COLOR}">mean position</span>`);
+      if (now.length() > 0.04 * R) label('mean', now, `<span style="color:${LAUNCH_COLOR}">mean position</span>`, -16);
       // where it was during the last beat
       const T = (2 * Math.PI) / fastest(sim.components);
       let before = now;

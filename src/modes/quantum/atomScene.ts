@@ -40,6 +40,14 @@ function displayFrom(x: unknown): AtomDisplay {
 /** Points per line of sight and resolution of the cloud. Only the grain of the picture depends on them. */
 export const atomDetail = (q: QualityState): AtomDetail => ({ steps: q.simScale <= 0.5 ? 40 : q.simScale < 1 ? 64 : q.simScale < 2 ? 96 : 128, fraction: 0.5 });
 
+/** ψ as a sum: two terms to a line, or the panel would cut it off. */
+const lines = (terms: string[]): string => {
+  if (terms.length <= 2) return String.raw`\psi = ` + terms.join(' + ');
+  const rows: string[] = [];
+  for (let i = 0; i < terms.length; i += 2) rows.push((i === 0 ? String.raw`\psi ={}&` : String.raw`&{}+`) + terms.slice(i, i + 2).join(' + '));
+  return String.raw`\begin{aligned}${rows.join(String.raw`\\`)}\end{aligned}`;
+};
+
 /** The atoms on screen: adapts `AtomSim` to the shared interface. */
 export class AtomScene extends SceneBase implements QuantumScene {
   readonly sim: AtomSim;
@@ -314,7 +322,7 @@ export class AtomScene extends SceneBase implements QuantumScene {
       {
         id: 'mixture', title: cs.length > 1 ? 'The mixture' : 'The state', terms,
         tex: () => (sim.components.length > 1
-          ? String.raw`\psi = ` + sim.components.map((c) => String.raw`\htmlData{term=share}{${texNum(Math.hypot(c.re, c.im), 2)}}\,\htmlData{term=turn}{e^{-\mathrm iE_${c.n}t/\hbar${phaseTex(c)}}}\,\htmlData{term=state}{${name(c)}}`).join(' + ')
+          ? lines(sim.components.map((c) => String.raw`\htmlData{term=share}{${texNum(Math.hypot(c.re, c.im), 2)}}\,\htmlData{term=turn}{e^{-\mathrm iE_${c.n}t/\hbar${phaseTex(c)}}}\,\htmlData{term=state}{${name(c)}}`))
           : String.raw`\psi = \htmlData{term=turn}{e^{-\mathrm iE_${cs[0]!.n}t/\hbar}}\,\htmlData{term=state}{${name(cs[0]!)}}`),
       },
       {

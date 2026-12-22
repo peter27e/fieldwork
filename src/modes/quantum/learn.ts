@@ -146,7 +146,7 @@ The electron does not split in two, and it does not borrow energy. The wave spli
           ],
         },
       ],
-      tryIt: { preset: 'tunnel', label: 'Open a high wall' },
+      tryIt: { preset: 'tunnel', label: 'Open a thin wall' },
     },
     {
       id: 'measure',
@@ -155,7 +155,7 @@ The electron does not split in two, and it does not borrow energy. The wave spli
 
 A narrow wave has a wide spread of momentum, so it soon spreads out again.
 
-"Measuring" needs no person and no eye. It means that something else, a screen or an atom, ends up carrying a record of where the electron was. It is also more than an ordinary bump: the rules do not say that the electron already had that place before.
+"Measuring" needs no person and no eye. It means that something else, a screen or an atom, ends up carrying a record of where the electron was. And it does not just uncover where the electron was all along: the rules do not say that it had a place before.
 
 Whether the collapse is a real event or only our bookkeeping is a question of **interpretation**. Some readings (many worlds, for example) have no collapse at all, yet predict the same results here.`,
       demo: measureDemo,
@@ -257,13 +257,13 @@ In a magnetic field the arrow circles around the field, about 28 million times a
         alt: 'The double slit scene with numbered parts',
         ...size,
         markers: [
-          { x: 45, y: 89, title: 'The wall', text: 'Orange means higher than the electron’s energy: a ball could not pass. You can paint your own with the Wall tool.' },
-          { x: 49, y: 47.5, title: 'The two slits', text: 'The only openings. The wave goes through both at once.' },
-          { x: 26, y: 31, title: 'The part thrown back', text: 'Height and brightness show |ψ|²: the higher, the more likely the electron is found there.' },
-          { x: 71.5, y: 45, title: 'The part that got through', text: 'It fans out. In the dark lines between the fans, the two openings cancel each other.' },
-          { x: 31, y: 76, title: 'The colours', text: 'The phase of ψ. Neighbouring stripes of one colour are one wavelength apart.' },
-          { x: 70, y: 73.5, title: 'The dots', text: 'Each is one run of the experiment: one electron, found once. Together they copy |ψ|².' },
-          { x: 64, y: 21.3, title: 'The inner line', text: 'Beyond it the sheet absorbs the wave, so that nothing comes back from the border.' },
+          { x: 62.5, y: 63.5, title: 'The wall', text: 'Orange means higher than the electron’s energy: a ball could not pass. You can paint your own with the Wall tool.' },
+          { x: 48.7, y: 33, title: 'The two slits', text: 'The only openings. The wave goes through both at once.' },
+          { x: 21, y: 46, title: 'The part thrown back', text: 'Height and brightness show |ψ|²: the higher, the more likely the electron is found there.' },
+          { x: 64, y: 31, title: 'The part that got through', text: 'It fans out. In the dark lines between the fans, the two openings cancel each other.' },
+          { x: 45, y: 88, title: 'The colours', text: 'The phase of ψ. Neighbouring stripes of one colour are one wavelength apart.' },
+          { x: 31, y: 70, title: 'The dots', text: 'Each is one run of the experiment: one electron, found once. Together they copy |ψ|².' },
+          { x: 80.4, y: 41.7, title: 'The inner line', text: 'Beyond it the sheet absorbs the wave, so that nothing comes back from the border.' },
         ],
       },
       quiz: [

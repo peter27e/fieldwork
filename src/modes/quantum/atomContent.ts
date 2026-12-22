@@ -5,7 +5,7 @@ import type { GuideStep, InfoContent } from '../mode';
 export const ATOM_GUIDE: GuideStep[] = [
   { id: 'look', on: ['look'], title: 'Look around', text: 'Drag to turn the atom, scroll to zoom in.' },
   { id: 'cut', on: ['object'], title: 'Cut it open', text: 'Press [C]. The side facing you is taken away, and you see what is inside.' },
-  { id: 'mix', on: ['number'], title: 'Change the mixture', text: 'Under "State", drag n, l, m, the share or the phase. Two different n make the cloud move.' },
+  { id: 'mix', on: ['number'], title: 'Change the mixture', text: 'Under "State", choose another n or l, or drag m, the share or the phase. Two different n make the cloud move.' },
   { id: 'repeat', on: ['repeat'], title: 'Look for the electron', text: 'Press [N]: a hundred atoms prepared alike, one look at each. The dots fill the cloud.' },
   { id: 'measure', on: ['measure'], title: 'Measure the energy', text: 'Press [X]. One of the energies comes out, by chance, and the beat stops.' },
   { id: 'reset', on: ['reset'], title: 'Again', text: 'Press [R] to prepare the same mixture again.' },
@@ -18,13 +18,13 @@ export const ATOM_INFO: InfoContent = {
   levels: {
     intuition: String.raw`This is a **hydrogen atom**: one electron held by one proton. The cloud shows where the electron is likely to be found. The brighter the cloud, the better the chance. Colour is the **phase** of the wave, as in the wave lab.
 
-The electron does not run round the nucleus on a track. In a state of fixed energy the cloud **does not change at all**. That is why atoms are stable and all alike.
+The electron does not run round the nucleus on a track. In a state of fixed energy only the colour turns. Where the cloud is bright and where it is dark **does not change at all**. That is why atoms are stable and all alike.
 
 Each such state has three numbers:
 
 - **n** sets the energy and, roughly, the size. The atom grows with $n^2$.
-- **l** counts how much the state turns. $l=0$ (s) is round, $l=1$ (p) has two lobes, $l=2$ (d) mostly four.
-- **m** says how much of this turning goes round the vertical axis. For $m\neq0$ the colours run round the axis once or more.
+- **l** counts how much the state turns. $l=0$ (s) is round. With $m=0$, $l=1$ (p) has two lobes, and $l=2$ (d) two lobes and a ring.
+- **m** says how much of this turning goes round the vertical axis. For $m\neq0$ the cloud is a ring or several, dark on the axis, and the colours run round it once or more.
 
 Now **mix** two states of different energy. Their phases turn at different speeds. Where they agree the cloud is bright, and a moment later it is bright somewhere else: the cloud **swings**. An electron that swings like this gives off light of exactly that frequency. This is where the colours of glowing gases come from.
 
@@ -38,7 +38,7 @@ Things to try:
 
 $$\psi_{nlm}(r,\theta,\varphi) = R_{nl}(r)\,Y_{lm}(\theta,\varphi),\qquad E_n = -\frac{13.6\text{ eV}}{n^2}$$
 
-with $n = 1, 2, \dots$, $\;0\le l<n$, $\;-l\le m\le l$. $R_{nl}$ has $n-l-1$ zeros (dark shells), $Y_{lm}$ has $l$ dark cuts through the nucleus, and $m$ gives the factor $e^{\mathrm im\varphi}$.
+with $n = 1, 2, \dots$, $\;0\le l<n$, $\;-l\le m\le l$. $R_{nl}$ has $n-l-1$ zeros (dark shells), $Y_{lm}$ is dark on $l-|m|$ cones around the axis (one of them can be the plane through the nucleus), and on the axis itself if $m\neq0$. The rest of $m$ is the factor $e^{\mathrm im\varphi}$, which only sets the phase.
 
 **Mixtures.** Any sum is a possible state as well:
 
@@ -94,8 +94,8 @@ export const ATOM_TERMS: Record<string, string> = {
 
 export const ATOM_PRESET_TEXT: Record<string, string> = {
   beat: '1s and 2p in equal parts. The cloud swings up and down 2.5 million billion times a second.',
-  ground: 'The electron as deep down as it can be. It fills a ball, and the most likely place is the nucleus.',
-  dumbbell: 'Two states that turn opposite ways, added up: they stand still along x.',
+  ground: 'The electron as deep down as it can be. It fills a ball, densest at the nucleus. Its most likely distance from there is 0.053 nm.',
+  dumbbell: 'Two states that turn opposite ways round the axis. Together they do not turn: two lobes along x.',
   hybrid: '2s and 2p have the same energy. Mixed, they are lopsided, and stay so. Chemical bonds use this.',
   clover: 'm = 2 and m = −2 together: four lobes in a ring.',
   ring: 'l and m as large as possible for n = 4: a ring round the axis, with three turns of the colours.',

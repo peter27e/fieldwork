@@ -22,20 +22,23 @@ function escapeHtml(s: string): string {
 
 /**
  * Render prose with inline `$…$` and display `$$…$$` TeX. Blank lines split paragraphs;
- * `**bold**` is supported for emphasis.
+ * `**bold**` is supported for emphasis. A block whose lines begin with `- ` is a list.
  */
 export function renderRichText(el: HTMLElement, text: string): void {
   const paragraphs = text.trim().split(/\n\s*\n/);
+  const inline = (p: string): string =>
+    p
+      .split(/(\$\$[\s\S]+?\$\$|\$[^$]+?\$)/g)
+      .map((part) => {
+        if (part.startsWith('$$')) return texToHtml(part.slice(2, -2), true);
+        if (part.startsWith('$') && part.endsWith('$') && part.length > 1) return texToHtml(part.slice(1, -1));
+        return escapeHtml(part).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      })
+      .join('');
   el.innerHTML = paragraphs
     .map((p) => {
-      const parts = p.split(/(\$\$[\s\S]+?\$\$|\$[^$]+?\$)/g);
-      const html = parts
-        .map((part) => {
-          if (part.startsWith('$$')) return texToHtml(part.slice(2, -2), true);
-          if (part.startsWith('$') && part.endsWith('$') && part.length > 1) return texToHtml(part.slice(1, -1));
-          return escapeHtml(part).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-        })
-        .join('');
+      if (p.startsWith('- ')) return `<ul class="list">${p.slice(2).split(/\n- /).map((i) => `<li>${inline(i)}</li>`).join('')}</ul>`;
+      const html = inline(p);
       return /^\s*\$\$[\s\S]*\$\$\s*$/.test(p) ? `<div class="tex-display">${html}</div>` : `<p>${html}</p>`;
     })
     .join('');
