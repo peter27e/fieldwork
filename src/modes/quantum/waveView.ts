@@ -76,6 +76,8 @@ export class WaveView {
   private synced = { revision: -1, medium: -1, hits: -1 };
   private overlayKey = '';
   private mesh = 0;
+  /** The scale is that of a reading of the present wave. */
+  private read = false;
 
   constructor(host: { overlay: HTMLElement }, private readonly wave: GpuWave, region: WaveSim['region']) {
     this.labels = new LabelLayer(host.overlay);
@@ -143,11 +145,18 @@ export class WaveView {
     return V;
   }
 
-  /** The highest V of the four cells around p: what the flank of a wall belongs to. */
+  /**
+   * The highest V within two cells of p: what the flank of a wall belongs to. A painted wall has an edge three cells wide; with less reach
+   * the foot of a high wall is coloured as a low one, in teeth along the grid.
+   */
   private highestV(p: AnyNode): AnyNode {
     const medium = readOnly(this.wave.medium, 'vec4');
-    const [a, b, c, d] = this.corners(p).index.map((i) => medium.element(i).z);
-    return max(max(a, b), max(c, d));
+    const d = (2 * this.L) / this.wave.n;
+    let out: AnyNode = float(0);
+    for (const [x, y] of [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]]) {
+      for (const i of this.corners(p.add(vec2(x!, y!))).index) out = max(out, medium.element(i).z);
+    }
+    return out;
   }
 
   /** Drawn height of a wall (V > 0) or depth of a well. */
@@ -234,11 +243,16 @@ export class WaveView {
     this.synced = { revision: sim.revision, medium: sim.mediumRevision, hits: sim.hits.length };
   }
 
-  /** The scale follows the largest |ψ|² within a few tenths of a second, so a spreading wave stays visible. The legend shows it. */
+  /**
+   * The scale follows the largest |ψ|² within a few tenths of a second, so a spreading wave stays visible. The legend shows it.
+   * The first reading of a new or resumed wave is taken at once: there is nothing to follow from, and easing in from the
+   * packets' height at t = 0 would make a loaded wave grow for a second.
+   */
   private follow(sim: WaveSim, realSeconds: number): void {
     const target = sim.reading?.peak ?? packetPeak(sim);
     if (!(target > 1e-9)) return;
-    const f = sim.reading ? 1 - Math.exp(-realSeconds / 0.25) : 1;
+    const f = sim.reading && this.read ? 1 - Math.exp(-realSeconds / 0.25) : 1;
+    this.read = sim.reading !== null;
     this.peak *= (target / this.peak) ** f;
   }
 
