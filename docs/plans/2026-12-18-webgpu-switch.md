@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 > **Status: done on 2026-12-22 for the Mac** (Linux benchmarks: the user, later). The checkboxes below were not ticked one by one;
-> this note and the log in `PROGRESS.md` are the record. The user confirmed the switch on 2026-12-22 after a trial
+> this note and the log (`docs/progress-log.md`, 2026-12-22) are the record. The user confirmed the switch on 2026-12-22 after a trial
 > (`wip/webgpu-trial`), so the branch also contains `main` up to 71f347d, and the baseline was that commit, not c34d552.
 >
 > What was done differently, and why:

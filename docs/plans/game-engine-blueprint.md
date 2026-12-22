@@ -7,7 +7,7 @@
 
 Markers used throughout:
 - **[code]**: checked in the code at 164fbbd.
-- **[measured]**: a measured number from PROGRESS.md (the user's fps reading or the headless profile).
+- **[measured]**: a measured number from PROGRESS.md or `docs/progress-log.md` (the user's fps reading or the headless profile).
 - **[est.]**: my estimate or inference. Measure it before relying on it.
 - **⚠ could block the game**: a physics or technical choice that VISION.md says the user must hear about
   before it is built.

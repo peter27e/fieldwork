@@ -1,16 +1,16 @@
 # Open agent tasks (from 2026-12-18)
 
 Five Opus agents were started on 2026-12-18 and stopped at the 5-hour usage limit. Their committed
-work is merged into `main`. What follows is what is left, written so a new session can start fresh
-agents. The user wants Opus agents (not Sonnet), each in its own git worktree, and the main session
-reviews and merges every branch.
+work is merged into `main`. What follows is what is left, written so a new session can pick it up. Who does it
+follows "Agent workflow" in `CLAUDE.md`. If agents write code, the user wants Opus (not Sonnet) for it, each in
+its own git worktree, and the main session reviews and merges every branch.
 
 ## Rules every agent brief must carry
 - Read `CLAUDE.md` first, then `PROMPT.md`, `VISION.md` and `PROGRESS.md`.
 - In a worktree without `node_modules`: `ln -s /Users/peterpeer/Desktop/complex_sim/node_modules node_modules`.
   Never commit that link; stage files by name, never `git add -A`.
 - Commit on the worktree branch only; never push, never touch `main`, never change git config.
-  End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+  End commit messages with the `Co-Authored-By` line that Claude Code gives for the running model.
 - Before every commit: `npx tsc --noEmit` clean, `npm test` green.
 - Test first. Never loosen a tolerance; every tolerance has a derivation comment. Don't change
   existing assertions: report a test you think is wrong, with the derivation.
@@ -38,8 +38,8 @@ zero outside; coverage weights sum to the disc area). Take before/after screensh
 ## 2. Controls check speed-up (step 1 merged as `ca7299a`)
 Merged: `__fieldwork.settled()`, comparison in Node, plain key presses; all 33 changed fractions
 equal the old ones. Old profile: 10.2 min (214 s PNG comparison in the page, 234 s settle polling,
-249 s key-press waits). Left: measure the new wall time; consider parallel workers for this file
-only (the global config keeps `workers: 1`); show three green runs in a row. The worktree
+249 s key-press waits). Left: measure the new wall time; the global config now runs
+two files at once (`workers: 2`); show three green runs in a row. The worktree
 `.claude/worktrees/agent-aa4c68ee2af715fa2` holds an uncommitted `tests/e2e/zz-bench.spec.ts`
 (a benchmark; not reviewed) — read it before reusing or deleting it.
 

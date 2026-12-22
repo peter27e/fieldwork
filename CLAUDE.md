@@ -1,6 +1,7 @@
 # FIELDWORK
 
 At the start of every session, read PROMPT.md, VISION.md, PROGRESS.md and the recent git log.
+`docs/progress-log.md` holds the older log entries; look something up there only when you need it.
 VISION.md says where the project is going (a first-person game built on these simulations); if it
 conflicts with PROMPT.md, ask the user before acting.
 Update PROGRESS.md before every commit.
@@ -90,10 +91,13 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow
-- Contracts in `docs/contracts/` first; an independent agent writes the physics tests from them, a second
-  agent implements the solvers without touching the tests. Integration, UI and review stay in the main session.
-- While the usage budget is low (user, 2026-12-20): the main session writes everything important (tests,
-  solvers, integration); one Sonnet agent reviews it, runs the tests, updates PROGRESS.md and commits.
+- Contracts in `docs/contracts/` come first, whoever writes the code. Integration and UI stay in the main session.
+- Now, while the usage budget is low (user, 2026-12-20; until the user says otherwise): the main session writes everything
+  important (tests, solvers, integration); one Sonnet agent reviews it, runs the tests, updates PROGRESS.md and commits.
+- With a normal budget: one Opus agent writes the physics tests from the contract, a second one implements the solvers without
+  touching the tests, each in its own git worktree; the main session reviews and merges.
+- Work marked "hardest: for Fable 5.2" in the blueprint: ask the user whether credits for it are available before starting it.
+- Name models by family (Opus, Sonnet) in instructions and agent calls, so they always mean the newest version.
 - Debug hook in the running app: `window.__fieldwork` (enter/home/preset/challenge/serialize/memory …),
   used by the Playwright specs.
 
