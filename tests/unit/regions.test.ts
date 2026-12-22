@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../src/physics/core/vec3';
 import { toWorld, type Region } from '../../src/physics/core/region';
 import { VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
+import { AtomSim } from '../../src/modes/quantum/sim/atomSim';
+import { SpinSim } from '../../src/modes/quantum/sim/spinSim';
 import { MatricesSim } from '../../src/modes/matrices/sim/matricesSim';
 
 /**
@@ -75,5 +77,22 @@ describe('VectorsSim counters the view follows', () => {
     expect(sim.epoch).toBe(e0 + 2);
     expect(sim.revision).toBe(r0); // a reset changes no object, so field-dependent views keep their state
     expect(sim.forwardSteps).toBe(5);
+  });
+});
+
+describe('an atom and a spin side by side', () => {
+  it('keep their own regions, time and chance; stepping one leaves the other unchanged', () => {
+    const ar: Region = { center: [0, 3, 0], halfSize: 8, worldPerUnit: 0.25 };
+    const sr: Region = { center: [9, 0, 2], halfSize: 2, worldPerUnit: 1 };
+    const atom = new AtomSim(ar, 5);
+    const spin = new SpinSim(sr, 5);
+    expect([atom.region, spin.region]).toEqual([ar, sr]);
+    const before = JSON.stringify(atom.running());
+    for (let n = 0; n < 50; n++) spin.step(1);
+    spin.repeat(20);
+    expect(JSON.stringify(atom.running())).toBe(before);
+    const direction = spin.direction();
+    for (let n = 0; n < 50; n++) atom.step(1);
+    expect(spin.direction()).toEqual(direction);
   });
 });

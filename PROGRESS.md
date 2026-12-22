@@ -23,8 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 3 (Quantum) is being built, all three scenes in one go** (the user's decision of 2026-12-22; they try saves and scenes afterwards). Design in
-`docs/plans/2026-12-22-quantum-design.md`, state in the session log below. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
+**Milestone 3 (Quantum) is built, all three scenes in one go** (the user's decision of 2026-12-22), and waits for the user to try the saves and the scenes. Design in
+`docs/plans/2026-12-22-quantum-design.md`, state in the session log below, choices to look at in item 5 of "Needs your review". **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 in `docs/progress-log.md`); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
@@ -73,6 +73,18 @@ more feedback welcome.
   Measured by the user (2026-12-21, 2026-12-22): see `docs/progress-log.md`. Several regions at once: only the Node test with a Vectors and a Matrices sim.
 - Hard in first person: the unit sphere is coloured per vertex (64 × 32), so up close it shows facets; objects are
   capped at 24; editing assumes an orbit camera (arrows are dragged in the plane across the line of sight).
+
+### Game readiness (milestone 3, Quantum), as of 2026-12-22
+- Reuse as is: `WaveSim`, `AtomSim` and `SpinSim` run headless in a `Region`, step, judge their challenges, save and load. Each view is one `THREE.Group` placed by the
+  region and reads only its sim; picking takes a ray. `SceneBase` (camera, orbit controls, pointer) is what a first-person host replaces.
+- At a point: `AtomSim.psiAt` and `SpinSim.fields` / `chance` answer at once. In the wave lab ψ lives on the GPU, so a point is answered a few frames later
+  (`readCell`); walls (`V`) are known at once. There is no force on a player from any of the three.
+- Sizes are magnified and time is slowed by a different factor in each scene (48 nm, up to 13 nm, a sphere that is not a place). A world that shows two of them needs
+  signs for both, as the blueprint's scale rule says.
+- Holds up close: the cloud is computed per pixel, so it stays smooth from inside (93 fps on high, 58 on ultra); the wave surface has 192 to 512 cells per side.
+- Hard in first person: a wave lab costs 0.19 ms of GPU time per step at 512², 400 steps per second at ×1, whether one looks at it or not; several at once are untested. The cloud is
+  drawn in half resolution into one picture per atom before the scene, so it does not know what stands in front of it inside the ball. Painted round walls show fine
+  hatching. The turning field, the axis and the spin are dragged on a sphere around the middle, which works from any camera outside it.
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -224,6 +236,10 @@ Decisions taken while you were away that you should check.
     controls, formulas, legends, diagnostics, UI side of challenges).
   - `vectorsView.ts`: `VectorsView`, a `THREE.Group` placed by the region with every visual.
     `fieldWorker.ts`: runs `fieldCompute` in a Web Worker. `sliceOverlay.ts`: heat maps. `content.ts`: explanation texts.
+- `src/physics/quantum/`: units, FFT, split step on the CPU, wave packets, barrier formula, detector, hydrogen, atom sampling, spin. Contract: `docs/contracts/milestone3-physics.md`.
+  `src/gpu/waveSolver.ts`: the same split step on the GPU.
+- `src/modes/quantum/`: `quantumMode.ts` passes everything on to the open scene; per scene a sim in `sim/` (`waveSim`, `atomSim`, `spinSim`, presets and challenges in `*Model`), `*View`, `*Scene`, `*Content`;
+  `sceneBase.ts` (camera, pointer), `glyphs.ts`, `colors.ts`.
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).
@@ -300,8 +316,8 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 3: the user tries the saves (step 1). After their go: step 2, the wave lab, starting with a measurement of the split step on the Mac
-   (`docs/plans/2026-12-22-quantum-design.md`). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
+1. Milestone 3: the user tries the saves and the three Quantum scenes, reads item 5 of "Needs your review" and reports the fps. Then fix what they find, move the milestone's log
+   to `docs/progress-log.md` and discuss milestone 4. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
    following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
 3. Look at the deferred review minors under "Known bugs".

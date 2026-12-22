@@ -88,6 +88,10 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
   transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
   Five challenges: match, spiral, mirror, flatten, commute.
+- Quantum (milestone 3): three scenes behind one mode (`quantumMode.ts`): wave lab (split step on the GPU, ħ = mₑ = 1, nm), atoms (closed form, up to four states), spin (ns, mT). Not a
+  palette but tools in the left bar (`tools()`). Contract: `docs/contracts/milestone3-physics.md`; the choices still open to the user are item 5 of "Needs your review" in PROGRESS.md.
+- TSL traps found there: `toReadOnly()` changes the node it is called on (use `readOnly()` from `src/gpu/waveSolver.ts`); a branch `If(x, () => node)` returns from the shader, so use braces;
+  a render target is cleared with the renderer's clear alpha (1) unless `setClearAlpha(0)`.
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow
