@@ -433,6 +433,14 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Checks: typecheck clean; `npm test` 422/422; learn and layout e2e specs 8/8; screenshot `shots/learn-answered.png` looked at.
   The full e2e suite, `test:gpu` and the build were not rerun.
 
+### 2026-12-22, Learn: "Reset answers" (asked for by the user)
+- A "Reset answers" button next to "Check yourself" clears the questions of that page: marks, explanations, the saved progress and
+  the page's tick in the list. It shows only when there is something to clear (a wrong answer counts). The experiment's goals and
+  the other pages are kept; there is no button that resets all pages at once. The first Learn page mentions it.
+- New test in `tests/e2e/learn.spec.ts` (failed before the button existed), including after a reload.
+- Checks: typecheck clean; `npm test` 422/422; learn and layout e2e specs 9/9; screenshots `shots/learn-reset.png` and
+  `shots/learn-00.png` looked at. The full e2e suite, `test:gpu` and the build were not rerun.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

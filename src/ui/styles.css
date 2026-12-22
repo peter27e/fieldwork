@@ -1684,6 +1684,19 @@ kbd {
   color: var(--dim);
 }
 
+/* as high as the button, so the questions do not move when it appears */
+.learn .qhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  margin: 26px 0 10px;
+}
+
+.learn .qhead h3 {
+  margin: 0;
+}
+
 .learn .question {
   margin-bottom: 18px;
 }

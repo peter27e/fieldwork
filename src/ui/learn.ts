@@ -25,6 +25,15 @@ class Progress {
 
   add(key: string): void {
     this.done.add(key);
+    this.save();
+  }
+
+  remove(keys: string[]): void {
+    for (const key of keys) this.done.delete(key);
+    this.save();
+  }
+
+  private save(): void {
     try {
       localStorage.setItem(DONE_KEY, JSON.stringify([...this.done]));
     } catch {
@@ -126,11 +135,7 @@ export class Learn {
         (task) => this.achieve(`${key}:${task}`),
       );
     }
-    if (page.quiz) {
-      const all = h('section.quiz', { 'aria-label': 'Check yourself' }, h('h3', {}, 'Check yourself'));
-      page.quiz.forEach((q, i) => all.append(question(q, this.progress.has(`${key}:q${i}`), () => this.achieve(`${key}:q${i}`))));
-      this.page.append(all);
-    }
+    if (page.quiz) this.page.append(this.quiz(page.quiz, key));
     const t = page.tryIt;
     if (t && chapter.id !== 'start') {
       const id = chapter.id;
@@ -141,6 +146,29 @@ export class Learn {
     this.nextBtn.disabled = i === this.pages.length - 1;
     this.page.scrollTop = 0;
     this.page.focus({ preventScroll: true }); // so the arrow and page keys scroll the text
+  }
+
+  /** The questions of a page, with a button that clears its answers; the goals of the experiment stay. */
+  private quiz(questions: QuizQuestion[], key: string): HTMLElement {
+    const keys = questions.map((_, i) => `${key}:q${i}`);
+    const list = h('div');
+    const reset = h('button.small-btn', {
+      onclick: () => {
+        this.progress.remove(keys);
+        build();
+        this.buildNav();
+        this.showWhere();
+        this.page.focus({ preventScroll: true }); // the button that had the focus is gone
+      },
+    }, 'Reset answers');
+    const build = (): void => {
+      clear(list);
+      // shown as soon as there is something to clear, a wrong answer included
+      reset.hidden = !keys.some((k) => this.progress.has(k));
+      questions.forEach((q, i) => list.append(question(q, this.progress.has(keys[i]!), () => (reset.hidden = false), () => this.achieve(keys[i]!))));
+    };
+    build();
+    return h('section.quiz', { 'aria-label': 'Check yourself' }, h('div.qhead', {}, h('h3', {}, 'Check yourself'), reset), list);
   }
 
   private endDemo(): void {
@@ -179,7 +207,7 @@ export class Learn {
 }
 
 /** A question: every answer explains itself, and you may try again until it is right. */
-function question(q: QuizQuestion, solved: boolean, onRight: () => void): HTMLElement {
+function question(q: QuizQuestion, solved: boolean, onAnswer: () => void, onRight: () => void): HTMLElement {
   const why = h('p.qwhy', { 'aria-live': 'polite' });
   const buttons = q.options.map((o) =>
     h(
@@ -192,6 +220,7 @@ function question(q: QuizQuestion, solved: boolean, onRight: () => void): HTMLEl
           b.classList.add(o.right ? 'right' : 'wrong');
           why.textContent = `${o.right ? 'Right.' : 'Not quite.'} ${o.why}`;
           why.className = `qwhy ${o.right ? 'right' : 'wrong'}`;
+          onAnswer();
           if (o.right) onRight();
         },
       },

@@ -159,3 +159,50 @@ test('an answer stays where it is when it is marked right or wrong', async ({ pa
   await page.screenshot({ path: 'shots/learn-answered.png' });
   expect(await boxes()).toEqual(before);
 });
+
+test('"Reset answers" clears the questions of the page, also after a reload, and leaves the rest alone', async ({ page }) => {
+  const problems = watchConsole(page);
+  await open(page);
+  await fw(page, (f) => f.quality('low'));
+  // the experiment's goals on this page and the first question of another page are done already
+  await page.evaluate(() => localStorage.setItem('fieldwork.learn.done', JSON.stringify(['vectors/field:left', 'vectors/field:negative', 'matrices/columns:q0'])));
+  await open(page);
+  await page.keyboard.press('l');
+  const nav = page.locator('.learn .lnav button', { hasText: 'Arrows everywhere' });
+  await nav.click();
+  const reset = page.getByRole('button', { name: 'Reset answers' });
+  const marked = page.locator('.learn .qopt.right, .learn .qopt.wrong');
+  const questions = page.locator('.learn .question');
+  await expect(reset).toBeHidden(); // nothing to reset yet
+  // a wrong answer can be cleared too
+  await questions.first().locator('.qopt', { hasText: 'Up' }).click();
+  await reset.click();
+  await expect(marked).toHaveCount(0);
+  await expect(questions.first().locator('.qwhy')).toHaveText('');
+  await expect(reset).toBeHidden();
+  // finish the page, then reset it
+  await questions.first().locator('.qopt', { hasText: 'Down' }).click();
+  await questions.nth(1).locator('.qopt', { hasText: 'at every point on it' }).click();
+  await expect(marked).toHaveCount(2);
+  await expect(nav.locator('.lok')).toBeVisible();
+  await expect(page.locator('.learn .lwhere')).toContainText('4 of 4 done');
+  await page.screenshot({ path: 'shots/learn-reset.png' });
+  const scrolled = await page.locator('.learn .lpage').evaluate((e) => e.scrollTop);
+  await reset.click();
+  await expect(marked).toHaveCount(0);
+  await expect(nav.locator('.lok')).toHaveCount(0);
+  await expect(page.locator('.learn .lwhere')).toContainText('2 of 4 done');
+  expect(await page.locator('.learn .lpage').evaluate((e) => e.scrollTop)).toBe(scrolled);
+  // still clear after a reload; the goals and the other page are kept
+  await open(page);
+  await page.keyboard.press('l');
+  await nav.click();
+  await expect(marked).toHaveCount(0);
+  await expect(page.locator('.learn .dtasks .done')).toHaveCount(2);
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('fieldwork.learn.done')!) as string[]);
+  expect(kept.sort()).toEqual(['matrices/columns:q0', 'vectors/field:left', 'vectors/field:negative']);
+  // the questions can be answered again
+  await questions.first().locator('.qopt', { hasText: 'Down' }).click();
+  await expect(marked).toHaveCount(1);
+  expect(problems).toEqual([]);
+});

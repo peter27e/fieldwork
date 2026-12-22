@@ -14,7 +14,7 @@ So you can learn it the way you learn a musical instrument: do something, look a
 
 You do not need to know any of the maths first. These pages explain the words and the pictures. Read them in order, or jump to a subject on the left.
 
-The pages about a subject have a small experiment with goals to reach, and questions to check yourself. A page you have finished gets a tick in the list. The button at its end opens the full scene.`,
+The pages about a subject have a small experiment with goals to reach, and questions to check yourself; **Reset answers** clears them so you can try again. A page you have finished gets a tick in the list. The button at its end opens the full scene.`,
     },
     {
       id: 'screen',
