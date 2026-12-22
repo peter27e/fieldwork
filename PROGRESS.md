@@ -154,6 +154,12 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
 - "Turn with the pink field" shows the frame that turns with B₁: the path becomes a plain circle around the field that is left there.
 - `tests/unit/spinSim.test.ts`, `tests/e2e/quantum-spin.spec.ts`.
 
+### 2026-12-22: Quantum, browser tests and Learn pictures (branch `quantum`)
+- A Sonnet agent wrote the wave lab's browser tests (`quantum.spec.ts`, `quantum-leaks.spec.ts`, `quantum-shots.spec.ts`, Quantum cases in the guide, layout, saves and
+  transition specs) and took the Learn pictures; it found and fixed a loaded wave growing for a second, teal teeth at the foot of high walls and a hyphen as minus.
+- Leak and layout tests now go through all three scenes. The cloud of an atom fades out over the last fifth of the radius instead of ending at a rim.
+- Checks: `npm test` 652/652, `npm run test:gpu` 80/80, all e2e specs 114 passed, build clean.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

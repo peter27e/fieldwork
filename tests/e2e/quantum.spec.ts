@@ -331,6 +331,6 @@ test('changing the quality while it runs changes no number', async ({ page }) =>
   await page.keyboard.press('r');
   await stepBy(page, 800);
   const straight = await values(page);
-  expect({ ...switched, energy: undefined }).toEqual({ ...straight, energy: undefined });
+  expect(switched).toEqual(straight);
   expect(problems).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { enterMode, fw, open, stepBy, type FW } from './helpers';
+import { enterMode, fw, open, stepBy, waitState, type FW } from './helpers';
 
 /**
  * Takes the pictures of the Learn pages from the running app: `npm run learn:pictures`. They are part of
@@ -60,7 +60,25 @@ const QUANTUM_EYE: [number, number, number] = [1, 14, 16];
 
 test('Quantum scenes', async ({ page }) => {
   // steps of 1/256 of 8.64 fs until each thing can be seen; crossing while the two waves are on top of each other
-  await scenes(page, 'quantum', 'high', [['slits', 1000], ['tunnel', 800], ['bowl', 600], ['crossing', 600], ['free', 900]], QUANTUM_EYE);
+  await scenes(page, 'quantum', 'high', [['tunnel', 800], ['bowl', 600], ['crossing', 600], ['free', 900]], QUANTUM_EYE);
+});
+
+test('Quantum: atoms and spin', async ({ page }) => {
+  await page.setViewportSize(SCENE);
+  for (const [scene, id, steps, eye] of [['atoms', 'clover', 0, [10, 12, 16]], ['spin', 'resonance', 2100, [7, 5.6, 15]]] as const) {
+    await open(page, `#/quantum/${scene}`);
+    await waitState(page, 'mode');
+    await fw(page, (f) => f.quality('high'));
+    await fw(page, (f) => (f.clock.paused.value = true));
+    await preset(page, id);
+    await fw(page, (f) => f.ui.collapse(true));
+    await page.evaluate((e) => (window as unknown as { __fieldwork: FW }).__fieldwork.camera(e, [0, 0, 0]), [...eye] as [number, number, number]);
+    await page.mouse.move(5, 5);
+    await stepBy(page, steps);
+    await settle(page);
+    await page.waitForTimeout(500);
+    await shot(page, `quantum/learn/${id}`);
+  }
 });
 
 test('Quantum: the dots behind two slits', async ({ page }) => {

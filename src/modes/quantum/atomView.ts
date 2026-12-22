@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, atan, cameraPosition, cos, dot, exp, float, fract, interleavedGradientNoise, max, min, mix, modelWorldMatrixInverse, normalize, positionLocal,
-  screenCoordinate, screenUV, select, sin, sqrt, texture, uniform, varying, vec2, vec3, vec4,
+  screenCoordinate, screenUV, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Vec3 } from '../../physics/core/vec3';
 import { hydrogenEnergy, meanPosition } from '../../physics/quantum/hydrogen';
@@ -193,8 +193,10 @@ export class AtomView {
       Loop({ start: 0, end: u.steps, type: 'int' }, () => {
         const back = e.reciprocal().toVar();
         const ds = half0.mul(e.add(back)).mul(dw);
-        const v = this.psi(eye.add(ray.mul(near.add(half0.mul(e.sub(back)))))).toVar();
-        const g = v.dot(v).pow(u.gamma).toVar();
+        const p = eye.add(ray.mul(near.add(half0.mul(e.sub(back))))).toVar();
+        const v = this.psi(p).toVar();
+        // thinned out over the last fifth of the radius: the ball ends there, the atom does not, and a rim would look like part of it
+        const g = v.dot(v).pow(u.gamma).mul(smoothstep(0.64, 1, p.dot(p)).oneMinus()).toVar();
         const cover = float(1).sub(exp(min(g, 1.5).mul(u.glow).mul(ds).negate())).toVar();
         // dense parts also shine more, or everything thick would have one flat brightness
         light.addAssign(this.color(v).mul(mix(0.04, 1.1, min(g, 1))).mul(cover).mul(through));

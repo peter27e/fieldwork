@@ -1,8 +1,10 @@
 import type { LearnChapter } from '../../ui/learnTypes';
 import { atomDemo, interferenceDemo, measureDemo, packetDemo, spinDemo, tunnelDemo, waveDemo } from './learnDemos';
 import bowl from './learn/bowl.jpg';
+import clover from './learn/clover.jpg';
 import crossing from './learn/crossing.jpg';
 import free from './learn/free.jpg';
+import resonance from './learn/resonance.jpg';
 import slitsDots from './learn/slits-dots.jpg';
 import tunnel from './learn/tunnel.jpg';
 
@@ -189,6 +191,7 @@ The shapes have names like 1s, 2s and 2p. In one of them alone, only the colour 
 
 Add two shapes with **different** energies and their colours turn at different speeds. Now they help each other here, then there, and the cloud swings at the frequency $(E_2-E_1)/h$. For 1s and 2p that is exactly the frequency of the ultraviolet light hydrogen gives off when it drops from 2p to 1s.`,
       demo: atomDemo,
+      picture: { src: clover, alt: 'A cloud of four lobes around a nucleus, neighbouring lobes in opposite colours', ...size },
       quiz: [
         {
           question: 'An atom is in the 1s state alone. How does |ψ|² change with time?',
@@ -224,6 +227,7 @@ Afterwards the arrow points along the answer you got. The old direction is lost.
 
 In a magnetic field the arrow circles around the field, about 28 million times a second in a field of 1 mT. A weak field that turns in step with it can tip it over completely.`,
       demo: spinDemo,
+      picture: { src: resonance, alt: 'An arrow in a sphere whose tip has wound its way down in a spiral, with the arrows of two magnetic fields', ...size },
       quiz: [
         {
           question: 'A spin points up. You measure along a sideways axis (θ = 90°). What do you get?',
@@ -246,7 +250,7 @@ In a magnetic field the arrow circles around the field, about 28 million times a
     },
     {
       id: 'scene',
-      title: 'What you see in the scene',
+      title: 'What you see in the wave lab',
       text: 'This is the double slit, the scene Quantum starts with, after the wave has met the wall and 1000 runs have been collected. The numbers in the picture match the list below it.',
       picture: {
         src: slitsDots,

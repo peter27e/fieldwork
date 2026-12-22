@@ -77,6 +77,7 @@ with the Laguerre polynomials $L$.
     'Every atom is magnified to the same size on the screen. The ruler below it gives the real scale: from 0.3 nm across for 1s to more than 10 nm for n = 7.',
     'Time is slowed down so that the fastest beat of the mixture takes 5 s at speed ×1. The clock shows the real time in femtoseconds.',
     'Full brightness is reached where |ψ|² has the value given in the checks. Brightness follows the square root of |ψ|² (adjustable), so the thin outer parts are visible.',
+    'The picture holds 99.9 % of each state. The cloud has no edge in reality; here it is faded out over the last fifth of the radius, where the electron is found in 0.5 to 5 % of all looks.',
     'The nucleus is drawn as a dot. On this scale the real one, 0.0017 pm across, would be far too small to see.',
     'With several states of the same n, this model has them stand still against each other. In a real atom tiny effects (spin, relativity, the vacuum) separate their energies a little, and they drift apart slowly.',
   ],

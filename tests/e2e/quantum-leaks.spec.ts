@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { enterMode, fw, open, stepBy, waitState, watchConsole } from './helpers';
 
-test('no GPU leak over 12 switches between home and Quantum, with launching, painting, measuring and presets', async ({ page }) => {
+test('no GPU leak over 12 rounds through home and the three scenes of Quantum, with launching, painting, measuring and presets', async ({ page }) => {
   test.setTimeout(240_000);
   const problems = watchConsole(page);
   await open(page);
@@ -26,6 +26,21 @@ test('no GPU leak over 12 switches between home and Quantum, with launching, pai
     await page.waitForTimeout(150);
     await fw(page, (f) => f.preset('corral'));
     await stepBy(page, 60);
+    await page.getByRole('button', { name: 'Atoms' }).click();
+    await fw(page, (f) => f.preset('clover'));
+    await page.keyboard.press('c');
+    await page.keyboard.press('n');
+    await stepBy(page, 20);
+    await page.waitForTimeout(100);
+    await fw(page, (f) => f.preset('beat'));
+    await page.keyboard.press('x');
+    await page.getByRole('button', { name: 'Spin' }).click();
+    await fw(page, (f) => f.preset('precession'));
+    for (const key of ['t', 'n', 'x']) await page.keyboard.press(key);
+    await stepBy(page, 60);
+    await page.waitForTimeout(100);
+    await page.getByRole('button', { name: 'Wave lab' }).click(); // the next round starts here again
+    await page.waitForTimeout(100);
     await fw(page, (f) => f.home());
     await waitState(page, 'home');
     await page.waitForTimeout(150);
