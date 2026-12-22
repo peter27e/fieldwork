@@ -482,6 +482,10 @@ export class App {
     if (this.state !== 'mode') {
       this.home.update(realDt, now / 1000);
       this.home.render();
+      // the scene's labels are HTML above the canvas: show them only where the portal shows the scene
+      const seen = this.home.portalWindow();
+      this.overlay.style.clipPath = seen?.clip ?? '';
+      this.overlay.style.opacity = seen ? String(seen.opacity) : '';
     }
     if (this.state === 'mode') this.ui.tick(now);
   }

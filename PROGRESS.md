@@ -441,6 +441,17 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Checks: typecheck clean; `npm test` 422/422; learn and layout e2e specs 9/9; screenshots `shots/learn-reset.png` and
   `shots/learn-00.png` looked at. The full e2e suite, `test:gpu` and the build were not rerun.
 
+### 2026-12-22, Labels showed before the portal opened (reported by the user)
+- Flying into a mode, its number labels ("+2.00 nC", "A·e₁") floated between the portals from the first frame; the same on the way
+  out. Cause: the scene is drawn only inside the portal, but its labels are HTML in `#scene-overlay`, above the canvas, and nothing
+  clipped that layer. Fix: `Home.portalWindow()` gives the portal's outline on the screen and how far the mode has faded in; the loop
+  in `app.ts` applies both to the overlay on every frame of a flight and clears them afterwards.
+- New `tests/e2e/transition.spec.ts` (Vectors and Matrices, in and out) stops the clock at exact moments of the flight; both failed
+  before the fix. Screenshots `shots/fly-*.png` looked at.
+- Checks: typecheck clean; `npm test` 422/422; build ok; `npm run test:gpu` 68/68. Full `npm run test:e2e` (2 workers): 50 passed,
+  3 skipped, 6 failed by timeout in 30.8 min while Spotlight and Siri kept the Mac busy (load about 10 without the tests); the same
+  6 rerun with one worker: 6/6 passed (7.1 min). This also covers the two Learn changes above.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
