@@ -1,4 +1,5 @@
 import type { ModeId } from '../modes/mode';
+import type { ClockState } from './clock';
 
 /** A scene outside the running app: a file on disk, or the kept scene of a mode. */
 export interface SavedScene {
@@ -12,10 +13,10 @@ export interface SavedScene {
   clock?: ClockState;
 }
 
-export interface ClockState {
-  paused: boolean;
-  speedIndex: number;
-  reverse: boolean;
+/** The setup in a captured state: what the mode's `serialize()` returned at that moment. */
+export function setupOf(state: unknown): unknown {
+  const { run: _run, camera: _camera, ...setup } = state as { run?: unknown; camera?: unknown };
+  return setup;
 }
 
 /*

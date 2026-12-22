@@ -23,9 +23,10 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Between milestones. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
+**Milestone 3 (Quantum), step 1 (saves) is built and waits for the user's try-out**; design and order of steps in
+`docs/plans/2026-12-22-quantum-design.md`. Next step after the user's go: the wave lab. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
-2026-12-22 below); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`. Next: milestone 3 (Quantum).
+2026-12-22 below); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
 gave the go-ahead. Its record follows.
 
@@ -518,6 +519,16 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Tasks 1–5: `VectorsSim`, `MatricesSim` and `GpuSwarm` hand out their running state and continue from it bit for bit (exact tests, forwards and
   backwards, beam births included); `Mode.capture()` adds the running state and the camera to the setup; `src/app/sceneFile.ts` writes typed arrays and NaN
   into JSON. Files of the old format are fixtures in `tests/fixtures/`. A damaged running state costs only the running state, with a message.
+- Task 6: the last state of each scene is kept in IndexedDB and comes back on entering the mode or reloading, clock and camera included. "Start fresh"
+  in the Presets tab; Undo after it, a preset, a file or a link brings the old scene back with its running state. Share links hold the setup only, and say so.
+- Found while testing: a reload of a running page fell back to the last periodic write (5 s in the test, 10 s at worst); now at most about 1 s (8 of 8
+  runs per mode group). Playwright misses a file dialog unless something listens from the start of the test. Energy drift values are sampled once per
+  frame, so they are not part of an exact comparison.
+- Review by a Sonnet agent, five findings, all fixed with tests: no Undo after loading a file with the same setup; Redo then Undo returned to an old
+  moment; an idle second tab overwrote newer work; Back and Forward over the just shared link rewound the run; two quick presets mixed up the history.
+- Checks: `npm test` 468/468, `npm run test:gpu` 73/73, `npm run test:e2e` 76 passed and 3 skipped (the Learn picture maker), build and typecheck clean.
+- Limit, as before: Undo of an ordinary edit (moving a charge) restarts the scene at t = 0. The wave lab must do better (design, step 2).
+- Frame times with and without the reading are the same (headless, ultra, 2560 × 1440: 99 % of frames within 16.8 ms, both modes).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -555,6 +566,7 @@ Decisions taken while you were away that you should check.
   library `fieldsTSL.ts`, the toolkit `gpgpu.ts` (storage buffers, kernels, hash), `check.ts` + `checkCases.ts` (test harness).
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
   `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
+  `sceneFile.ts` (file format), `sceneStore.ts` (kept scenes in IndexedDB), `keeper.ts` (when they are kept),
   `resources.ts` (GPU resource tracker).
 - `src/ui/`: `learn.ts` (Learn reader), `learnTypes.ts` (page, demo and question types), `demoKit.ts` (demo painter and mounting), `modeUI.ts` (all panels), `guide.ts` (guide progress, seen flag), `slider.ts`, `signals.ts`, `dom.ts`, `tex.ts`, `icons.ts`, `styles.css`.
 - `src/modes/mode.ts`: the `Mode` interface every mode implements. `src/modes/registry.ts`: list of modes.
@@ -648,8 +660,8 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. WebGPU trial: the user runs `webgpu-trial.html` in their own browser on the Mac and on the Linux machine. If both are fine: update
-   `PROMPT.md` / `CLAUDE.md` / the blueprint, plan and do the port, then milestone 3. Open question MA1 (border rule) still to confirm at game start.
+1. Milestone 3: the user tries the saves (step 1). After their go: step 2, the wave lab, starting with a measurement of the split step on the Mac
+   (`docs/plans/2026-12-22-quantum-design.md`). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads) with
    fresh Opus agents in worktrees, review, merge, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
 3. Look at the deferred review minors under "Known bugs".

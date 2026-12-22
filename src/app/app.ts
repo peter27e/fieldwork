@@ -12,17 +12,12 @@ import { QualityManager, type QualityPreset } from './quality';
 import { ResourceTracker } from './resources';
 import { SimClock, SPEEDS } from './clock';
 import { History } from './history';
+import { Keeper } from './keeper';
+import { SceneStore } from './sceneStore';
+import { fromFile, setupOf, toFile, type SavedScene } from './sceneFile';
 import { parseRoute, routeHash, encodeState, decodeState } from './router';
 
 type AppState = 'home' | 'flying-in' | 'mode' | 'flying-out';
-
-interface SavedScene {
-  app: 'fieldwork';
-  version: 1;
-  mode: ModeId;
-  scene: string;
-  state: unknown;
-}
 
 const hasScene = (mode: Mode, id: string): boolean => mode.scenes.some((s) => s.id === id);
 
@@ -32,6 +27,13 @@ export class App {
   readonly quality = new QualityManager('auto');
   readonly clock = new SimClock();
   private history = new History();
+  /** Keeps the open scene, so that it is still there after leaving the mode or closing the page. */
+  private keeper = new Keeper(() => this.snapshot(), (s) => this.scenes.put(s).catch(() => this.keepingFailed()));
+  private keepingWarned = false;
+  /** Replacing a scene waits for the GPU; undo, redo and the next replacement wait for that. */
+  private turn: Promise<unknown> = Promise.resolve();
+  /** The open scene came with the address and is unchanged: the address stays, so a reload shows it again. */
+  private linked = false;
   private homePost: Post;
   private modePost: Post;
   private home: Home;
@@ -59,13 +61,13 @@ export class App {
       powerPreference: 'high-performance',
       alpha: false,
     });
-    await renderer.init();
+    const [scenes] = await Promise.all([SceneStore.open(), renderer.init()]);
     // Refused a device, three.js silently falls back to WebGL2, which cannot run the compute shaders.
     if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) return null;
-    return new App(renderer);
+    return new App(renderer, scenes);
   }
 
-  private constructor(readonly renderer: THREE.WebGPURenderer) {
+  private constructor(readonly renderer: THREE.WebGPURenderer, private readonly scenes: SceneStore) {
     this.canvas = renderer.domElement;
     this.overlay = document.getElementById('scene-overlay') as HTMLElement;
     this.uiRoot = document.getElementById('ui') as HTMLElement;
@@ -84,12 +86,13 @@ export class App {
     this.ui = new ModeUI(this.uiRoot, {
       goHome: () => this.goHome(),
       commit: (label) => this.commit(label),
+      replace: (label, change) => void this.replace(label, change),
       undo: () => this.undo(),
       redo: () => this.redo(),
       canUndo: () => this.history.canUndo,
       canRedo: () => this.history.canRedo,
       share: () => void this.share(),
-      save: () => this.save(),
+      save: () => void this.save(),
       load: () => this.load(),
       switchScene: (id) => this.switchScene(id),
       quality: () => this.quality.state.peek().preset,
@@ -108,6 +111,20 @@ export class App {
     window.addEventListener('hashchange', () => {
       if (!this.ignoreHash) void this.followRoute();
     });
+    // changed in another tab: that one is the latest now, and this one is not kept until it is changed here
+    this.scenes.onOther = (s) => {
+      if (this.mode?.id === s.mode && this.mode.currentScene() === s.scene) this.keeper.start(false);
+    };
+    // Before a reload the page hears of it here, with time left for the write; `visibilitychange` comes too late then,
+    // but is the only signal when a tab is put away and later dropped.
+    const leaving = (): void => {
+      this.keeper.flush(); // sure to be written, up to a second old
+      void this.keeper.keep(); // exact, if the GPU still answers in time
+    };
+    window.addEventListener('beforeunload', leaving);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) leaving();
+    });
     this.resize();
     this.exposeDebug();
     void this.followRoute(true);
@@ -122,6 +139,8 @@ export class App {
   /** The driver was reset or the GPU went away (it can happen on waking up): nothing on it survives. */
   private deviceLost(): void {
     void this.renderer.setAnimationLoop(null);
+    this.keeper.flush(); // the buffers are gone; the latest reading comes back with the reload
+    this.keeper.start(false);
     document.body.append(
       h('div.gpu-lost', { role: 'alertdialog' }, h('div.panel', {}, h('p', {}, 'The GPU was reset. Reload to continue.'), h('button', { onclick: () => location.reload() }, 'Reload'))),
     );
@@ -172,9 +191,11 @@ export class App {
       if (r.scene && r.scene !== this.mode.currentScene()) this.switchScene(r.scene);
       // A link can decode to valid JSON that is still not a scene of this mode; deserialize then
       // throws, and inside this async handler that would be an unhandled rejection.
-      if (state) {
+      // the link to the scene as it is here (Back and Forward after sharing it) changes nothing
+      if (state && JSON.stringify(state) !== JSON.stringify(this.mode.serialize())) {
         try {
-          this.applyState(state);
+          void this.keeper.keep();
+          await this.replace('Open the link', (m) => m.deserialize(state), false);
         } catch {
           this.toast(unreadable);
         }
@@ -215,22 +236,53 @@ export class App {
       did: (a) => this.ui.did(a),
       uiBusy: () => this.uiBusy,
     };
-    mode.init(ctx, scene !== null && hasScene(mode, scene) ? scene : mode.scenes[0]!.id);
+    const asked = scene !== null && hasScene(mode, scene) ? scene : null;
+    let kept = this.scenes.last(id, asked);
+    if (kept && !hasScene(mode, kept.scene)) kept = null;
+    mode.init(ctx, asked ?? kept?.scene ?? mode.scenes[0]!.id);
     mode.resize(this.width, this.height);
-    if (preset !== null) mode.loadPreset(preset);
+    this.clock.restart();
+    this.linked = false;
+    // the link to the very scene that is kept (made here with "Copy share link"): simply go on with it
+    if (state && kept && JSON.stringify(state) === JSON.stringify(setupOf(kept.state))) state = null;
+    let visiting: string | null = null;
     if (state) {
       try {
         mode.deserialize(state);
+        this.linked = true;
+        visiting = 'Open the link';
       } catch {
-        this.toast('The shared scene could not be loaded; showing the default scene');
+        this.toast('The shared scene could not be loaded');
       }
+    } else if (preset !== null) {
+      mode.loadPreset(preset);
+      visiting = 'Open the example';
     }
+    if (visiting && kept) {
+      // the kept scene waits behind this one: Undo leads to it, and it stays kept until this one is changed
+      this.history.reset(setupOf(kept.state));
+      this.history.commit(visiting, mode.serialize(), kept);
+      this.keeper.start(false);
+      return mode;
+    }
+    if (kept) this.resumeKept(mode, kept);
     this.history.reset(mode.serialize());
-    this.clock.reset();
-    this.clock.paused.value = false;
-    this.clock.reverse.value = false;
-    this.clock.speedIndex.value = SPEEDS.indexOf(1);
+    this.keeper.start(true);
     return mode;
+  }
+
+  private resumeKept(mode: Mode, kept: SavedScene): void {
+    try {
+      this.resume(mode, kept);
+    } catch {
+      this.toast('Your last scene could not be loaded');
+    }
+  }
+
+  /** Continue a scene from a file, from the last visit or from the history, with its clock. */
+  private resume(mode: Mode, s: SavedScene): void {
+    mode.deserialize(s.state);
+    if (s.clock) this.clock.restore(s.clock);
   }
 
   private startModeDirect(id: ModeId, scene: string | null, state: unknown): void {
@@ -241,7 +293,7 @@ export class App {
     this.home.hide();
     this.home.coverPortal(id);
     this.ui.attach(mode);
-    this.setHash(routeHash({ mode: id, scene: mode.currentScene(), state: null }));
+    if (!this.linked) this.setHash(routeHash({ mode: id, scene: mode.currentScene(), state: null }));
   }
 
   enterMode(id: ModeId, scene: string | null = null, state: unknown = null, preset: string | null = null): void {
@@ -268,12 +320,13 @@ export class App {
       this.home.hide();
       this.ui.attach(mode);
     });
-    this.setHash(routeHash({ mode: id, scene: mode.currentScene(), state: null }));
+    if (!this.linked) this.setHash(routeHash({ mode: id, scene: mode.currentScene(), state: null }));
   }
 
   goHome(updateHash = true): void {
     if (this.state !== 'mode' || !this.mode) return;
     const mode = this.mode;
+    void this.keeper.keep();
     this.ui.detach();
     this.state = 'flying-out';
     const { width, height } = this.modePost.size;
@@ -281,6 +334,7 @@ export class App {
     this.modePost.redirect = this.portalTarget;
     this.home.show();
     this.home.flyOut(mode.id, this.portalTarget.texture, () => {
+      void this.keeper.keep(); // it ran on during the flight
       this.disposeMode();
       this.modePost.redirect = null;
       this.portalTarget?.dispose();
@@ -302,75 +356,128 @@ export class App {
   /** `id` may come from a URL or a saved file: an unknown id is ignored (it would wipe the undo history). */
   private switchScene(id: string): void {
     if (!this.mode || this.mode.currentScene() === id || !hasScene(this.mode, id)) return;
+    void this.keeper.keep();
     this.mode.setScene(id);
-    this.history.reset(this.mode.serialize());
     this.clock.reset();
+    const kept = this.scenes.last(this.mode.id, id);
+    if (kept) this.resumeKept(this.mode, kept);
+    this.history.reset(this.mode.serialize());
+    this.linked = false;
+    this.keeper.start(true);
     this.ui.attach(this.mode);
     this.setHash(routeHash({ mode: this.mode.id, scene: id, state: null }));
   }
 
   // ------------------------------------------------------------------ history & persistence
   private commit(label: string): void {
-    if (this.mode) this.history.commit(label, this.mode.serialize());
+    if (this.mode && this.history.commit(label, this.mode.serialize())) this.changed();
   }
 
-  private applyState(state: unknown): void {
-    if (!this.mode) return;
-    this.mode.deserialize(state);
-    this.history.commit('Load', this.mode.serialize());
-    this.ui.rebuild();
+  /** The user changed the scene: keep it from here on, and drop an older setup from the address. */
+  private changed(): void {
+    this.keeper.edited(performance.now());
+    this.linked = false;
+    if (!this.mode || !parseRoute(location.hash).state) return;
+    // not through `location.hash`: that would add a step to the browser's Back button
+    window.history.replaceState(null, '', routeHash({ mode: this.mode.id, scene: this.mode.currentScene(), state: null }));
+  }
+
+  /**
+   * Put another scene in the place of the open one. Undo brings the old one back as it was at this moment, running
+   * state included. With `mine` false (a link) it is not kept until the user changes it.
+   */
+  private replace(label: string, change: (mode: Mode) => void, mine = true): Promise<void> {
+    return this.inTurn(async (mode) => {
+      const before = await this.whole();
+      if (this.mode !== mode) return;
+      change(mode);
+      this.clock.reset();
+      this.history.commit(label, mode.serialize(), before);
+      if (mine) this.changed();
+      else this.keeper.start(false);
+      this.ui.rebuild();
+    });
   }
 
   private undo(): void {
-    const s = this.history.undo();
-    if (s && this.mode) {
-      this.mode.deserialize(s.state);
-      this.toast(`Undo: ${s.label}`);
-    }
+    void this.travel('undo');
   }
 
   private redo(): void {
-    const s = this.history.redo();
-    if (s && this.mode) {
-      this.mode.deserialize(s.state);
-      this.toast(`Redo: ${s.label}`);
-    }
+    void this.travel('redo');
+  }
+
+  private travel(way: 'undo' | 'redo'): Promise<void> {
+    return this.inTurn(async (mode) => {
+      const here = this.history.whole(way) ? await this.whole() : undefined;
+      if (this.mode !== mode) return;
+      const s = this.history[way](here);
+      if (!s) return;
+      if (s.whole) this.resume(mode, s.whole as SavedScene);
+      else mode.deserialize(s.state);
+      this.changed();
+      this.toast(`${way === 'undo' ? 'Undo' : 'Redo'}: ${s.label}`);
+    });
+  }
+
+  /** Runs `act` on the open mode once everything asked for before is done, unless the mode was left meanwhile. */
+  private inTurn(act: (mode: Mode) => Promise<void>): Promise<void> {
+    const mode = this.mode;
+    const done = this.turn.then(() => (mode && this.mode === mode ? act(mode) : undefined));
+    this.turn = done.catch(() => undefined);
+    return done;
+  }
+
+  /** The open scene for the history; undefined if the GPU does not answer (Undo has the setup then). */
+  private whole(): Promise<SavedScene | undefined> {
+    return this.snapshot().then((s) => s ?? undefined, () => undefined);
   }
 
   private resetSim(): void {
     this.mode?.reset();
     this.ui.did('reset');
     this.clock.reset();
+    this.keeper.ran(performance.now());
   }
 
-  private snapshot(): SavedScene | null {
+  /** The open scene as it is at the moment of the call. */
+  private async snapshot(): Promise<SavedScene | null> {
     if (!this.mode) return null;
-    return { app: 'fieldwork', version: 1, mode: this.mode.id, scene: this.mode.currentScene(), state: this.mode.serialize() };
+    const head = { app: 'fieldwork', version: 2, mode: this.mode.id, scene: this.mode.currentScene(), clock: this.clock.state() } as const;
+    return { ...head, state: await this.mode.capture() };
+  }
+
+  private keepingFailed(): void {
+    if (this.keepingWarned) return;
+    this.keepingWarned = true;
+    this.toast('This browser could not keep your scene; save it to a file (⌘S)');
   }
 
   private async share(): Promise<void> {
-    const snap = this.snapshot();
-    if (!snap) return;
-    const encoded = await encodeState(snap.state);
-    const hash = routeHash({ mode: snap.mode, scene: snap.scene, state: encoded });
+    if (!this.mode) return;
+    const route = { mode: this.mode.id, scene: this.mode.currentScene() };
+    const hash = routeHash({ ...route, state: await encodeState(this.mode.serialize()) });
     this.setHash(hash);
     const url = location.href;
     try {
       await navigator.clipboard.writeText(url);
-      this.toast('Share link copied to the clipboard');
+      this.toast('Share link copied: it holds the setup and starts from the beginning');
     } catch {
-      this.toast('Share link is in the address bar');
+      this.toast('The share link is in the address bar: it holds the setup and starts from the beginning');
     }
   }
 
-  private save(): void {
-    const snap = this.snapshot();
-    if (!snap) return;
-    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+  private async save(): Promise<void> {
+    const snap = await this.snapshot().catch(() => null);
+    if (!snap) {
+      this.toast('Could not save: the GPU did not answer');
+      return;
+    }
+    const blob = new Blob([toFile(snap)], { type: 'application/json' });
     const a = h('a', { href: URL.createObjectURL(blob), download: `fieldwork-${snap.mode}-${snap.scene}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    this.toast('Scene saved as JSON');
+    this.toast('Saved, exactly as it is now');
   }
 
   private load(): void {
@@ -379,14 +486,13 @@ export class App {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const snap = JSON.parse(await file.text()) as SavedScene;
-        if (snap.app !== 'fieldwork' || !snap.mode) throw new Error('not a FIELDWORK scene');
+        const snap = fromFile(await file.text());
         if (snap.mode !== this.mode?.id) {
           this.toast(`This file is a ${snap.mode} scene; open that mode first`);
           return;
         }
         if (snap.scene !== this.mode.currentScene()) this.switchScene(snap.scene);
-        this.applyState(snap.state);
+        await this.replace(`Load ${file.name}`, (m) => this.resume(m, snap));
         this.toast(`Loaded ${file.name}`);
       } catch (err) {
         this.toast(`Could not load: ${(err as Error).message}`);
@@ -439,7 +545,7 @@ export class App {
       m.edit('duplicate');
     } else if (mod && (k === 's' || k === 'S')) {
       e.preventDefault();
-      this.save();
+      void this.save();
     } else if (mod && (k === 'o' || k === 'O')) {
       e.preventDefault();
       this.load();
@@ -500,6 +606,8 @@ export class App {
       const dt = Math.sign(steps) * t.dt;
       for (let i = 0; i < n; i++) m.step(dt);
       m.render(alpha);
+      if (n > 0) this.keeper.ran(now);
+      this.keeper.tick(now);
     }
     if (this.state !== 'mode') {
       this.home.update(realDt, now / 1000);
@@ -535,7 +643,11 @@ export class App {
         return s ? { active: s.active, passed: [...s.passed], progress: s.progress } : null;
       },
       serialize: () => this.mode?.serialize(),
-      deserialize: (s: unknown) => this.applyState(s),
+      deserialize: (s: unknown) => {
+        this.mode?.deserialize(s);
+        this.commit('Load');
+        this.ui.rebuild();
+      },
       diagnostics: () => this.mode?.diagnostics() ?? [],
       ui: {
         info: (b?: boolean) => this.ui.toggleInfo(b),

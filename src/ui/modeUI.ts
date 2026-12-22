@@ -15,6 +15,8 @@ import { GuideProgress, guideSeen, markGuideSeen, splitKeys } from './guide';
 export interface ModeUIHost {
   goHome(): void;
   commit(label: string): void;
+  /** Put another scene in the place of the open one; Undo brings the old one back exactly as it was. */
+  replace(label: string, change: (mode: Mode) => void): void;
   undo(): void;
   redo(): void;
   canUndo(): boolean;
@@ -220,9 +222,9 @@ export class ModeUI {
         {},
         this.undoBtn,
         this.redoBtn,
-        iconBtn(ICONS.link, 'Copy share link (L)', () => this.host.share()),
-        iconBtn(ICONS.save, 'Save scene as JSON (⌘S)', () => this.host.save()),
-        iconBtn(ICONS.load, 'Load scene from JSON (⌘O)', () => this.host.load()),
+        iconBtn(ICONS.link, 'Copy share link: the setup, from the beginning (L)', () => this.host.share()),
+        iconBtn(ICONS.save, 'Save to a file, exactly as it is now (⌘S)', () => this.host.save()),
+        iconBtn(ICONS.load, 'Load a file (⌘O)', () => this.host.load()),
       ),
       this.fpsEl,
       quality,
@@ -360,13 +362,20 @@ export class ModeUI {
       for (const g of wi) this.tabBody.append(this.groupEl(g));
       this.refreshUniverse();
     } else if (this.tab === 'presets') {
+      this.tabBody.append(
+        h('p.empty-note', {}, 'Your scene is kept when you leave. Undo brings it back after opening another one.'),
+        h('button.small-btn', {
+          onclick: () => this.host.replace('Start fresh', (mode) => {
+            mode.startFresh();
+            this.host.clock.restart();
+          }),
+        }, 'Start fresh'),
+      );
       for (const p of m.presets()) {
         this.tabBody.append(
           h('button.list-item', {
             onclick: () => {
-              m.loadPreset(p.id);
-              this.host.commit(`Preset: ${p.title}`);
-              this.host.clock.reset();
+              this.host.replace(`Preset: ${p.title}`, (mode) => mode.loadPreset(p.id));
             },
           }, h('div.t', {}, p.title), h('div.d', {}, p.description)),
         );
@@ -496,7 +505,7 @@ export class ModeUI {
     const faster = iconBtn(ICONS.faster, 'Faster (])', () => {
       c.speedIndex.value = Math.min(SPEEDS.length - 1, c.speedIndex.value + 1);
     });
-    const reset = iconBtn(ICONS.reset, 'Reset simulation (R)', () => this.host.resetSim());
+    const reset = iconBtn(ICONS.reset, 'Back to the start: same objects, t = 0 (R)', () => this.host.resetSim());
     this.timebar.append(
       this.revBtn,
       this.backBtn,
@@ -888,7 +897,7 @@ export class ModeUI {
       [',', 'Step back (reversible scenes)'],
       ['B', 'Run backwards (reversible scenes)'],
       ['[  ]', 'Slower / faster'],
-      ['R', 'Reset simulation'],
+      ['R', 'Back to the start (same objects, t = 0)'],
       ['1 – 9', 'Place palette object at the pointer'],
       ['Click / drag', 'Select / move an object'],
       ['Shift + drag', 'Move an object vertically'],
@@ -897,7 +906,7 @@ export class ModeUI {
       ['Esc', 'Deselect / close'],
       ['⌘Z  ⇧⌘Z', 'Undo / redo'],
       ['L', 'Copy share link (on the main menu: Learn)'],
-      ['⌘S  ⌘O', 'Save / load scene JSON'],
+      ['⌘S  ⌘O', 'Save to a file / load a file'],
       ['G', 'How to use'],
       ['I', 'Explanation panel'],
       ['F', 'Formula panel'],

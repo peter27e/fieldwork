@@ -2,6 +2,13 @@ import { signal } from '../ui/signals';
 
 export const SPEEDS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 16] as const;
 
+/** What a save holds of the clock: whether it runs, how fast and which way. */
+export interface ClockState {
+  paused: boolean;
+  speedIndex: number;
+  reverse: boolean;
+}
+
 /**
  * Fixed-timestep accumulator, independent of frame rate.
  * Real time × speed is converted to whole simulation steps; the remainder is
@@ -33,6 +40,23 @@ export class SimClock {
   reset(): void {
     this.accumulator = 0;
     this.pendingSingleSteps = 0;
+  }
+
+  /** Running, ×1, forwards. */
+  restart(): void {
+    this.restore({ paused: false, speedIndex: SPEEDS.indexOf(1), reverse: false });
+  }
+
+  state(): ClockState {
+    return { paused: this.paused.peek(), speedIndex: this.speedIndex.peek(), reverse: this.reverse.peek() };
+  }
+
+  /** From a save; what a damaged file does not say stays as it is. */
+  restore(s: Partial<ClockState>): void {
+    this.reset();
+    if (typeof s.paused === 'boolean') this.paused.value = s.paused;
+    if (SPEEDS[s.speedIndex!] !== undefined) this.speedIndex.value = s.speedIndex!;
+    if (typeof s.reverse === 'boolean') this.reverse.value = s.reverse;
   }
 
   /**

@@ -47,7 +47,7 @@ and each one answers "what acts here?". Their visuals are an optional layer.
 | App loop | `src/app/app.ts`, `src/app/clock.ts` | One `SimClock` for the active mode: `advance(realDt, mode.time().stepsPerSecond)` gives n steps, then `mode.step(dt)` n times and `mode.render(alpha)`. Frame time capped at 0.1 s, at most 2000 steps per frame. |
 | Previews | `src/modes/home/previews.ts`, `src/physics/previews/` | Six small sims run side by side on the home screen, each with its own `FixedSteps` clock (400, 250 and 350 steps/s for Vectors, Tensors, Quantum). The only place today where several sims run at once. |
 
-Saves are `{ app: 'fieldwork', version: 1, mode, scene, state }`. Vectors' `state` is
+Saves are `{ app: 'fieldwork', version: 2, mode, scene, clock, state }` (version 1, without the clock and the running state, still loads). Vectors' `state` is
 `{ v: 1, objects, view, constants, challenge, palette }`: `sim.serialize()` plus view settings [code].
 
 ### 2.2 Gaps for the game
@@ -59,7 +59,7 @@ From PROGRESS.md ("Game readiness", "Known bugs") and the code:
 | G1 | GPU glue is in the mode. After a sim change, `VectorsMode.afterSimChange` pushes sources into beam and tracers, `syncGuns` rebuilds the guns, and `render()` runs the queued beam steps (`gpuPending`, cap 480 per frame). A host that reuses `VectorsView` must copy this. | `vectorsMode.ts` | small: about 60 lines move into the view (6.1) |
 | G2 | The zero-flux and Ampère challenges are judged only after a host runs `computeField` and calls `sim.setIntegrals(revision, …)`. The request mixes integrals with view settings (line density, iso resolution). | `VectorsMode.requestField` | small: the sim builds its own integrals request |
 | G3 | One region per sim, tested alone. Several regions at once are untested. `Region` has no rotation; drag-plane normals assume no rotated parent. | `region.ts`, view | small test now (6.1); rotation later |
-| G4 | A save holds the setup, not the running state: `deserialize` calls `load`, which restarts every particle at t = 0. | `vectorsSim.ts` | to change: Q7 asks for the full running state |
+| G4 | A save holds the setup, not the running state: `deserialize` calls `load`, which restarts every particle at t = 0. | `vectorsSim.ts` | done 2026-12-22: `running()` / `resume()` in both sims, `capture()` in the modes |
 | G5 | The beam's state exists only in float32 GPU textures. Nothing on the CPU can ask where the beam is; readback is used only by the test harness (`readRenderTargetPixelsAsync` in `gpgpu.ts`). The beam can be seen but cannot act on anything. | `gpuSwarm.ts` | see 3.7 |
 | G6 | Up close: the charge halo becomes a flat disc; equipotentials show facets (72³ cells of 0.33 cm); slice texels are 0.125 cm; points and lines have fixed pixel sizes. Editing assumes an orbit camera. | view, mode | medium (3.8) |
 | G7 | Source caps per region come from GPU uniform arrays: 16 charges, 8 wires, 4 guns. | `model.ts`, `fieldsTSL.ts` | fine per region |
@@ -743,7 +743,7 @@ What follows:
 
 ### 5.2 Save format and versioning
 
-Today [code]: the app wrapper has `version: 1`; each mode versions its own state (`v: 1`); inside
+Today [code]: the app wrapper has `version: 2` (clock and running state; version 1 still loads); each mode versions its own state (`v: 1`); inside
 Vectors' state, sim state and view settings are separate; a v1 round-trip test exists (without a
 challenge scene, a known minor).
 

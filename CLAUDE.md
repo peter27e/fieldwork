@@ -71,7 +71,12 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   (approved): `Region` moves to `src/physics/core/region.ts` with `worldPerUnit`; the view updates itself
   from the sim (`view.sync(sim)`), so no GPU glue stays in a mode (Vectors too); no worker for Matrices;
   a Node test runs two sims in two regions.
-- Saves hold the full running state, GPU state included (user, 2026-12-22, blueprint Q7). Vectors and Matrices still save the setup only: to do.
+- Saves hold the full running state, GPU state included (user, 2026-12-22, blueprint Q7). `Mode.serialize()` is the setup (undo, share links);
+  `Mode.capture()` adds `run` (running state) and `camera`. Everything is read during the call, only GPU copies are awaited. Resuming is exact: tests
+  compare without a tolerance. A sim offers `running()` / `resume(run)`; `resume` refuses damaged input and changes nothing then.
+  Files (`src/app/sceneFile.ts`, version 2) also hold the clock; every older format stays loadable, with a fixture in `tests/fixtures/`.
+- The last state of every scene is kept in the browser (`SceneStore` on IndexedDB, `Keeper` decides when). A scene from a link or from Learn replaces it
+  only once it is changed; with two tabs, the one that changed it last keeps it. An action that replaces the whole scene goes through `App.replace`, so Undo brings the old one back with its running state.
 - WebGPU only (user, 2026-12-22): `WebGPURenderer`, no WebGL2 fallback; a browser without it gets a message. Import from
   `'three/webgpu'` and `'three/tsl'`, never `'three'` (every class would exist twice). Shaders in TSL; raw WGSL only through
   `wgslFn`, with the reason in a comment. Solver state lives in storage buffers (`Vec4Buffer`, `ComputeKernel` in `src/gpu/gpgpu.ts`).

@@ -43,7 +43,7 @@ export async function open(page: Page, hash = '', { newUser = false } = {}): Pro
 }
 
 export async function waitState(page: Page, state: string, timeout = 15_000): Promise<void> {
-  await page.waitForFunction((s) => (window as unknown as { __fieldwork: FW }).__fieldwork.state() === s, state, { timeout });
+  await page.waitForFunction((s) => (window as unknown as { __fieldwork?: FW }).__fieldwork?.state() === s, state, { timeout }); // no app yet during a reload
 }
 
 export async function fw<T>(page: Page, fn: (f: FW) => T): Promise<T> {
