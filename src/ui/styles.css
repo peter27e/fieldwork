@@ -812,7 +812,8 @@ select.quality {
 }
 
 .legend {
-  flex: 0 1 auto;
+  /* The controls give way first, down to their 40 %: they scroll anyway, and a colour key with its last line cut off does not explain it. */
+  flex: 0 0.001 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;

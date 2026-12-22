@@ -181,7 +181,8 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
   of dots already cleared. A link to the packets already running did not start anew. The energy share of long, fast packets was up to 4 points too low. Start fresh kept the detector's resolution.
 - Both norm checks: rounding adds up (at most 5.2e-8 per step in 32 bits, 16 ε in 64), so a long healthy run turned red. The limits now grow with the number of steps, from the derived
   bound. The GPU test was tightened to it (it allowed twice as much).
-- Checks: `npm test` 661/661, all Quantum, guide and saves specs.
+- The legend no longer loses its last lines in any mode: the controls above it give way first (down to 40 % of the column, as before).
+- Checks: `npm test` 661/661, all Quantum, guide, layout and saves specs.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
