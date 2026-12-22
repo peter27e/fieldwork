@@ -3,7 +3,9 @@ import type { Mode, ModeContext, SceneInfo } from '../mode';
 import { AtomScene } from './atomScene';
 import type { QuantumScene, SceneHost } from './sceneBase';
 import { ATOM_PRESETS } from './sim/atomModel';
+import { SPIN_PRESETS } from './sim/spinModel';
 import { WAVE_PRESETS } from './sim/waveModel';
+import { SpinScene } from './spinScene';
 import { WaveScene } from './waveScene';
 
 const PASSED_KEY = 'fieldwork.quantum.passed';
@@ -16,6 +18,7 @@ interface SceneEntry extends SceneInfo {
 const SCENES: SceneEntry[] = [
   { id: 'waves', title: 'Wave lab', presets: Object.keys(WAVE_PRESETS), open: (h) => new WaveScene(h) },
   { id: 'atoms', title: 'Atoms', presets: Object.keys(ATOM_PRESETS), open: (h) => new AtomScene(h) },
+  { id: 'spin', title: 'Spin', presets: Object.keys(SPIN_PRESETS), open: (h) => new SpinScene(h) },
 ];
 
 /** Quantum mode: several scenes, one of them open at a time. Everything but choosing the scene is the open scene's own work. */

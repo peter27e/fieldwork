@@ -147,6 +147,13 @@ Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milest
   the renderer's clear alpha, which is 1.
 - Measured at 1440 × 900, double resolution, on the M3 (another browser test running beside it): high 211 fps, ultra 84 fps, inside the cloud 93 and 58 fps.
 
+### 2026-12-22: Quantum, spin (branch `quantum`)
+- `sim/spinSim.ts` (one spin ½; static field, turning field always on or in pulses, measurements along any axis, tally, both directions of time), `spinView.ts`,
+  `spinScene.ts`, `spinContent.ts`. Field, axis and spin are turned by dragging their tips; near a coordinate axis they snap to it.
+- The checks compare the run with Rabi's formula while it applies. The flip challenge is judged once the one allowed pulse is over.
+- "Turn with the pink field" shows the frame that turns with B₁: the path becomes a plain circle around the field that is left there.
+- `tests/unit/spinSim.test.ts`, `tests/e2e/quantum-spin.spec.ts`.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -174,6 +181,8 @@ Decisions taken while you were away that you should check.
    - Picture: brightness ∝ √|ψ|², the scale follows the largest value (shown in the checks), wall height drawn compressed.
    - Atoms: every atom is magnified to the same size (a ruler gives the scale), time is slowed so that the fastest beat takes 5 s, at most four states in a mixture.
      A fifth challenge that the brief does not name: "The red line" (make the atom swing at 656 nm). "Measure" finds the energy, "100 looks" the position.
+   - Spin: 20 ns per second, fields up to 5 mT, field arrows drawn with the square root of the field. The turning field is a truly rotating one (Rabi's formula is
+     exact for it), not one that swings back and forth. The flip needs 98 %, one pulse, and the static field left alone.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
