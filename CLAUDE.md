@@ -71,6 +71,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   (approved): `Region` moves to `src/physics/core/region.ts` with `worldPerUnit`; the view updates itself
   from the sim (`view.sync(sim)`), so no GPU glue stays in a mode (Vectors too); no worker for Matrices;
   a Node test runs two sims in two regions.
+- Saves hold the full running state, GPU state included (user, 2026-12-22, blueprint Q7). Vectors and Matrices still save the setup only: to do.
 - WebGPU only (user, 2026-12-22): `WebGPURenderer`, no WebGL2 fallback; a browser without it gets a message. Import from
   `'three/webgpu'` and `'three/tsl'`, never `'three'` (every class would exist twice). Shaders in TSL; raw WGSL only through
   `wgslFn`, with the reason in a comment. Solver state lives in storage buffers (`Vec4Buffer`, `ComputeKernel` in `src/gpu/gpgpu.ts`).

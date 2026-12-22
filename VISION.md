@@ -58,7 +58,8 @@ response strengths; a region's shape follows its effect, and large effects may r
 "What if?" constants are per region, with toggles to defy specific rules, and an impossible action is
 refused with the reason and an alternative; the game may act on closed-form phenomena (they become
 numerical); the black hole can pull the player in, lenses the world around it, and its visual warping
-is a named setting to tune. Leaning towards WebGPU (not final). These decide no story, goals,
+is a named setting to tune. The app runs on WebGPU (final, 2026-12-22), and a save holds the full running
+state (2026-12-22). These decide no story, goals,
 progression, world structure or art direction.
 
 ## Reporting

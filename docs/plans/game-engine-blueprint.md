@@ -2,8 +2,8 @@
 
 > **Status: reviewed by the user (2026-12-18).** The user answered the open questions; the answers are
 > recorded in section 7 and worked into every section they change. The user approved merging this
-> document and the four Matrices changes in 6.1. It changes no code. Still open: Q7 (save) and the final
-> call on Q9 (WebGPU). Q6 and Q8 the user left to us; they are decided in 3.9 and 3.10.
+> document and the four Matrices changes in 6.1. It changes no code. Q7 (save) and Q9
+> (WebGPU) were decided on 2026-12-22 (7.1). Q6 and Q8 the user left to us; they are decided in 3.9 and 3.10.
 
 Markers used throughout:
 - **[code]**: checked in the code at 164fbbd.
@@ -59,7 +59,7 @@ From PROGRESS.md ("Game readiness", "Known bugs") and the code:
 | G1 | GPU glue is in the mode. After a sim change, `VectorsMode.afterSimChange` pushes sources into beam and tracers, `syncGuns` rebuilds the guns, and `render()` runs the queued beam steps (`gpuPending`, cap 480 per frame). A host that reuses `VectorsView` must copy this. | `vectorsMode.ts` | small: about 60 lines move into the view (6.1) |
 | G2 | The zero-flux and Ampère challenges are judged only after a host runs `computeField` and calls `sim.setIntegrals(revision, …)`. The request mixes integrals with view settings (line density, iso resolution). | `VectorsMode.requestField` | small: the sim builds its own integrals request |
 | G3 | One region per sim, tested alone. Several regions at once are untested. `Region` has no rotation; drag-plane normals assume no rotated parent. | `region.ts`, view | small test now (6.1); rotation later |
-| G4 | A save holds the setup, not the running state: `deserialize` calls `load`, which restarts every particle at t = 0. | `vectorsSim.ts` | depends on Q7 |
+| G4 | A save holds the setup, not the running state: `deserialize` calls `load`, which restarts every particle at t = 0. | `vectorsSim.ts` | to change: Q7 asks for the full running state |
 | G5 | The beam's state exists only in float32 GPU textures. Nothing on the CPU can ask where the beam is; readback is used only by the test harness (`readRenderTargetPixelsAsync` in `gpgpu.ts`). The beam can be seen but cannot act on anything. | `gpuSwarm.ts` | see 3.7 |
 | G6 | Up close: the charge halo becomes a flat disc; equipotentials show facets (72³ cells of 0.33 cm); slice texels are 0.125 cm; points and lines have fixed pixel sizes. Editing assumes an orbit camera. | view, mode | medium (3.8) |
 | G7 | Source caps per region come from GPU uniform arrays: 16 charges, 8 wires, 4 guns. | `model.ts`, `fieldsTSL.ts` | fine per region |
@@ -758,7 +758,7 @@ Rules (cheap, from now on):
 - Sim state and view settings stay separate.
 - RNG state belongs to the sim state (Quantum measurement), so that a load reproduces the same future.
   The beam's emission is already a deterministic hash of slot and cycle [code].
-- Setup or running state is Q7 (open). A full running state costs bytes for CPU particles, rigid bodies
+- A save holds the full running state (Q7, decided 2026-12-22). It costs bytes for CPU particles, rigid bodies
   and strings (closed forms need only t), 0.5 MB of readback for a beam (128² · 2 · 16 B), 2 MB for ψ at
   512² (float32 complex), plus Rapier's world snapshot (`world.takeSnapshot()`).
 
@@ -904,6 +904,7 @@ written when the game starts, from what six real sims have in common.
 | Q12 | Acting on closed-form phenomena | Yes; those become numerical. | Numerical versions of Matrices flow, strings, orbitals, spin; badge EXACT → NUMERICAL while disturbed — hardest: for Fable 5.2. |
 | Q13 | Tensors stress | Set directly by the player (prescribed). | No elasticity solver (4.3). |
 | Q9 | WebGL2 or WebGPU | **WebGPU** (final, 2026-12-22), without a WebGL2 fallback. | Ported before milestone 3 (`docs/plans/2026-12-18-webgpu-switch.md`); 7.3 is the cost note from before the port. |
+| Q7 | What a save holds | **The full running state** (2026-12-22), ψ and the beam included, "important for larger and more complex setups that take time to construct". | GPU state is read back when saving, so saving becomes asynchronous. Vectors and Matrices (setup only today, G4) follow. A share link cannot hold ψ (2 MB). Costs in 5.2. |
 
 The user will later have credits for Fable 5.2 and wants it to handle the hardest tasks: acting on
 closed-form phenomena and fields of different sims interfering with each other (two-way coupling). Those
@@ -913,7 +914,6 @@ items carry the mark "hardest: for Fable 5.2" in sections 3, 4 and 6.
 
 | Item | State | Needed by |
 |---|---|---|
-| Q7: what does a save hold (setup only, or the full running state)? | Explained to the user on 2026-12-18. Suggestion: full running state for every CPU sim (kilobytes); for GPU-heavy sims (beam, ψ) a snapshot on save or a restart from the setup, decided at milestone 3. Costs in 5.2. Waiting for the user. | milestone 3 (ψ) |
 | MA1: Matrices border rule | Natural rule under Q4: the map acts on the region's contents (4.2). To confirm. | game start |
 | Shape overlap | Reaches overlap by design (Q4); whether shapes may overlap is not decided. | game start |
 | Values of response strengths and `lensScale` | Named settings; values found by play-testing. | game |

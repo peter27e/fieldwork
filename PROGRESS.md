@@ -508,6 +508,11 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Compared with this, the headless frame times above are too good in absolute terms (Matrices on ultra before the port: 11 ms measured, about
   23 ms on the user's screen). Use them to compare versions, not to predict fps.
 
+### 2026-12-22, decision: a save holds the full running state (blueprint Q7)
+- The user's reason: "important for larger and more complex setups that take time to construct". It applies to every mode.
+- What exists today: Vectors and Matrices save the setup only, loading restarts at t = 0; leaving a mode or reloading the page discards
+  the scene. Both are part of the milestone 3 design discussion.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
