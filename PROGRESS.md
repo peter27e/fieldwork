@@ -23,10 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` when an AI wrote them.
 
 ## Current milestone
-Milestone 2: Matrices. **Tried by the user; their one reported bug is fixed; waiting for their OK to close it (not done).** Physics (2026-12-20), `MatricesSim`
-(2026-12-20) and the mode itself (`MatricesView`, `MatricesMode`, registered in `src/modes/registry.ts`, 2026-12-21)
-are on `main`. Tried by the user on 2026-12-21: fps 60 on high and 43 on ultra (below). Milestone 2 closes when
-they say OK. Then the WebGPU decision, before milestone 3.
+Between milestones. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
+to WebGPU. Now: the WebGPU trial (branch `wip/webgpu-trial`), then the port, then milestone 3 (Quantum).
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
 gave the go-ahead. Its record follows.
 
@@ -452,6 +450,25 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   3 skipped, 6 failed by timeout in 30.8 min while Spotlight and Siri kept the Mac busy (load about 10 without the tests); the same
   6 rerun with one worker: 6/6 passed (7.1 min). This also covers the two Learn changes above.
 
+### 2026-12-22, WebGPU: decision and trial (branch `wip/webgpu-trial`)
+- The user decided to switch to WebGPU (blueprint Q9), starting with a trial: one solver and the glow. If the Mac or the Linux machine
+  does badly, we stay on WebGL2. `PROMPT.md` still says WebGL2; change it when the trial has passed on both.
+- Trial page: `webgpu-trial.html` + `src/trial/` (throwaway, 17 s, "Copy the results" button; `?only=accuracy|speed|glow`). The Boris beam
+  as a compute shader (WGSL maths in `wgslFn`, loops and buffers in TSL), checked against the float64 CPU solver with the bounds of
+  `tests/gpu/errorModel.ts`, unchanged: WGSL §15.7.4 guarantees the same f32 accuracy as GLSL ES 3.00 for + − × / inverseSqrt.
+- Mac (M3, Chromium 160, Metal): accuracy all pass (worst 61 % of the bound, ExB). Solver alone: 2–3.4× faster at 16k particles, about
+  equal at 65k and 262k. Whole frame at 2560 × 1440 (65k particles, 20 steps, 4× MSAA, glow): WebGL2 16–20 ms, WebGPU 3–5 ms, by two
+  methods (back to back, one at a time). Glow: 0.34 of 255 levels average difference, 0.14 % of pixels off by more than 8.
+- Found, needed for the port: (1) `UnrealBloomPass` multiplies the strength by 3, `BloomNode` does not: use 3 × strength. (2) `pass()` and
+  `bloom()` run once per browser frame (`nodeFrame.frameId`), so several renders in one frame (home portals, tests) need a node-frame
+  update. (3) WGSL sin/cos are specified on [−π, π] only. (4) WGSL may assume there is no NaN, so the beam's NaN guard must be rewritten.
+  (5) Points are 1 px in WebGPU: use instanced quads. (6) Three's timestamp sums count overlapping passes twice; they are not frame times.
+- Playwright: Chromium with `channel: 'chromium'` and `--use-angle=metal --enable-gpu` runs WebGPU (and WebGL2) on the Mac's real GPU;
+  the default headless shell has no WebGPU adapter.
+- Linux (gpuweb wiki, 2026-10-02): Chrome 147+ with NVIDIA driver 535.183.01+ on Wayland; X11 needs flags; Firefox only in Nightly.
+- Not tested yet: the user's own browser, and the RTX 4080 machine.
+- Checks: typecheck clean; `npm test` 422/422; build ok. App code untouched, so browser suites not rerun.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -580,7 +597,8 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Wait for the user's OK to close milestone 2. Then the WebGPU decision, before milestone 3. Open question MA1 (border rule) still to confirm at game start.
+1. WebGPU trial: the user runs `webgpu-trial.html` in their own browser on the Mac and on the Linux machine. If both are fine: update
+   `PROMPT.md` / `CLAUDE.md` / the blueprint, plan and do the port, then milestone 3. Open question MA1 (border rule) still to confirm at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads) with
    fresh Opus agents in worktrees, review, merge, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
 3. Look at the deferred review minors under "Known bugs".
