@@ -6,17 +6,7 @@ import 'katex/dist/katex.min.css';
 import './ui/styles.css';
 import { App } from './app/app';
 
-function hasWebGL2(): boolean {
-  try {
-    return !!document.createElement('canvas').getContext('webgl2');
-  } catch {
-    return false;
-  }
-}
-
-if (!hasWebGL2()) {
+if (!(await App.start())) {
   document.body.innerHTML =
-    '<p style="color:#ccc;font-family:sans-serif;padding:2em">FIELDWORK needs WebGL2, which this browser does not provide.</p>';
-} else {
-  new App();
+    '<p style="color:#ccc;font-family:sans-serif;padding:2em">FIELDWORK needs WebGPU, which this browser does not provide. It runs in current versions of Chrome, Edge and Safari.</p>';
 }

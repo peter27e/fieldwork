@@ -3,7 +3,7 @@ import type { Constants, FieldSources } from '../../src/physics/vectors/types';
 
 /**
  * Closed-form fields of the contract (docs/contracts/milestone1-physics.md, types.ts) in float64,
- * written independently of the GLSL: explicit inside/outside branches and the perpendicular
+ * written independently of the shader code: explicit inside/outside branches and the perpendicular
  * component by projection, d⊥ = d − (d·ŝ)·ŝ. Used as the exact reference for the GPU-only checks;
  * the CPU solvers are the second, independent reference (fields.spec.ts).
  */

@@ -1,5 +1,5 @@
 /**
- * Runs the Vectors mode controller (`VectorsMode`) in Node without WebGL, a DOM or a worker, so its
+ * Runs the Vectors mode controller (`VectorsMode`) in Node without WebGPU, a DOM or a worker, so its
  * logic (time stepping, judging, editing, persistence) can be unit-tested. The Three.js view (with the
  * GPU beam, the flow tracers and the slice overlay) and the orbit controls are replaced by inert
  * stand-ins; the field worker is replaced by a queue that the test answers with the worker's own

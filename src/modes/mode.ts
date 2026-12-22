@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import type * as THREE from 'three/webgpu';
 import type { Signal } from '../ui/signals';
 import type { ColormapKind } from '../render/colormaps';
 import type { Post } from '../render/post';
@@ -203,7 +203,7 @@ export interface TimeInfo {
 }
 
 export interface ModeContext {
-  renderer: THREE.WebGLRenderer;
+  renderer: THREE.WebGPURenderer;
   canvas: HTMLCanvasElement;
   post: Post;
   resources: ResourceTracker;

@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 
 export interface FW {
-  memory(): { geometries: number; textures: number; programs: number };
+  memory(): { geometries: number; textures: number; programs: number; buffers: number };
+  /** Destroys the GPU device, as a driver reset would. */
+  loseDevice(): void;
   state(): string;
   mode(): string | null;
   enter(id: string): void;
@@ -21,22 +23,13 @@ export interface FW {
   camera(position: [number, number, number], target: [number, number, number]): void;
 }
 
-/**
- * Headless Chromium composites the WebGL canvas in software and logs this ANGLE performance note
- * even for a blank page that only clears a WebGL2 canvas every frame (checked 2026-12-17 with a
- * standalone page, SwiftShader/ANGLE). It says nothing about FIELDWORK, so exactly this message is
- * ignored; every other WebGL warning still fails the test.
- */
-const HEADLESS_COMPOSITOR_NOTE = 'GPU stall due to ReadPixels';
-
-/** Collects console errors, WebGL warnings and uncaught exceptions. */
+/** Collects console errors, graphics warnings (three.js, WebGPU validation) and uncaught exceptions. */
 export function watchConsole(page: Page): string[] {
   const problems: string[] = [];
   page.on('console', (m) => {
     const t = m.text();
-    if (t.includes(HEADLESS_COMPOSITOR_NOTE)) return;
     if (m.type() === 'error') problems.push(`console.error: ${t}`);
-    else if (m.type() === 'warning' && /webgl|gl_|shader|THREE/i.test(t)) problems.push(`warning: ${t}`);
+    else if (m.type() === 'warning' && /webgpu|wgsl|shader|pipeline|GPU|THREE|TSL/i.test(t)) problems.push(`warning: ${t}`);
   });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   return problems;

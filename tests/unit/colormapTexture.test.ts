@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { colormapLUT, sampleColormap } from '../../src/render/colormapTexture';
 
 const fromLut = (lut: Float32Array, k: number): THREE.Color =>

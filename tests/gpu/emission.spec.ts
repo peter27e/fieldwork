@@ -90,7 +90,7 @@ test('alive particles sit on a straight line from their gun with |u| = γβc ins
     const axis = unitDir(gun.dir);
     const cosAng = (u[0]! * axis[0]! + u[1]! * axis[1]! + u[2]! * axis[2]!) / norm(u);
     // cone: angle ≤ spread; slack 30u on the cosine for the direction's round-off. Assumption (not guaranteed by
-    // GLSL ES 3.00, which leaves sin/cos precision open): the driver's sin/cos relative error is ≲ 2⁻¹⁶, which moves
+    // WGSL §15.7.4, which allows sin/cos an absolute error of 2⁻¹¹): the driver's sin/cos relative error is ≲ 2⁻¹⁶, which moves
     // cos θ by ≲ 2⁻¹⁶·sin²θ·cos θ ≤ 10⁻⁶ at most; |u| itself does not depend on it because the direction is normalised.
     expect(cosAng, `cone slot ${i}`).toBeGreaterThanOrEqual(Math.cos(gun.spread) - 30 * U);
     // position = gun + age·u/γ; each coordinate: age·u/γ ≤ 15·u relative rounding (division 5u, 2 products, sum), plus the

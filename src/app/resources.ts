@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 interface Disposable {
   dispose(): void;
@@ -27,16 +27,11 @@ export class ResourceTracker {
     return root;
   }
 
+  /** A material and its maps. Textures read inside a node material's shader are not found: track them where they are made. */
   trackMaterial<T extends THREE.Material>(m: T): T {
     this.track(m);
     for (const value of Object.values(m as unknown as Record<string, unknown>)) {
       if (value instanceof THREE.Texture) this.track(value);
-    }
-    const uniforms = (m as unknown as { uniforms?: Record<string, { value: unknown }> }).uniforms;
-    if (uniforms) {
-      for (const u of Object.values(uniforms)) {
-        if (u.value instanceof THREE.Texture) this.track(u.value);
-      }
     }
     return m;
   }

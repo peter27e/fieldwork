@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** DOM labels pinned to 3D points, drawn above the canvas. */
 export class LabelLayer {

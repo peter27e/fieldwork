@@ -1,5 +1,6 @@
 import { makeFloorGrid } from '../../render/floorGrid';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
 import { choosePick, type RayHit } from './pickRule';
 import type { Vec3 } from '../../physics/core/vec3';
 import { norm, normalize } from '../../physics/core/vec3';
@@ -15,6 +16,7 @@ import { SliceOverlayView } from './sliceOverlay';
 import { TRAP_RADIUS } from './sim/presets';
 import type { Region } from '../../physics/core/region';
 import { localRay, placeRoot, planePointLocal } from '../../render/regionRoot';
+import { colouredInstances } from '../../render/buffers';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { sampleColormap, colormapTexture } from '../../render/colormapTexture';
@@ -77,7 +79,7 @@ export interface VectorsDetail {
 }
 
 export interface ViewContext {
-  renderer: THREE.WebGLRenderer;
+  renderer: THREE.WebGPURenderer;
   /** DOM layer above the canvas for labels. */
   overlay: HTMLElement;
 }
@@ -145,7 +147,7 @@ export class VectorsView {
     }
     this.arrows = this.makeArrows();
     this.root.add(this.arrows);
-    this.particleDots = new THREE.InstancedMesh(this.sphereGeo, this.res.track(new THREE.MeshBasicMaterial({ color: 0xffffff })), 64);
+    this.particleDots = colouredInstances(this.sphereGeo, this.res.track(new THREE.MeshBasicMaterial({ color: 0xffffff })), 64);
     this.particleDots.count = 0;
     this.particleDots.frustumCulled = false;
     this.root.add(this.particleDots);
@@ -186,7 +188,7 @@ export class VectorsView {
     const geo = this.res.track(mergeGeometries([shaft, head]));
     shaft.dispose();
     head.dispose();
-    const mesh = new THREE.InstancedMesh(geo, this.res.track(new THREE.MeshBasicMaterial({ color: 0xffffff })), 400);
+    const mesh = colouredInstances(geo, this.res.track(new THREE.MeshBasicMaterial({ color: 0xffffff })), 400);
     mesh.count = 0;
     mesh.frustumCulled = false;
     return mesh;
@@ -648,16 +650,7 @@ export class VectorsView {
         geo.setIndex(new THREE.BufferAttribute(s.indices, 1));
         geo.computeVertexNormals();
         sampleColormap('diverging', isoColorT(s.level / r.isoScale), tmpC);
-        const mat = new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          uniforms: { uColor: { value: tmpC.clone() } },
-          vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-          fragmentShader: 'uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - abs(dot(normalize(vN), vV)); float a = 0.035 + 0.32 * f * f * f; gl_FragColor = vec4(uColor * a * 1.6, a); }',
-        });
-        const mesh = new THREE.Mesh(geo, mat);
+        const mesh = new THREE.Mesh(geo, isoMaterial(tmpC));
         mesh.renderOrder = 1;
         this.isoGroup.add(mesh);
       }
@@ -962,12 +955,10 @@ export class VectorsView {
   }
 
   // ------------------------------------------------------------ frame
-  /** CSS size of the view and the size in device pixels it is rendered at (line widths are in pixels). */
-  resize(w: number, h: number, pixelWidth: number, pixelHeight: number): void {
+  /** CSS size of the view. */
+  resize(w: number, h: number): void {
     this.width = w;
     this.height = h;
-    const dpr = pixelWidth / Math.max(1, w);
-    for (const l of [this.eLines, this.bLines, this.trails, this.forces, this.velocities]) l.setResolution(pixelWidth, pixelHeight, dpr);
   }
 
   setDetail(d: VectorsDetail): void {
@@ -1067,4 +1058,18 @@ function mergeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return out;
+}
+
+/** Equipotential surface: a faint glow, brightest where the surface is seen edge-on. */
+function isoMaterial(color: THREE.Color): THREE.NodeMaterial {
+  const mat = new THREE.NodeMaterial();
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.side = THREE.DoubleSide;
+  mat.forceSinglePass = true;
+  mat.blending = THREE.AdditiveBlending;
+  const f = TSL.oneMinus(TSL.abs(TSL.dot(TSL.normalize(TSL.normalViewGeometry), TSL.normalize(TSL.positionView))));
+  const a = f.mul(f).mul(f).mul(0.32).add(0.035);
+  mat.fragmentNode = TSL.vec4(TSL.uniform(color.clone()).mul(a).mul(1.6), a);
+  return mat;
 }

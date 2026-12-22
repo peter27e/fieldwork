@@ -1,7 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Mode, ModeContext, ModeId } from '../modes/mode';
 import { MODES, modeEntry } from '../modes/registry';
 import { Home } from '../modes/home/home';
+import { gpuMemory } from '../render/gpuMemory';
 import { Post } from '../render/post';
 import { ModeUI } from '../ui/modeUI';
 import { Learn } from '../ui/learn';
@@ -28,7 +29,6 @@ const hasScene = (mode: Mode, id: string): boolean => mode.scenes.some((s) => s.
 /** Owns the renderer, the loop, the active mode and the transitions between modes and home. */
 export class App {
   readonly canvas: HTMLCanvasElement;
-  readonly renderer: THREE.WebGLRenderer;
   readonly quality = new QualityManager('auto');
   readonly clock = new SimClock();
   private history = new History();
@@ -42,7 +42,7 @@ export class App {
   private toastHost: HTMLElement;
   private mode: Mode | null = null;
   private modeResources: ResourceTracker | null = null;
-  private portalTarget: THREE.WebGLRenderTarget | null = null;
+  private portalTarget: THREE.RenderTarget | null = null;
   private state: AppState = 'home';
   private last = performance.now();
   private uiBusy = false;
@@ -50,16 +50,25 @@ export class App {
   private height = 1;
   private ignoreHash = false;
 
-  constructor() {
-    this.canvas = document.getElementById('gl') as HTMLCanvasElement;
-    this.overlay = document.getElementById('scene-overlay') as HTMLElement;
-    this.uiRoot = document.getElementById('ui') as HTMLElement;
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas,
+  /** Starts the app, or resolves to null when the browser offers no WebGPU (the page is left untouched then). */
+  static async start(): Promise<App | null> {
+    if (!(await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null))) return null;
+    const renderer = new THREE.WebGPURenderer({
+      canvas: document.getElementById('gl') as HTMLCanvasElement,
       antialias: false,
       powerPreference: 'high-performance',
       alpha: false,
     });
+    await renderer.init();
+    // Refused a device, three.js silently falls back to WebGL2, which cannot run the compute shaders.
+    if (!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) return null;
+    return new App(renderer);
+  }
+
+  private constructor(readonly renderer: THREE.WebGPURenderer) {
+    this.canvas = renderer.domElement;
+    this.overlay = document.getElementById('scene-overlay') as HTMLElement;
+    this.uiRoot = document.getElementById('ui') as HTMLElement;
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -102,7 +111,20 @@ export class App {
     this.resize();
     this.exposeDebug();
     void this.followRoute(true);
-    this.renderer.setAnimationLoop((t) => this.frame(t));
+    void this.device.lost.then(() => this.deviceLost());
+    void this.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  private get device(): GPUDevice {
+    return (this.renderer.backend as unknown as { device: GPUDevice }).device;
+  }
+
+  /** The driver was reset or the GPU went away (it can happen on waking up): nothing on it survives. */
+  private deviceLost(): void {
+    void this.renderer.setAnimationLoop(null);
+    document.body.append(
+      h('div.gpu-lost', { role: 'alertdialog' }, h('div.panel', {}, h('p', {}, 'The GPU was reset. Reload to continue.'), h('button', { onclick: () => location.reload() }, 'Reload'))),
+    );
   }
 
   // ------------------------------------------------------------------ sizing
@@ -236,7 +258,7 @@ export class App {
     this.mode = mode;
     this.state = 'flying-in';
     const { width, height } = this.modePost.size;
-    this.portalTarget = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
+    this.portalTarget = new THREE.RenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
     this.modePost.redirect = this.portalTarget;
     this.home.flyIn(id, this.portalTarget.texture, () => {
       this.modePost.redirect = null;
@@ -255,7 +277,7 @@ export class App {
     this.ui.detach();
     this.state = 'flying-out';
     const { width, height } = this.modePost.size;
-    this.portalTarget = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
+    this.portalTarget = new THREE.RenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 });
     this.modePost.redirect = this.portalTarget;
     this.home.show();
     this.home.flyOut(mode.id, this.portalTarget.texture, () => {
@@ -493,7 +515,9 @@ export class App {
   // ------------------------------------------------------------------ test hooks
   private exposeDebug(): void {
     (window as unknown as { __fieldwork: unknown }).__fieldwork = {
-      memory: () => ({ ...this.renderer.info.memory, programs: this.renderer.info.programs?.length ?? 0 }),
+      memory: () => gpuMemory(this.renderer),
+      /** Test only: what a driver reset does to the page. */
+      loseDevice: () => this.device.destroy(),
       state: () => this.state,
       mode: () => this.mode?.id ?? null,
       modes: () => MODES.map((x) => ({ id: x.id, built: x.built })),

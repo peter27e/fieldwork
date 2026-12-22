@@ -1,6 +1,12 @@
-import * as THREE from 'three';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as THREE from 'three/webgpu';
+import { texture, vec4 } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+
+/**
+ * `UnrealBloomPass` (the WebGL version) multiplied its strength by 3 in its last shader; `BloomNode` does not.
+ * Strengths here keep the old scale.
+ */
+const STRENGTH_SCALE = 3;
 
 /**
  * Scene → HDR multisampled target → restrained bloom → sRGB output on screen.
@@ -11,28 +17,31 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
  * home's own pipeline then adds the same bloom, so the hand-over is seamless.
  */
 export class Post {
-  private sceneTarget: THREE.WebGLRenderTarget;
-  private bloom: UnrealBloomPass;
-  private output: OutputPass;
+  private sceneTarget: THREE.RenderTarget;
+  private sceneColor: THREE.TextureNode;
+  private bloom: ReturnType<typeof bloom>;
+  private output: THREE.RenderPipeline;
+  private withBloom: boolean | null = null;
   bloomEnabled = true;
-  redirect: THREE.WebGLRenderTarget | null = null;
+  redirect: THREE.RenderTarget | null = null;
   private width = 1;
   private height = 1;
 
-  constructor(private renderer: THREE.WebGLRenderer) {
-    this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
+  constructor(private renderer: THREE.WebGPURenderer) {
+    this.sceneTarget = new THREE.RenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: 4,
       depthBuffer: true,
     });
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.82);
-    this.output = new OutputPass();
+    this.sceneColor = texture(this.sceneTarget.texture);
+    this.bloom = bloom(this.sceneColor, STRENGTH_SCALE * 0.55, 0.35, 0.82);
+    this.output = new THREE.RenderPipeline(renderer);
   }
 
   setBloom(strength: number, radius: number, threshold: number): void {
-    this.bloom.strength = strength;
-    this.bloom.radius = radius;
-    this.bloom.threshold = threshold;
+    this.bloom.strength.value = STRENGTH_SCALE * strength;
+    this.bloom.radius.value = radius;
+    this.bloom.threshold.value = threshold;
   }
 
   /** Size in device pixels. */
@@ -43,30 +52,27 @@ export class Post {
     this.width = w;
     this.height = h;
     this.sceneTarget.setSize(w, h);
-    this.bloom.setSize(w, h);
   }
 
   get size(): { width: number; height: number } {
     return { width: this.width, height: this.height };
   }
 
+  /** Call once per browser frame: `BloomNode` updates itself only once per frame. */
   render(scene: THREE.Scene, camera: THREE.Camera): void {
     const r = this.renderer;
-    if (this.redirect) {
-      r.setRenderTarget(this.redirect);
-      r.clear();
-      r.render(scene, camera);
-      r.setRenderTarget(null);
-      return;
+    r.setRenderTarget(this.redirect ?? this.sceneTarget);
+    r.render(scene, camera); // clears the target first (autoClear)
+    r.setRenderTarget(null);
+    if (this.redirect) return;
+    const on = this.bloomEnabled && this.bloom.strength.value > 0;
+    if (on !== this.withBloom) {
+      this.withBloom = on;
+      const color = on ? this.sceneColor.add(this.bloom) : this.sceneColor;
+      this.output.outputNode = vec4(color.rgb, 1); // additive scenes write alpha too; the page must not shine through
+      this.output.needsUpdate = true;
     }
-    r.setRenderTarget(this.sceneTarget);
-    r.clear();
-    r.render(scene, camera);
-    if (this.bloomEnabled && this.bloom.strength > 0) {
-      this.bloom.render(r, this.sceneTarget, this.sceneTarget, 0, false);
-    }
-    this.output.renderToScreen = true;
-    this.output.render(r, this.sceneTarget, this.sceneTarget, 0, false);
+    this.output.render();
   }
 
   dispose(): void {

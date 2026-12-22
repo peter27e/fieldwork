@@ -15,12 +15,13 @@ import { Fn, clamp, float, instancedArray, instanceIndex, int, textureSize, uint
  *     `node.toReadOnly()` declares read-only access (a kernel that only reads it).
  *   - `upload(data, first = 0)`: copies whole vec4s (data.length must be a multiple of 4) into the CPU
  *     mirror from slot `first` on and marks the buffer dirty; the GPU copy is written right before the
- *     next kernel run or draw that binds the buffer, so upload, then run.
+ *     next kernel run or draw that binds the buffer, so upload, then run. The whole mirror is written: slots a
+ *     kernel has changed since go back to their last uploaded values, also when only a part is uploaded.
  *   - `read(renderer, first = 0, n = count)`: copies slots first … first + n − 1 back, as 4·n floats.
  *     The copy is queued at the moment of the call, behind every kernel run issued before it, and
  *     resolves once the GPU is done; it never stalls the pipeline. Issue the reads you need right
- *     after the runs whose output they should see (later runs cannot overwrite a copy already queued).
- *     Only valid once a kernel run or draw has bound the buffer; rejects after `dispose()`.
+ *     after the runs whose output they should see (later runs cannot overwrite a copy already queued,
+ *     and neither can `dispose()`). It also sees an `upload` no kernel has bound yet; rejects after `dispose()`.
  *   - `dispose()`: frees the GPU buffer (idempotent).
  *
  * `ComputeKernel(count, body, workgroupSize = 64)`: one compute shader.
@@ -47,6 +48,9 @@ export class Vec4Buffer {
   readonly node: THREE.StorageBufferNode<'vec4'>;
   readonly attribute: THREE.StorageInstancedBufferAttribute;
   private disposed = false;
+  /** The CPU mirror may be newer than the GPU copy: three only writes a buffer when a kernel or draw binds it. */
+  private stale = true;
+  private touch: ComputeKernel | null = null;
 
   constructor(count: number) {
     this.count = Math.max(1, Math.floor(count));
@@ -60,12 +64,22 @@ export class Vec4Buffer {
     }
     (this.attribute.array as Float32Array).set(data, first * 4);
     this.attribute.needsUpdate = true;
+    this.stale = true;
   }
 
   async read(renderer: THREE.WebGPURenderer, first = 0, n = this.count - first): Promise<Float32Array> {
     if (this.disposed) throw new Error('Vec4Buffer.read after dispose');
     const a = Math.max(0, Math.min(Math.floor(first), this.count - 1));
     const m = Math.max(1, Math.min(Math.floor(n), this.count - a));
+    if (this.stale) {
+      // bind the buffer once (slot 0 := slot 0), so a pending upload is written before the copy
+      this.touch ??= new ComputeKernel(1, () => {
+        const v = this.node.element(int(0)).toVar();
+        this.node.element(int(0)).assign(v);
+      });
+      this.touch.run(renderer);
+      this.stale = false;
+    }
     const bytes = await renderer.getArrayBufferAsync(this.attribute, null, a * 16, m * 16);
     return new Float32Array(bytes as ArrayBuffer);
   }
@@ -73,6 +87,7 @@ export class Vec4Buffer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.touch?.dispose();
     this.attribute.dispose();
   }
 }

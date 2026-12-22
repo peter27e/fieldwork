@@ -16,7 +16,7 @@ reviews and merges every branch.
   existing assertions: report a test you think is wrong, with the derivation.
 - DIN 1302 notation, UI strings included. Perceptual colour maps, always a legend.
 - Playwright: give each agent its own `FW_PORT` (5201–5205) and run only the specs it needs;
-  headless Chromium renders on the CPU (SwiftShader). Stop only the processes you started.
+  on a Mac the tests use the real GPU, elsewhere a slow software adapter. Stop only the processes you started.
 - Don't edit `PROGRESS.md` (the main session owns it). End with a report: commits, bugs fixed,
   found but not fixed (file:line, why), tests you think are wrong, final test results.
 

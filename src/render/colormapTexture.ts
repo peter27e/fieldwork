@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { buildColormap, type ColormapKind } from './colormaps';
 
 const cache = new Map<string, Float32Array>();

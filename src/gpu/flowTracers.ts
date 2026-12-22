@@ -1,18 +1,14 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { Break, If, Loop, abs, bool, float, instanceIndex, int, length, log2, max, smoothstep, texture, uint, uniform, vec3, vec4, Fn } from 'three/tsl';
 import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources } from '../physics/vectors/types';
-import { FIELD_GLSL, createFieldUniforms, packFieldUniforms, type FieldUniforms } from './fieldsGLSL';
-import {
-  ComputePass,
-  DOT_FRAGMENT,
-  HASH_GLSL,
-  LUT_GLSL,
-  computeMaterial,
-  createFloatDataTexture,
-  createFloatTarget,
-  greyRampTexture,
-  readRows,
-} from './gpgpu';
+import { setDotCount, softDotMaterial, softDotMesh } from '../render/dots';
+import { createFieldUniforms, fieldB, fieldE, insideCharge, packFieldUniforms, type FieldUniforms } from './fieldsTSL';
+import { ComputeKernel, Vec4Buffer, greyRampTexture, hashU32, lutColor, rand01 } from './gpgpu';
+
+/** A TSL node of any type (see gpgpu.ts). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyNode = any;
 
 export type TracerField = 'E' | 'B';
 
@@ -22,7 +18,7 @@ const MAX_TRACER_SUBSTEPS = 8;
 const TRACER_SUBSTEP_CM = 0.04;
 
 export interface FlowTracersOptions {
-  /** Texture side; side² tracers. */
+  /** side² tracers. */
   side: number;
   bounds?: number;
   /** Visual speed along F̂ in cm per real second. */
@@ -42,115 +38,6 @@ export interface TracerSample {
   alive: boolean;
 }
 
-const COMMON_GLSL = /* glsl */ `
-${FIELD_GLSL}
-${HASH_GLSL}
-uniform int uSide;
-uniform int uFieldKind; // 0: E, 1: B
-uniform float uMaxAge;
-vec3 fieldF(vec3 p) {
-  return uFieldKind == 0 ? fieldE(p) : fieldB(p);
-}
-// Per-slot lifetime in 0.5 … 1.5 × uMaxAge, so respawns do not happen in sync.
-float lifeOf(uint slot) {
-  uint s = slot ^ 0x5bd1e995u;
-  return uMaxAge * (0.5 + fwRand(s));
-}
-`;
-
-const UPDATE_FRAGMENT = /* glsl */ `
-precision highp float;
-precision highp int;
-${COMMON_GLSL}
-uniform highp sampler2D uState; // xyz position, w = age in seconds (< 0: waiting to spawn)
-uniform float uDt;
-uniform float uStep;   // arc length per substep
-uniform int uSub;
-uniform float uBounds;
-uniform float uMinField;
-uniform uint uFrame;
-layout(location = 0) out vec4 outState;
-
-bool outside(vec3 p) {
-  vec3 a = abs(p);
-  return max(a.x, max(a.y, a.z)) > uBounds;
-}
-
-void main() {
-  ivec2 tc = ivec2(gl_FragCoord.xy);
-  uint slot = uint(tc.y * uSide + tc.x);
-  vec4 S = texelFetch(uState, tc, 0);
-  vec3 p = S.xyz;
-  float age = S.w;
-  bool respawn = age < 0.0 || age > lifeOf(slot);
-  if (!respawn) {
-    // Midpoint rule for dx/ds = F̂(x) at a fixed visual speed.
-    for (int j = 0; j < ${MAX_TRACER_SUBSTEPS}; ++j) {
-      if (j >= uSub) break;
-      vec3 F1 = fieldF(p);
-      float m1 = length(F1);
-      if (m1 < uMinField) { respawn = true; break; }
-      vec3 F2 = fieldF(p + (0.5 * uStep / m1) * F1);
-      float m2 = length(F2);
-      if (m2 < uMinField) { respawn = true; break; }
-      p += (uStep / m2) * F2;
-    }
-    age += uDt;
-    respawn = respawn || outside(p) || fwInsideCharge(p) || length(fieldF(p)) < uMinField;
-  }
-  if (respawn) {
-    uint seed = fwHash(slot ^ fwHash(uFrame * 2654435769u + 1u));
-    age = -1.0;
-    for (int t = 0; t < 4; ++t) {
-      vec3 q = (vec3(fwRand(seed), fwRand(seed), fwRand(seed)) * 2.0 - 1.0) * uBounds;
-      if (!fwInsideCharge(q) && length(fieldF(q)) >= uMinField) {
-        p = q;
-        age = 0.0;
-        break;
-      }
-    }
-  }
-  outState = vec4(p, age);
-}
-`;
-
-const LOAD_FRAGMENT = /* glsl */ `
-precision highp float;
-uniform highp sampler2D uData;
-layout(location = 0) out vec4 outState;
-void main() {
-  outState = texelFetch(uData, ivec2(gl_FragCoord.xy), 0);
-}
-`;
-
-const POINTS_VERTEX = /* glsl */ `
-${COMMON_GLSL}
-${LUT_GLSL}
-uniform highp sampler2D uState;
-uniform sampler2D uColormap;
-uniform vec2 uLogRange;
-uniform float uPointSize;
-uniform float uPixelRatio;
-out vec3 vColor;
-void main() {
-  ivec2 tc = ivec2(gl_VertexID % uSide, gl_VertexID / uSide);
-  vec4 S = texelFetch(uState, tc, 0);
-  vColor = vec3(0.0);
-  if (S.w < 0.0) {
-    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-    gl_PointSize = 1.0;
-    return;
-  }
-  float lgF = log2(length(fieldF(S.xyz))) * 0.30102999566398120; // lg|F|
-  float t = (lgF - uLogRange.x) / max(uLogRange.y - uLogRange.x, 1e-6);
-  float life = lifeOf(uint(gl_VertexID));
-  float fade = smoothstep(0.0, 0.35, S.w) * (1.0 - smoothstep(life - 0.5, life, S.w));
-  vColor = fwLut(uColormap, t) * fade;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(S.xyz, 1.0);
-  gl_PointSize = uPointSize * uPixelRatio;
-}
-`;
-
 /**
  * Field-direction tracers (ILLUSTRATION, not particles): dots drift along F̂ (E or B) at a fixed
  * visual speed, brightness from lg|F| through a sequential colour map. A tracer respawns at a
@@ -158,72 +45,45 @@ void main() {
  * or the field falls below the bottom of the brightness range (where it would be invisible).
  */
 export class FlowTracers {
-  readonly points: THREE.Points;
-  private renderer: THREE.WebGLRenderer;
+  readonly points: THREE.Mesh;
+  private renderer: THREE.WebGPURenderer;
   private baseSide: number;
   private _side: number;
-  private targets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
-  private current = 0;
-  private pass = new ComputePass();
+  /** xyz position, w = age in seconds (< 0: waiting to spawn) */
+  private state!: Vec4Buffer;
+  private kernel!: ComputeKernel;
   private fields: FieldUniforms = createFieldUniforms();
-  private updateUniforms: Record<string, THREE.IUniform>;
-  private renderUniforms: Record<string, THREE.IUniform>;
-  private updateMat: THREE.ShaderMaterial;
-  private loadMat: THREE.ShaderMaterial;
-  private pointsMat: THREE.ShaderMaterial;
+  private u = {
+    /** 0: E, 1: B */
+    fieldKind: uniform(0, 'int'),
+    maxAge: uniform(4),
+    dt: uniform(0),
+    /** Arc length per substep. */
+    step: uniform(0),
+    sub: uniform(1, 'int'),
+    bounds: uniform(12),
+    minField: uniform(1),
+    frame: uniform(0, 'uint'),
+    logRange: uniform(new THREE.Vector2(-3.5, 0)),
+    pointSize: uniform(2),
+    intensity: uniform(1),
+  };
+  private colormap: THREE.TextureNode;
   private fallbackLut: THREE.DataTexture | null = null;
   private frame = 0;
   private speed: number;
 
-  constructor(renderer: THREE.WebGLRenderer, opts: FlowTracersOptions) {
+  constructor(renderer: THREE.WebGPURenderer, opts: FlowTracersOptions) {
     this.renderer = renderer;
     this.baseSide = Math.max(1, Math.round(opts.side));
     this._side = this.baseSide;
     this.speed = opts.speed ?? 2;
-    const logRange = opts.logRange ?? [-3.5, 0];
-    const shared = {
-      ...this.fields,
-      uSide: { value: this._side },
-      uFieldKind: { value: 0 },
-      uMaxAge: { value: opts.maxAge ?? 4 },
-    };
-    this.updateUniforms = {
-      ...shared,
-      uState: { value: null },
-      uDt: { value: 0 },
-      uStep: { value: 0 },
-      uSub: { value: 1 },
-      uBounds: { value: opts.bounds ?? 12 },
-      uMinField: { value: Math.pow(10, logRange[0]) },
-      uFrame: { value: 0 },
-    };
-    this.updateMat = computeMaterial(UPDATE_FRAGMENT, this.updateUniforms);
-    this.loadMat = computeMaterial(LOAD_FRAGMENT, { uData: { value: null } });
-    this.renderUniforms = {
-      ...shared,
-      uState: { value: null },
-      uColormap: { value: null },
-      uLogRange: { value: new THREE.Vector2(logRange[0], logRange[1]) },
-      uPointSize: { value: opts.pointSize ?? 2 },
-      uPixelRatio: { value: 1 },
-      uIntensity: { value: 1 },
-    };
-    this.setColormap(opts.colormap ?? null);
-    this.pointsMat = new THREE.ShaderMaterial({
-      vertexShader: POINTS_VERTEX,
-      fragmentShader: DOT_FRAGMENT,
-      uniforms: this.renderUniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.points = new THREE.Points(this.slotGeometry(), this.pointsMat);
-    this.points.frustumCulled = false;
-    this.points.raycast = () => {};
-    this.points.onBeforeRender = (r) => {
-      this.renderUniforms.uPixelRatio!.value = r.getPixelRatio();
-    };
-    this.targets = this.allocate();
+    this.u.maxAge.value = opts.maxAge ?? 4;
+    this.u.bounds.value = opts.bounds ?? 12;
+    this.u.pointSize.value = opts.pointSize ?? 2;
+    this.setLogRange(...(opts.logRange ?? [-3.5, 0]));
+    this.colormap = texture(opts.colormap ?? this.fallback());
+    this.points = softDotMesh(this.count, this.build());
     this.reset();
   }
 
@@ -240,13 +100,13 @@ export class FlowTracers {
   }
 
   setField(f: TracerField): void {
-    this.updateUniforms.uFieldKind!.value = f === 'E' ? 0 : 1;
+    this.u.fieldKind.value = f === 'E' ? 0 : 1;
   }
 
   /** lg|F| range for brightness; below the lower end a tracer counts as "|F| ≈ 0" and respawns. */
   setLogRange(lo: number, hi: number): void {
-    (this.renderUniforms.uLogRange!.value as THREE.Vector2).set(lo, hi);
-    this.updateUniforms.uMinField!.value = Math.pow(10, lo);
+    this.u.logRange.value.set(lo, hi);
+    this.u.minField.value = Math.pow(10, lo);
   }
 
   setSpeed(cmPerSecond: number): void {
@@ -254,16 +114,15 @@ export class FlowTracers {
   }
 
   setPointSize(px: number): void {
-    this.renderUniforms.uPointSize!.value = px;
+    this.u.pointSize.value = px;
   }
 
   setIntensity(x: number): void {
-    this.renderUniforms.uIntensity!.value = x;
+    this.u.intensity.value = x;
   }
 
   setColormap(tex: THREE.Texture | null): void {
-    if (!tex && !this.fallbackLut) this.fallbackLut = greyRampTexture();
-    this.renderUniforms.uColormap!.value = tex ?? this.fallbackLut;
+    this.colormap.value = tex ?? this.fallback();
   }
 
   /** Advance by a real-time interval (clamped to 0.1 s so a stalled tab does not teleport tracers). */
@@ -272,40 +131,28 @@ export class FlowTracers {
     if (dt === 0) return;
     const ds = this.speed * dt;
     const sub = Math.min(MAX_TRACER_SUBSTEPS, Math.max(1, Math.ceil(ds / TRACER_SUBSTEP_CM)));
-    const u = this.updateUniforms;
-    u.uDt!.value = dt;
-    u.uStep!.value = ds / sub;
-    u.uSub!.value = sub;
-    u.uFrame!.value = this.frame++ >>> 0;
-    u.uState!.value = this.targets[this.current].texture;
-    this.pass.run(this.renderer, this.updateMat, this.targets[1 - this.current]);
-    this.current = 1 - this.current;
-    this.renderUniforms.uState!.value = this.targets[this.current].texture;
+    const u = this.u;
+    u.dt.value = dt;
+    u.step.value = ds / sub;
+    u.sub.value = sub;
+    u.frame.value = this.frame++ >>> 0;
+    this.kernel.run(this.renderer);
   }
 
   /** All tracers respawn on the next update. */
   reset(): void {
     const data = new Float32Array(this.count * 4);
     for (let i = 0; i < this.count; i++) data[i * 4 + 3] = -1;
-    const tex = createFloatDataTexture(data, this._side, this._side);
-    this.loadMat.uniforms.uData!.value = tex;
-    this.pass.run(this.renderer, this.loadMat, this.targets[this.current]);
-    this.loadMat.uniforms.uData!.value = null;
-    tex.dispose();
+    this.state.upload(data);
     this.frame = 0;
-    this.renderUniforms.uState!.value = this.targets[this.current].texture;
   }
 
   async read(count: number, offset = 0): Promise<TracerSample[]> {
-    const side = this._side;
     const first = Math.max(0, Math.min(offset, this.count - 1));
-    const last = Math.min(this.count - 1, first + Math.max(1, count) - 1);
-    const y0 = Math.floor(first / side);
-    const rows = Math.floor(last / side) - y0 + 1;
-    const buf = await readRows(this.renderer, this.targets[this.current], 0, y0, rows);
+    const n = Math.min(this.count - first, Math.max(1, count));
+    const buf = await this.state.read(this.renderer, first, n);
     const out: TracerSample[] = [];
-    for (let i = first; i <= last; i++) {
-      const j = (i - y0 * side) * 4;
+    for (let j = 0; j < 4 * n; j += 4) {
       out.push({ pos: [buf[j]!, buf[j + 1]!, buf[j + 2]!], age: buf[j + 3]!, alive: buf[j + 3]! >= 0 });
     }
     return out;
@@ -316,36 +163,120 @@ export class FlowTracers {
     const side = Math.min(1024, Math.max(8, Math.round(this.baseSide * Math.sqrt(Math.max(simScale, 0.01)))));
     if (side === this._side) return;
     this._side = side;
-    this.updateUniforms.uSide!.value = side;
-    for (const t of this.targets) t.dispose();
-    this.targets = this.allocate();
-    this.points.geometry.dispose();
-    this.points.geometry = this.slotGeometry();
+    this.release();
+    this.points.material = this.build();
+    setDotCount(this.points, this.count);
     this.reset();
   }
 
   dispose(): void {
-    for (const t of this.targets) t.dispose();
-    this.pass.dispose();
-    this.updateMat.dispose();
-    this.loadMat.dispose();
-    this.pointsMat.dispose();
+    this.release();
     this.points.geometry.dispose();
     this.fallbackLut?.dispose();
     this.fallbackLut = null;
     this.points.removeFromParent();
   }
 
-  private allocate(): [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] {
-    this.current = 0;
-    return [createFloatTarget(this._side, this._side), createFloatTarget(this._side, this._side)];
+  private fallback(): THREE.DataTexture {
+    return (this.fallbackLut ??= greyRampTexture());
   }
 
-  private slotGeometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count), 1));
-    // Fixed bounds: the real positions live in a texture (three needs a sphere for sorting).
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e3);
-    return g;
+  private release(): void {
+    this.state.dispose();
+    this.kernel.dispose();
+    (this.points.material as THREE.Material).dispose();
+  }
+
+  /** E or B at p, whichever the tracers follow. */
+  private field(p: AnyNode): AnyNode {
+    return Fn(() => {
+      const F: AnyNode = vec3(0).toVar();
+      If(this.u.fieldKind.equal(0), () => {
+        F.assign(fieldE(p, this.fields));
+      }).Else(() => {
+        F.assign(fieldB(p, this.fields));
+      });
+      return F;
+    })();
+  }
+
+  /** Per-slot lifetime in 0.5 … 1.5 × maxAge, so respawns do not happen in sync. */
+  private lifeOf(slot: AnyNode): AnyNode {
+    return Fn(() => {
+      const s = uint(slot).bitXor(uint(0x5bd1e995)).toVar();
+      return rand01(s).add(0.5).mul(this.u.maxAge);
+    })();
+  }
+
+  /** Buffer, update kernel and dot material for the current number of tracers. */
+  private build(): THREE.NodeMaterial {
+    this.state = new Vec4Buffer(this.count);
+    this.kernel = new ComputeKernel(this.count, (i) => this.updateBody(i));
+    const S: AnyNode = this.state.node.toAttribute();
+    const range: AnyNode = this.u.logRange;
+    const color = Fn(() => {
+      // the max only keeps log2 finite at a field zero (WGSL may assume no infinities); it is black either way
+      const lgF = log2(max(length(this.field(S.xyz)), 1e-30)).mul(Math.log10(2)); // lg|F|
+      const t = lgF.sub(range.x).div(max(range.y.sub(range.x), 1e-6));
+      const life: AnyNode = this.lifeOf(instanceIndex).toVar();
+      const fade = smoothstep(0, 0.35, S.w).mul(float(1).sub(smoothstep(life.sub(0.5), life, S.w)));
+      return lutColor(this.colormap, t).mul(fade);
+    })();
+    return softDotMaterial({
+      position: S.xyz,
+      visible: S.w.greaterThanEqual(0),
+      color,
+      size: this.u.pointSize,
+      intensity: this.u.intensity,
+    });
+  }
+
+  /** One frame of tracer i. */
+  private updateBody(i: AnyNode): void {
+    const f = this.fields;
+    const u = this.u as unknown as Record<string, AnyNode>;
+    const S: AnyNode = this.state.node.element(i);
+    const p: AnyNode = S.xyz.toVar();
+    const age: AnyNode = S.w.toVar();
+    const life: AnyNode = this.lifeOf(i).toVar();
+    const respawn: AnyNode = age.lessThan(0).or(age.greaterThan(life)).toVar();
+    If(respawn.not(), () => {
+      // Midpoint rule for dx/ds = F̂(x) at a fixed visual speed.
+      Loop({ start: int(0), end: u.sub, type: 'int', condition: '<' }, () => {
+        const F1: AnyNode = this.field(p).toVar();
+        const m1: AnyNode = length(F1).toVar();
+        If(m1.lessThan(u.minField), () => {
+          respawn.assign(bool(true));
+          Break();
+        });
+        const F2: AnyNode = this.field(p.add(u.step!.mul(0.5).div(m1).mul(F1)).toVar()).toVar();
+        const m2: AnyNode = length(F2).toVar();
+        If(m2.lessThan(u.minField), () => {
+          respawn.assign(bool(true));
+          Break();
+        });
+        p.addAssign(u.step!.div(m2).mul(F2));
+      });
+      age.addAssign(u.dt);
+      const a: AnyNode = abs(p).toVar();
+      const outside = max(a.x, max(a.y, a.z)).greaterThan(u.bounds);
+      respawn.assign(respawn.or(outside).or(insideCharge(p, f)).or(length(this.field(p)).lessThan(u.minField)));
+    });
+    If(respawn, () => {
+      const seed: AnyNode = hashU32(uint(i).bitXor(hashU32(u.frame!.mul(uint(2654435769)).add(uint(1))))).toVar();
+      age.assign(-1);
+      Loop({ start: int(0), end: int(4), type: 'int', condition: '<' }, () => {
+        const rx = rand01(seed);
+        const ry = rand01(seed);
+        const rz = rand01(seed);
+        const q: AnyNode = vec3(rx, ry, rz).mul(2).sub(1).mul(u.bounds).toVar();
+        If(insideCharge(q, f).not().and(length(this.field(q)).greaterThanEqual(u.minField)), () => {
+          p.assign(q);
+          age.assign(0);
+          Break();
+        });
+      });
+    });
+    S.assign(vec4(p, age));
   }
 }

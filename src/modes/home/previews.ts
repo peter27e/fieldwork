@@ -1,4 +1,9 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  Fn, If, Loop, attribute, dot, exp, float, floor, fract, int, lengthSq, max, mix, positionGeometry, pow, sin, sqrt, texture, uniform, uv, vec2, vec3, vec4,
+} from 'three/tsl';
+import { writeAttribute } from '../../render/buffers';
+import { Dots } from '../../render/dots';
 import type { ModeId } from '../mode';
 import { ResourceTracker } from '../../app/resources';
 import { FixedSteps } from '../../app/clock';
@@ -29,6 +34,20 @@ const ortho = (): THREE.OrthographicCamera => {
   return c;
 };
 
+/** A TSL node of any type (the TSL typings track node types; the shaders here accept any). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
+
+/** Vertices and colours of a LineSegments geometry whose length changes. */
+function setSegments(lines: THREE.LineSegments, positions: number[], colors: number[]): void {
+  lines.visible = positions.length > 0; // drawing nothing makes the browser warn
+  if (!lines.visible) return;
+  const g = lines.geometry;
+  writeAttribute(g, 'position', positions, 3);
+  writeAttribute(g, 'color', colors, 3);
+  g.setDrawRange(0, positions.length / 3);
+}
+
 // ---------------------------------------------------------------- Vectors
 class VectorsPreview implements Preview {
   scene = new THREE.Scene();
@@ -37,7 +56,7 @@ class VectorsPreview implements Preview {
   private src: FieldSources;
   private mover: PointCharge;
   private lines: THREE.LineSegments;
-  private chargeDots: THREE.Points;
+  private chargeDots: Dots;
   private particles: { s: ParticleState; trail: number[]; age: number }[] = [];
   private trails: THREE.LineSegments;
   private target: [number, number] = [0.35, 0.45];
@@ -60,14 +79,11 @@ class VectorsPreview implements Preview {
     };
     const lg = this.res.track(new THREE.BufferGeometry());
     this.lines = new THREE.LineSegments(lg, this.res.track(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 })));
-    const dg = this.res.track(new THREE.BufferGeometry());
-    this.chargeDots = new THREE.Points(
-      dg,
-      this.res.trackMaterial(new THREE.PointsMaterial({ size: 14, vertexColors: true, sizeAttenuation: false, map: this.res.track(dotTexture()), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
-    );
+    this.chargeDots = this.res.track(new Dots({ size: 14, vertexColors: true, map: this.res.track(dotTexture()), additive: true }));
     const tg = this.res.track(new THREE.BufferGeometry());
     this.trails = new THREE.LineSegments(tg, this.res.track(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
-    this.scene.add(this.lines, this.trails, this.chargeDots);
+    this.lines.frustumCulled = this.trails.frustumCulled = false; // their data changes, a stored bound would go stale
+    this.scene.add(this.lines, this.trails, this.chargeDots.object);
     for (let i = 0; i < 3; i++) this.spawn(i * 1.7);
   }
 
@@ -131,9 +147,7 @@ class VectorsPreview implements Preview {
         addLine(line.points, line.count);
       }
     }
-    const g = this.lines.geometry;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    setSegments(this.lines, pos, col);
     const dpos: number[] = [];
     const dcol: number[] = [];
     for (const ch of this.src.charges) {
@@ -141,8 +155,7 @@ class VectorsPreview implements Preview {
       sampleColormap('diverging', ch.q > 0 ? 1 : 0, c);
       dcol.push(c.r * 1.6, c.g * 1.6, c.b * 1.6);
     }
-    this.chargeDots.geometry.setAttribute('position', new THREE.Float32BufferAttribute(dpos, 3));
-    this.chargeDots.geometry.setAttribute('color', new THREE.Float32BufferAttribute(dcol, 3));
+    this.chargeDots.set(dpos, dcol);
   }
 
   private writeTrails(): void {
@@ -157,9 +170,7 @@ class VectorsPreview implements Preview {
         col.push(0.9 * a, 0.95 * a, 1.0 * a, 0.9 * b, 0.95 * b, 1.0 * b);
       }
     }
-    const g = this.trails.geometry;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    setSegments(this.trails, pos, col);
   }
 
   dispose(): void {
@@ -174,23 +185,19 @@ class MatricesPreview implements Preview {
   private res = new ResourceTracker();
   private n = 1400;
   private xs = new Float64Array(this.n * 2);
-  private points: THREE.Points;
+  private points: Dots;
+  private pos = new Float32Array(this.n * 3);
+  private col = new Float32Array(this.n * 3);
   private A: Mat2 = [-0.18, -1.3, 0.75, -0.18];
   private axes: THREE.LineSegments;
 
   constructor() {
     for (let i = 0; i < this.n; i++) this.respawn(i, true);
-    const g = this.res.track(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.n * 3), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.n * 3), 3));
-    this.points = new THREE.Points(
-      g,
-      this.res.trackMaterial(new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })),
-    );
+    this.points = this.res.track(new Dots({ size: 3, vertexColors: true, additive: true }));
     const ag = this.res.track(new THREE.BufferGeometry());
     ag.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0], 3));
     this.axes = new THREE.LineSegments(ag, this.res.track(new THREE.LineBasicMaterial({ color: 0x2a3440 })));
-    this.scene.add(this.axes, this.points);
+    this.scene.add(this.axes, this.points.object);
   }
 
   private respawn(i: number, anywhere = false): void {
@@ -208,8 +215,7 @@ class MatricesPreview implements Preview {
       this.A = [sigma, -w, 0.6 * w, sigma];
     }
     const M = expm2(this.A, dt);
-    const pos = this.points.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const col = this.points.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const { pos, col } = this;
     const c = new THREE.Color();
     for (let i = 0; i < this.n; i++) {
       const x = this.xs[i * 2]!;
@@ -224,14 +230,14 @@ class MatricesPreview implements Preview {
       }
       this.xs[i * 2] = nx;
       this.xs[i * 2 + 1] = ny;
-      pos.setXYZ(i, nx, ny, 0);
+      pos[i * 3] = nx;
+      pos[i * 3 + 1] = ny;
       const vx = this.A[0] * nx + this.A[1] * ny;
       const vy = this.A[2] * nx + this.A[3] * ny;
       sampleColormap('sequential', 0.2 + 0.8 * Math.min(1, Math.hypot(vx, vy) / 1.4), c);
-      col.setXYZ(i, c.r, c.g, c.b);
+      c.toArray(col, i * 3);
     }
-    pos.needsUpdate = true;
-    col.needsUpdate = true;
+    this.points.set(pos, col);
   }
 
   dispose(): void {
@@ -299,57 +305,50 @@ class TensorsPreview implements Preview {
 }
 
 // ---------------------------------------------------------------- Relativity
-const LENS_FRAG = /* glsl */ `
-precision highp float;
-varying vec2 vUv;
-uniform vec2 uLens;
-uniform float uThetaE;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 stars(vec2 b) {
-  vec3 col = vec3(0.0);
-  vec2 cell = floor(b * 22.0);
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 c = cell + vec2(float(i), float(j));
-    float h = hash(c);
-    if (h < 0.55) continue;
-    vec2 sp = (c + vec2(hash(c + 3.1), hash(c + 7.7))) / 22.0;
-    float d = length(b - sp);
-    float br = pow(hash(c + 1.3), 3.0) * 1.8 + 0.15;
-    vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.8, 0.6), hash(c + 9.2));
-    col += tint * br * exp(-d * d / (2.0 * 0.0045 * 0.0045));
-  }
-  // a faint galaxy fixed in the source plane: shows an Einstein ring when aligned
-  vec2 g = b - vec2(0.12, -0.08);
-  col += vec3(0.55, 0.6, 0.9) * 0.9 * exp(-dot(g, g) / (2.0 * 0.05 * 0.05));
-  return col;
+/** Weak-field point lens at `lens` with Einstein radius θ_E in front of random stars and one faint galaxy. */
+function lensView(lens: Node, thetaE: number): Node {
+  const hash = (p: Node): Node => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+  /** The sky at the source position b. */
+  const stars = Fn(([b]: Node[]) => {
+    const col = vec3(0).toVar();
+    const cell = floor(b!.mul(22)).toVar();
+    const near = { start: int(-1), end: int(1), type: 'int', condition: '<=' } as const;
+    Loop(near, near, ({ i, j }: Node) => {
+      const c = cell.add(vec2(float(i), float(j))).toVar();
+      If(hash(c).greaterThanEqual(0.55), () => {
+        const star = c.add(vec2(hash(c.add(3.1)), hash(c.add(7.7)))).div(22);
+        const d2 = lengthSq(b!.sub(star));
+        const brightness = pow(hash(c.add(1.3)), 3).mul(1.8).add(0.15);
+        const tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.8, 0.6), hash(c.add(9.2)));
+        col.addAssign(tint.mul(brightness).mul(exp(d2.div(-2 * 0.0045 * 0.0045))));
+      });
+    });
+    // a faint galaxy fixed in the source plane: shows an Einstein ring when aligned
+    const g2 = lengthSq(b!.sub(vec2(0.12, -0.08)));
+    return col.add(vec3(0.55, 0.6, 0.9).mul(0.9).mul(exp(g2.div(-2 * 0.05 * 0.05))));
+  }) as Node;
+  return Fn(() => {
+    const th: Node = (uv() as Node).mul(2).sub(1).sub(lens).toVar();
+    const r2 = max(lengthSq(th), 1e-8).toVar();
+    const beta = th.sub(th.mul(thetaE * thetaE).div(r2)); // lens equation (weak field)
+    const ring = sqrt(r2).sub(thetaE).div(0.004);
+    const glow = vec3(0.35, 0.55, 0.8).mul(0.12).mul(exp(ring.mul(ring).negate()));
+    return vec4(stars(beta.add(lens)).add(glow), 1);
+  })();
 }
-void main() {
-  vec2 th = vUv * 2.0 - 1.0 - uLens;
-  float r2 = max(dot(th, th), 1e-8);
-  vec2 beta = th - uThetaE * uThetaE * th / r2;   // lens equation (weak field)
-  vec3 col = stars(beta + uLens);
-  float r = sqrt(r2);
-  col += vec3(0.35, 0.55, 0.8) * 0.12 * exp(-pow((r - uThetaE) / 0.004, 2.0));
-  gl_FragColor = vec4(col, 1.0);
-}`;
 
 class RelativityPreview implements Preview {
   scene = new THREE.Scene();
   camera = ortho();
   private res = new ResourceTracker();
-  private mat: THREE.ShaderMaterial;
   private lens = new THREE.Vector2(0.2, 0.0);
 
   constructor() {
-    this.mat = this.res.track(
-      new THREE.ShaderMaterial({
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: LENS_FRAG,
-        uniforms: { uLens: { value: this.lens }, uThetaE: { value: 0.16 } },
-        depthTest: false,
-      }),
-    );
-    const quad = new THREE.Mesh(this.res.track(new THREE.PlaneGeometry(2, 2)), this.mat);
+    const mat = this.res.track(new THREE.NodeMaterial());
+    mat.vertexNode = vec4(positionGeometry.xy, 0, 1);
+    mat.fragmentNode = lensView(uniform(this.lens), 0.16);
+    mat.depthTest = false;
+    const quad = new THREE.Mesh(this.res.track(new THREE.PlaneGeometry(2, 2)), mat);
     quad.frustumCulled = false;
     this.scene.add(quad);
   }
@@ -393,15 +392,12 @@ class QuantumPreview implements Preview {
     for (let i = 0; i + 1 < n; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
     g.setIndex(idx);
     this.phaseTex = this.res.track(colormapTexture('cyclic'));
-    const mat = this.res.track(
-      new THREE.ShaderMaterial({
-        uniforms: { uPhase: { value: this.phaseTex } },
-        vertexShader: 'attribute float phase; attribute float amp; varying float vP; varying float vA; void main(){ vP = phase; vA = amp; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'uniform sampler2D uPhase; varying float vP; varying float vA; void main(){ vec3 c = texture2D(uPhase, vec2(vP, 0.5)).rgb; gl_FragColor = vec4(c * (0.25 + 0.95 * vA), 1.0); }',
-        side: THREE.DoubleSide,
-      }),
-    );
+    const mat = this.res.track(new THREE.NodeMaterial());
+    mat.side = THREE.DoubleSide;
+    const hue: Node = texture(this.phaseTex, vec2(attribute('phase', 'float'), 0.5));
+    mat.fragmentNode = vec4(hue.rgb.mul((attribute('amp', 'float') as Node).mul(0.95).add(0.25)), 1);
     this.curve = new THREE.Mesh(g, mat);
+    this.curve.frustumCulled = false;
     this.barrier = new THREE.LineSegments(this.res.track(new THREE.BufferGeometry()), this.res.track(new THREE.LineBasicMaterial({ color: 0x8c96a3 })));
     this.scene.add(this.barrier, this.curve);
     this.drawBarrier();
@@ -424,7 +420,7 @@ class QuantumPreview implements Preview {
     const x1 = (2 + this.width / 2) * sx;
     const y0 = -0.75;
     const y1 = y0 + this.V0 * 0.55;
-    this.barrier.geometry.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, 0, x0, y1, 0, x0, y1, 0, x1, y1, 0, x1, y1, 0, x1, y0, 0, -1, y0, 0, 1, y0, 0], 3));
+    writeAttribute(this.barrier.geometry, 'position', [x0, y0, 0, x0, y1, 0, x0, y1, 0, x1, y1, 0, x1, y1, 0, x1, y0, 0, -1, y0, 0, 1, y0, 0], 3);
   }
 
   update(dt: number, _t: number, pointer: { x: number; y: number } | null): void {
@@ -474,16 +470,18 @@ class StringsPreview implements Preview {
   camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   private res = new ResourceTracker();
   private loop: StringLoop = { m: 1, n: 1, psi: 1.1 };
-  private line: THREE.LineLoop;
+  /** The loop as a line that ends on its first point again (WebGPURenderer has no LineLoop). */
+  private line: THREE.Line;
   private n = 480;
   private time = 0;
   private tilt = 0.5;
 
   constructor() {
     const g = this.res.track(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.n * 3), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.n * 3), 3));
-    this.line = new THREE.LineLoop(g, this.res.track(new THREE.LineBasicMaterial({ vertexColors: true })));
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((this.n + 1) * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array((this.n + 1) * 3), 3));
+    this.line = new THREE.Line(g, this.res.track(new THREE.LineBasicMaterial({ vertexColors: true })));
+    this.line.frustumCulled = false;
     this.scene.add(this.line);
     this.placeCamera();
   }
@@ -505,8 +503,8 @@ class StringsPreview implements Preview {
     const c = new THREE.Color();
     const X: [number, number, number] = [0, 0, 0];
     const V: [number, number, number] = [0, 0, 0];
-    for (let i = 0; i < this.n; i++) {
-      const s = (i / this.n) * Math.PI * 2;
+    for (let i = 0; i <= this.n; i++) {
+      const s = ((i % this.n) / this.n) * Math.PI * 2;
       stringPosition(this.loop, this.time, s, X);
       stringVelocity(this.loop, this.time, s, V);
       pos.setXYZ(i, X[0] * 1.6, X[1] * 1.6, X[2] * 1.6);

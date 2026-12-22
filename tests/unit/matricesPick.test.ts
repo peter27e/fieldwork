@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { pick, handleRadius, type PickScene } from '../../src/modes/matrices/pick';
 import { identity3, type Mat3 } from '../../src/physics/matrices/mat3';
 import type { MObject } from '../../src/modes/matrices/sim/model';

@@ -17,7 +17,7 @@ The player is a curious student who knows calculus and some mechanics and is tea
 
 ## Tech
 
-- TypeScript (strict), Vite, Three.js, custom GLSL on WebGL2, KaTeX for formulas, Vitest for physics tests, Playwright for screenshots. Use current stable versions.
+- TypeScript (strict), Vite, Three.js on WebGPU with shaders in TSL (no WebGL2 fallback), KaTeX for formulas, Vitest for physics tests, Playwright for screenshots. Use current stable versions.
 - It must run in a normal browser on both a MacBook Air M3 and a Linux desktop with an RTX 4080. No backend, no accounts, works offline after install.
 - Target 60 fps at 2560 × 1440 on the MacBook. Cap the device pixel ratio, scale sim resolution automatically, and offer a quality setting that uses the bigger GPU.
 - Layers:

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Region } from '../physics/core/region';
 
 const UP = new THREE.Vector3(0, 1, 0);

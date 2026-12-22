@@ -1,21 +1,17 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { If, Loop, abs, cos, cross, dot, float, int, max, mod, normalize, sin, sqrt, texture, uint, uniform, uniformArray, vec4 } from 'three/tsl';
 import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources, ParticleState } from '../physics/vectors/types';
-import { FIELD_GLSL, createFieldUniforms, packFieldUniforms, type FieldUniforms } from './fieldsGLSL';
-import {
-  ComputePass,
-  DOT_FRAGMENT,
-  HASH_GLSL,
-  LUT_GLSL,
-  computeMaterial,
-  createFloatDataTexture,
-  createFloatTarget,
-  greyRampTexture,
-  readRows,
-} from './gpgpu';
+import { setDotCount, softDotMaterial, softDotMesh } from '../render/dots';
+import { createFieldUniforms, fieldB, fieldE, packFieldUniforms, type FieldUniforms } from './fieldsTSL';
+import { ComputeKernel, Vec4Buffer, greyRampTexture, hashU32, lutColor, rand01 } from './gpgpu';
+
+/** A TSL node of any type (see gpgpu.ts). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyNode = any;
 
 export const MAX_SWARM_GUNS = 4;
-/** Boris substeps done inside one draw call; step(n) issues ⌈n / MAX_SUBSTEPS⌉ passes. */
+/** Boris substeps done inside one compute pass; step(n) issues ⌈n / MAX_SUBSTEPS⌉ passes. */
 export const MAX_SUBSTEPS = 64;
 
 export interface SwarmGun {
@@ -30,7 +26,7 @@ export interface SwarmGun {
 }
 
 export interface GpuSwarmOptions {
-  /** Texture side; the swarm has side² particle slots. */
+  /** The swarm has side² particle slots. */
   side: number;
   /** Maximum particle age = emission cycle length, in natural time units. */
   maxAge?: number;
@@ -51,233 +47,88 @@ export interface SwarmParticle {
   qm: number;
 }
 
+/**
+ * Largest |component| of u = γ·v a particle may reach (natural units, c ~ 1); past it the particle is
+ * removed. It stops a diverging particle while its numbers are still finite: |u|² ≤ 3·10³⁰ is far below
+ * the float32 maximum 3.4·10³⁸. The check must come before an overflow, because WGSL lets a compiler assume
+ * that NaN and infinity never occur (§15.7), so testing for them afterwards may be optimised away.
+ */
+const U_MAX = 1e15;
+
 // Boris kick and drift: the same scheme as physics/vectors/boris.ts (contract), in float32.
-const BORIS_GLSL = /* glsl */ `
-float gammaOf(vec3 u) {
-  return sqrt(1.0 + dot(u, u) * fwInvC2);
+
+const gammaOf = (u: AnyNode, f: FieldUniforms): AnyNode => sqrt(dot(u, u).mul(f.invC2).add(1));
+
+/** Half E kick, magnetic rotation with γ of the half-kicked u, half E kick. */
+function borisKick(u: AnyNode, x: AnyNode, qm: AnyNode, dt: AnyNode, f: FieldUniforms): AnyNode {
+  const E: AnyNode = fieldE(x, f).toVar();
+  const B: AnyNode = fieldB(x, f).toVar();
+  const h: AnyNode = float(0.5).mul(qm).mul(dt).toVar();
+  const um: AnyNode = u.add(h.mul(E)).toVar();
+  const t: AnyNode = h.div(gammaOf(um, f)).mul(B).toVar();
+  const s: AnyNode = float(2).div(dot(t, t).add(1)).mul(t).toVar();
+  const up: AnyNode = um.add(cross(um, t)).toVar();
+  return um.add(cross(up, s)).add(h.mul(E));
 }
 
-// Half E kick, magnetic rotation with γ of the half-kicked u, half E kick.
-vec3 borisKick(vec3 u, vec3 p, float qm, float dt) {
-  vec3 E = fieldE(p);
-  vec3 B = fieldB(p);
-  float h = 0.5 * qm * dt;
-  vec3 um = u + h * E;
-  vec3 t = (h / gammaOf(um)) * B;
-  vec3 s = (2.0 / (1.0 + dot(t, t))) * t;
-  vec3 up = um + cross(um, t);
-  return um + cross(up, s) + h * E;
-}
-`;
-
-const STEP_FRAGMENT = /* glsl */ `
-precision highp float;
-precision highp int;
-${FIELD_GLSL}
-${HASH_GLSL}
-${BORIS_GLSL}
-#define MAX_GUNS ${MAX_SWARM_GUNS}
-#define MAX_SUBSTEPS ${MAX_SUBSTEPS}
-uniform highp sampler2D uPosTex; // xyz position, w = age (< 0: dead or not yet born)
-uniform highp sampler2D uVelTex; // xyz proper velocity u = γ·v, w = q/m
-uniform int uSide;
-uniform int uSteps;
-uniform float uDt;
-uniform float uTimeMod;   // simulation time modulo uCycle at the start of this pass
-uniform int uCycleIndex;  // ⌊simulation time / uCycle⌋ at the start of this pass
-uniform float uCycle;
-uniform float uBounds;
-uniform int uGunCount;
-uniform vec4 uGunPos[MAX_GUNS]; // xyz, w = 1 − cos(spread)
-uniform vec4 uGunDir[MAX_GUNS]; // unit direction, w = |u| = γ·β·c
-uniform vec4 uGunE1[MAX_GUNS];  // unit vector ⊥ dir, w = q/m
-uniform vec4 uGunE2[MAX_GUNS];  // dir × e1
-layout(location = 0) out vec4 outPos;
-layout(location = 1) out vec4 outVel;
-
-void main() {
-  ivec2 tc = ivec2(gl_FragCoord.xy);
-  int slot = tc.y * uSide + tc.x;
-  vec4 P = texelFetch(uPosTex, tc, 0);
-  vec4 V = texelFetch(uVelTex, tc, 0);
-  vec3 x = P.xyz;
-  float age = P.w;
-  vec3 u = V.xyz;
-  float qm = V.w;
-
-  // Emission schedule, see emission.ts.
-  int g = 0;
-  float phase = 0.0;
-  if (uGunCount > 0) {
-    g = slot % uGunCount;
-    int n = (uSide * uSide - g + uGunCount - 1) / uGunCount;
-    phase = (float(slot / uGunCount) + 0.5) / float(n) * uCycle;
-  }
-
-  for (int j = 0; j < MAX_SUBSTEPS; ++j) {
-    if (j >= uSteps) break;
-    if (uDt > 0.0) {
-      if (uGunCount > 0) {
-        float t0 = uTimeMod + float(j) * uDt;
-        float wait = mod(phase - t0, uCycle);
-        if (wait < uDt) {
-          int cycle = uCycleIndex + int(floor((t0 + wait) / uCycle));
-          uint seed = fwHash(uint(slot) ^ fwHash(uint(cycle) * 2654435769u));
-          float omc = fwRand(seed) * uGunPos[g].w; // 1 − cos θ, uniform in solid angle
-          float sinT = sqrt(max(omc * (2.0 - omc), 0.0));
-          float ph = 6.283185307179586 * fwRand(seed);
-          // GLSL ES 3.00 leaves sin/cos precision implementation-defined; normalising keeps |u| = γβc whatever it is.
-          vec3 d = normalize((1.0 - omc) * uGunDir[g].xyz + sinT * (cos(ph) * uGunE1[g].xyz + sin(ph) * uGunE2[g].xyz));
-          x = uGunPos[g].xyz;
-          qm = uGunE1[g].w;
-          u = borisKick(uGunDir[g].w * d, x, qm, -0.5 * uDt); // u(t) → u(t − dt/2)
-          age = 0.0;
-        }
-      }
-      if (age >= 0.0) {
-        u = borisKick(u, x, qm, uDt);
-        x += (uDt / gammaOf(u)) * u;
-        age += uDt;
-      }
-    } else if (age >= 0.0) {
-      // dt < 0: drift then kick, the exact inverse of a forward step. No births.
-      x += (uDt / gammaOf(u)) * u;
-      u = borisKick(u, x, qm, uDt);
-      age = max(age + uDt, 0.0);
-    }
-    if (age >= 0.0) {
-      vec3 ax = abs(x);
-      // The slack keeps round-off in the summed age from killing a particle one step before its rebirth.
-      bool gone = max(ax.x, max(ax.y, ax.z)) > uBounds || age > uCycle + 1.5 * abs(uDt);
-      if (gone || !(dot(u, u) < 1e30)) age = -1.0;
-    }
-  }
-  outPos = vec4(x, age);
-  outVel = vec4(u, qm);
-}
-`;
-
-const LOAD_FRAGMENT = /* glsl */ `
-precision highp float;
-uniform highp sampler2D uPosData;
-uniform highp sampler2D uVelData;
-layout(location = 0) out vec4 outPos;
-layout(location = 1) out vec4 outVel;
-void main() {
-  ivec2 tc = ivec2(gl_FragCoord.xy);
-  outPos = texelFetch(uPosData, tc, 0);
-  outVel = texelFetch(uVelData, tc, 0);
-}
-`;
-
-const POINTS_VERTEX = /* glsl */ `
-uniform highp sampler2D uPosTex;
-uniform highp sampler2D uVelTex;
-uniform sampler2D uColormap;
-uniform int uSide;
-uniform float fwInvC2;
-uniform vec2 uBetaRange;
-uniform float uPointSize;
-uniform float uPixelRatio;
-out vec3 vColor;
-${LUT_GLSL}
-void main() {
-  ivec2 tc = ivec2(gl_VertexID % uSide, gl_VertexID / uSide);
-  vec4 P = texelFetch(uPosTex, tc, 0);
-  vColor = vec3(0.0);
-  if (P.w < 0.0) {
-    gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // outside the clip volume
-    gl_PointSize = 1.0;
-    return;
-  }
-  vec3 u = texelFetch(uVelTex, tc, 0).xyz;
-  float w = dot(u, u) * fwInvC2;
-  float beta = sqrt(w / (1.0 + w)); // |v|/c = |u|/(γ·c)
-  vColor = fwLut(uColormap, (beta - uBetaRange.x) / max(uBetaRange.y - uBetaRange.x, 1e-6));
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(P.xyz, 1.0);
-  gl_PointSize = uPointSize * uPixelRatio;
-}
-`;
+const vec4s = (): THREE.Vector4[] => Array.from({ length: MAX_SWARM_GUNS }, () => new THREE.Vector4());
 
 /**
  * Thousands of charged test particles under the Lorentz force, pushed on the GPU with the
- * relativistic Boris scheme (float32). State lives in two ping-pong RGBA32F targets with two
- * attachments each: (position, age) and (u, q/m). step(n) runs up to MAX_SUBSTEPS substeps per
- * draw call, entirely on the GPU; births follow the deterministic schedule in emission.ts.
+ * relativistic Boris scheme (float32). State lives in two storage buffers updated in place:
+ * (position, age) and (u, q/m); age < 0 marks a slot that is dead or not yet born. step(n) runs up to
+ * MAX_SUBSTEPS substeps per compute pass, entirely on the GPU; births follow the deterministic
+ * schedule in emission.ts.
  */
 export class GpuSwarm {
-  readonly points: THREE.Points;
-  private renderer: THREE.WebGLRenderer;
+  readonly points: THREE.Mesh;
+  private renderer: THREE.WebGPURenderer;
   private baseSide: number;
   private _side: number;
-  private targets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
-  private current = 0;
-  private pass = new ComputePass();
+  private pos!: Vec4Buffer;
+  private vel!: Vec4Buffer;
+  private kernel!: ComputeKernel;
   private fields: FieldUniforms = createFieldUniforms();
-  private stepUniforms: Record<string, THREE.IUniform>;
-  private renderUniforms: Record<string, THREE.IUniform>;
-  private stepMat: THREE.ShaderMaterial;
-  private loadMat: THREE.ShaderMaterial;
-  private pointsMat: THREE.ShaderMaterial;
+  private gunPos = vec4s(); // xyz, w = 1 − cos(spread)
+  private gunDir = vec4s(); // unit direction, w = |u| = γ·β·c
+  private gunE1 = vec4s(); // unit vector ⊥ dir, w = q/m
+  private gunE2 = vec4s(); // dir × e1
+  private gunNodes = {
+    pos: uniformArray(this.gunPos, 'vec4'),
+    dir: uniformArray(this.gunDir, 'vec4'),
+    e1: uniformArray(this.gunE1, 'vec4'),
+    e2: uniformArray(this.gunE2, 'vec4'),
+  };
+  private u = {
+    steps: uniform(0, 'int'),
+    dt: uniform(0),
+    /** Simulation time modulo the cycle, and ⌊time / cycle⌋, at the start of a pass. */
+    timeMod: uniform(0),
+    cycleIndex: uniform(0, 'int'),
+    cycle: uniform(200),
+    bounds: uniform(12),
+    gunCount: uniform(0, 'int'),
+    betaRange: uniform(new THREE.Vector2(0, 1)),
+    pointSize: uniform(2.5),
+    intensity: uniform(1),
+  };
+  private colormap: THREE.TextureNode;
   private fallbackLut: THREE.DataTexture | null = null;
   private guns: SwarmGun[] = [];
   private c = 1;
   private _time = 0;
   private cycle: number;
 
-  constructor(renderer: THREE.WebGLRenderer, opts: GpuSwarmOptions) {
+  constructor(renderer: THREE.WebGPURenderer, opts: GpuSwarmOptions) {
     this.renderer = renderer;
     this.baseSide = Math.max(1, Math.round(opts.side));
     this._side = this.baseSide;
     this.cycle = opts.maxAge ?? 200;
-    const vec4s = (): Float32Array => new Float32Array(MAX_SWARM_GUNS * 4);
-    this.stepUniforms = {
-      ...this.fields,
-      uPosTex: { value: null },
-      uVelTex: { value: null },
-      uSide: { value: this._side },
-      uSteps: { value: 0 },
-      uDt: { value: 0 },
-      uTimeMod: { value: 0 },
-      uCycleIndex: { value: 0 },
-      uCycle: { value: this.cycle },
-      uBounds: { value: opts.bounds ?? 12 },
-      uGunCount: { value: 0 },
-      uGunPos: { value: vec4s() },
-      uGunDir: { value: vec4s() },
-      uGunE1: { value: vec4s() },
-      uGunE2: { value: vec4s() },
-    };
-    this.stepMat = computeMaterial(STEP_FRAGMENT, this.stepUniforms);
-    this.loadMat = computeMaterial(LOAD_FRAGMENT, { uPosData: { value: null }, uVelData: { value: null } });
-
-    this.renderUniforms = {
-      fwInvC2: this.fields.fwInvC2,
-      uPosTex: { value: null },
-      uVelTex: { value: null },
-      uColormap: { value: null },
-      uSide: this.stepUniforms.uSide!,
-      uBetaRange: { value: new THREE.Vector2(0, 1) },
-      uPointSize: { value: opts.pointSize ?? 2.5 },
-      uPixelRatio: { value: 1 },
-      uIntensity: { value: 1 },
-    };
-    this.setColormap(opts.colormap ?? null);
-    this.pointsMat = new THREE.ShaderMaterial({
-      vertexShader: POINTS_VERTEX,
-      fragmentShader: DOT_FRAGMENT,
-      uniforms: this.renderUniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.points = new THREE.Points(this.slotGeometry(), this.pointsMat);
-    this.points.frustumCulled = false;
-    this.points.raycast = () => {};
-    this.points.onBeforeRender = (r) => {
-      this.renderUniforms.uPixelRatio!.value = r.getPixelRatio();
-    };
-    this.targets = this.allocate();
+    this.u.cycle.value = this.cycle;
+    this.u.bounds.value = opts.bounds ?? 12;
+    this.u.pointSize.value = opts.pointSize ?? 2.5;
+    this.colormap = texture(opts.colormap ?? this.fallback());
+    this.points = softDotMesh(this.count, this.build());
     this.reset();
   }
 
@@ -310,30 +161,29 @@ export class GpuSwarm {
   /** Emission cycle = maximum age, natural time units. */
   setMaxAge(maxAge: number): void {
     this.cycle = Math.max(maxAge, 1e-6);
-    this.stepUniforms.uCycle!.value = this.cycle;
+    this.u.cycle.value = this.cycle;
   }
 
   setBounds(bounds: number): void {
-    this.stepUniforms.uBounds!.value = bounds;
+    this.u.bounds.value = bounds;
   }
 
   /** Colour-map range in β = |v|/c. */
   setBetaRange(min: number, max: number): void {
-    (this.renderUniforms.uBetaRange!.value as THREE.Vector2).set(min, max);
+    this.u.betaRange.value.set(min, max);
   }
 
   setPointSize(px: number): void {
-    this.renderUniforms.uPointSize!.value = px;
+    this.u.pointSize.value = px;
   }
 
   setIntensity(x: number): void {
-    this.renderUniforms.uIntensity!.value = x;
+    this.u.intensity.value = x;
   }
 
   /** Speed colour map (caller-owned), or null for the built-in grey ramp. */
   setColormap(tex: THREE.Texture | null): void {
-    if (!tex && !this.fallbackLut) this.fallbackLut = greyRampTexture();
-    this.renderUniforms.uColormap!.value = tex ?? this.fallbackLut;
+    this.colormap.value = tex ?? this.fallback();
   }
 
   /**
@@ -343,23 +193,17 @@ export class GpuSwarm {
   step(nSteps: number, dt: number): void {
     let left = Math.max(0, Math.floor(nSteps));
     if (left === 0 || dt === 0) return;
-    const u = this.stepUniforms;
-    u.uDt!.value = dt;
+    const u = this.u;
+    u.dt.value = dt;
     while (left > 0) {
       const n = Math.min(left, MAX_SUBSTEPS);
-      const src = this.targets[this.current];
-      const dst = this.targets[1 - this.current];
-      u.uSteps!.value = n;
-      u.uTimeMod!.value = ((this._time % this.cycle) + this.cycle) % this.cycle;
-      u.uCycleIndex!.value = Math.floor(this._time / this.cycle);
-      u.uPosTex!.value = src.textures[0];
-      u.uVelTex!.value = src.textures[1];
-      this.pass.run(this.renderer, this.stepMat, dst);
-      this.current = 1 - this.current;
+      u.steps.value = n;
+      u.timeMod.value = ((this._time % this.cycle) + this.cycle) % this.cycle;
+      u.cycleIndex.value = Math.floor(this._time / this.cycle);
+      this.kernel.run(this.renderer);
       this._time += n * dt;
       left -= n;
     }
-    this.bindRenderTextures();
   }
 
   /** All slots dead; emission restarts at time 0. */
@@ -392,17 +236,12 @@ export class GpuSwarm {
 
   /** Read back `count` slots starting at `offset` (asynchronous, no pipeline stall). */
   async read(count: number, offset = 0): Promise<SwarmParticle[]> {
-    const side = this._side;
     const first = Math.max(0, Math.min(offset, this.count - 1));
-    const last = Math.min(this.count - 1, first + Math.max(1, count) - 1);
-    const y0 = Math.floor(first / side);
-    const rows = Math.floor(last / side) - y0 + 1;
-    const target = this.targets[this.current];
-    const pos = await readRows(this.renderer, target, 0, y0, rows);
-    const vel = await readRows(this.renderer, target, 1, y0, rows);
+    const n = Math.min(this.count - first, Math.max(1, count));
+    // Both copies are queued before the first await, so they belong to the same step and survive a dispose().
+    const [pos, vel] = await Promise.all([this.pos.read(this.renderer, first, n), this.vel.read(this.renderer, first, n)]);
     const out: SwarmParticle[] = [];
-    for (let i = first; i <= last; i++) {
-      const j = (i - y0 * side) * 4;
+    for (let j = 0; j < 4 * n; j += 4) {
       const age = pos[j + 3]!;
       out.push({
         pos: [pos[j]!, pos[j + 1]!, pos[j + 2]!],
@@ -420,67 +259,127 @@ export class GpuSwarm {
     const side = Math.min(1024, Math.max(8, Math.round(this.baseSide * Math.sqrt(Math.max(simScale, 0.01)))));
     if (side === this._side) return;
     this._side = side;
-    this.stepUniforms.uSide!.value = side;
-    for (const t of this.targets) t.dispose();
-    this.targets = this.allocate();
-    this.points.geometry.dispose();
-    this.points.geometry = this.slotGeometry();
+    this.release();
+    this.points.material = this.build();
+    setDotCount(this.points, this.count);
     this.reset();
   }
 
   dispose(): void {
-    for (const t of this.targets) t.dispose();
-    this.pass.dispose();
-    this.stepMat.dispose();
-    this.loadMat.dispose();
-    this.pointsMat.dispose();
+    this.release();
     this.points.geometry.dispose();
     this.fallbackLut?.dispose();
     this.fallbackLut = null;
     this.points.removeFromParent();
   }
 
-  private allocate(): [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] {
-    this.current = 0;
-    return [createFloatTarget(this._side, this._side, 2), createFloatTarget(this._side, this._side, 2)];
+  private fallback(): THREE.DataTexture {
+    return (this.fallbackLut ??= greyRampTexture());
   }
 
-  /** One vertex per slot; the vertex shader fetches its state by gl_VertexID. */
-  private slotGeometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count), 1));
-    // Fixed bounds: the real positions live in a texture (three needs a sphere for sorting).
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e3);
-    return g;
+  private release(): void {
+    this.pos.dispose();
+    this.vel.dispose();
+    this.kernel.dispose();
+    (this.points.material as THREE.Material).dispose();
+  }
+
+  /** Buffers, step kernel and dot material for the current number of slots. */
+  private build(): THREE.NodeMaterial {
+    this.pos = new Vec4Buffer(this.count);
+    this.vel = new Vec4Buffer(this.count);
+    this.kernel = new ComputeKernel(this.count, (i) => this.stepBody(i));
+    const P: AnyNode = this.pos.node.toAttribute();
+    const V: AnyNode = this.vel.node.toAttribute();
+    const w = dot(V.xyz, V.xyz).mul(this.fields.invC2);
+    const beta = sqrt(w.div(w.add(1))); // |v|/c = |u|/(γ·c)
+    const range: AnyNode = this.u.betaRange;
+    return softDotMaterial({
+      position: P.xyz,
+      visible: P.w.greaterThanEqual(0),
+      color: lutColor(this.colormap, beta.sub(range.x).div(max(range.y.sub(range.x), 1e-6))),
+      size: this.u.pointSize,
+      intensity: this.u.intensity,
+    });
+  }
+
+  /** One pass of `steps` Boris steps for slot i. */
+  private stepBody(i: AnyNode): void {
+    const f = this.fields;
+    const u = this.u as unknown as Record<string, AnyNode>;
+    const guns = this.gunNodes as unknown as Record<'pos' | 'dir' | 'e1' | 'e2', AnyNode>;
+    const P: AnyNode = this.pos.node.element(i);
+    const V: AnyNode = this.vel.node.element(i);
+    const x: AnyNode = P.xyz.toVar();
+    const age: AnyNode = P.w.toVar();
+    const v: AnyNode = V.xyz.toVar();
+    const qm: AnyNode = V.w.toVar();
+    const slot: AnyNode = int(i).toVar();
+
+    // Emission schedule, see emission.ts.
+    const g: AnyNode = int(0).toVar();
+    const phase: AnyNode = float(0).toVar();
+    If(u.gunCount!.greaterThan(0), () => {
+      g.assign(slot.mod(u.gunCount));
+      const n = int(this.count).sub(g).add(u.gunCount).sub(1).div(u.gunCount);
+      phase.assign(float(slot.div(u.gunCount)).add(0.5).div(float(n)).mul(u.cycle));
+    });
+
+    Loop({ start: int(0), end: u.steps, type: 'int', condition: '<' }, ({ i: j }: { i: AnyNode }) => {
+      If(u.dt!.greaterThan(0), () => {
+        If(u.gunCount!.greaterThan(0), () => {
+          const t0: AnyNode = u.timeMod!.add(float(j).mul(u.dt)).toVar();
+          const wait: AnyNode = mod(phase.sub(t0), u.cycle).toVar();
+          If(wait.lessThan(u.dt), () => {
+            const cycle = u.cycleIndex!.add(int(t0.add(wait).div(u.cycle).floor()));
+            const seed: AnyNode = hashU32(uint(slot).bitXor(hashU32(uint(cycle).mul(uint(2654435769))))).toVar();
+            const omc: AnyNode = rand01(seed).mul(guns.pos.element(g).w).toVar(); // 1 − cos θ, uniform in solid angle
+            const sinT: AnyNode = sqrt(max(omc.mul(float(2).sub(omc)), 0)).toVar();
+            // WGSL specifies sin and cos on [−π, π] only (absolute error ≤ 2⁻¹¹); normalising keeps |u| = γ·β·c.
+            const ph: AnyNode = rand01(seed).sub(0.5).mul(2 * Math.PI).toVar();
+            const side = cos(ph).mul(guns.e1.element(g).xyz).add(sin(ph).mul(guns.e2.element(g).xyz));
+            const d: AnyNode = normalize(float(1).sub(omc).mul(guns.dir.element(g).xyz).add(sinT.mul(side))).toVar();
+            x.assign(guns.pos.element(g).xyz);
+            qm.assign(guns.e1.element(g).w);
+            v.assign(borisKick(guns.dir.element(g).w.mul(d).toVar(), x, qm, u.dt!.mul(-0.5), f)); // u(t) → u(t − dt/2)
+            age.assign(0);
+          });
+        });
+        If(age.greaterThanEqual(0), () => {
+          v.assign(borisKick(v, x, qm, u.dt, f));
+          x.addAssign(u.dt!.div(gammaOf(v, f)).mul(v));
+          age.addAssign(u.dt);
+        });
+      }).ElseIf(age.greaterThanEqual(0), () => {
+        // dt < 0: drift then kick, the exact inverse of a forward step. No births.
+        x.addAssign(u.dt!.div(gammaOf(v, f)).mul(v));
+        v.assign(borisKick(v, x, qm, u.dt, f));
+        age.assign(max(age.add(u.dt), 0));
+      });
+      If(age.greaterThanEqual(0), () => {
+        const ax: AnyNode = abs(x).toVar();
+        const au: AnyNode = abs(v).toVar();
+        // The slack keeps round-off in the summed age from killing a particle one step before its rebirth.
+        const gone = max(ax.x, max(ax.y, ax.z))
+          .greaterThan(u.bounds)
+          .or(age.greaterThan(u.cycle!.add(abs(u.dt).mul(1.5))))
+          .or(max(au.x, max(au.y, au.z)).greaterThan(U_MAX));
+        If(gone, () => {
+          age.assign(-1);
+        });
+      });
+    });
+    P.assign(vec4(x, age));
+    V.assign(vec4(v, qm));
   }
 
   private upload(pos: Float32Array, vel: Float32Array): void {
-    const side = this._side;
-    const pt = createFloatDataTexture(pos, side, side);
-    const vt = createFloatDataTexture(vel, side, side);
-    this.loadMat.uniforms.uPosData!.value = pt;
-    this.loadMat.uniforms.uVelData!.value = vt;
-    this.pass.run(this.renderer, this.loadMat, this.targets[this.current]);
-    this.loadMat.uniforms.uPosData!.value = null;
-    this.loadMat.uniforms.uVelData!.value = null;
-    pt.dispose();
-    vt.dispose();
+    this.pos.upload(pos);
+    this.vel.upload(vel);
     this._time = 0;
-    this.bindRenderTextures();
-  }
-
-  private bindRenderTextures(): void {
-    const t = this.targets[this.current];
-    this.renderUniforms.uPosTex!.value = t.textures[0];
-    this.renderUniforms.uVelTex!.value = t.textures[1];
   }
 
   private packGuns(): void {
-    const u = this.stepUniforms;
-    const P = u.uGunPos!.value as Float32Array;
-    const D = u.uGunDir!.value as Float32Array;
-    const E1 = u.uGunE1!.value as Float32Array;
-    const E2 = u.uGunE2!.value as Float32Array;
     this.guns.forEach((g, i) => {
       const len = Math.hypot(g.dir[0], g.dir[1], g.dir[2]) || 1;
       const d: Vec3 = [g.dir[0] / len, g.dir[1] / len, g.dir[2] / len];
@@ -493,11 +392,11 @@ export class GpuSwarm {
       const beta = Math.min(Math.max(g.speed, 0), 1 - 1e-9);
       const uMag = (beta * this.c) / Math.sqrt(1 - beta * beta); // γ·β·c
       const s = Math.sin(Math.max(g.spread, 0) / 2);
-      P.set([g.pos[0], g.pos[1], g.pos[2], 2 * s * s], i * 4); // 1 − cos(spread) without cancellation
-      D.set([d[0], d[1], d[2], uMag], i * 4);
-      E1.set([e1[0], e1[1], e1[2], g.q / g.m], i * 4);
-      E2.set([e2[0], e2[1], e2[2], 0], i * 4);
+      this.gunPos[i]!.set(g.pos[0], g.pos[1], g.pos[2], 2 * s * s); // 1 − cos(spread) without cancellation
+      this.gunDir[i]!.set(d[0], d[1], d[2], uMag);
+      this.gunE1[i]!.set(e1[0], e1[1], e1[2], g.q / g.m);
+      this.gunE2[i]!.set(e2[0], e2[1], e2[2], 0);
     });
-    u.uGunCount!.value = this.guns.length;
+    this.u.gunCount.value = this.guns.length;
   }
 }

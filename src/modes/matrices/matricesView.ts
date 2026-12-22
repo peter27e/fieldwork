@@ -7,13 +7,15 @@
  * one group whose matrix is the map, so no shader has to know about it. Arrows are placed by their end
  * points instead, so their heads stay round.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Region } from '../../physics/core/region';
 import type { Vec3 } from '../../physics/core/vec3';
 import { column, identity3, mulVec3, type Mat3 } from '../../physics/matrices/mat3';
 import { fmt } from '../../physics/core/format';
 import { ResourceTracker } from '../../app/resources';
 import { makeFloorGrid } from '../../render/floorGrid';
+import { writeAttribute } from '../../render/buffers';
+import { Dots } from '../../render/dots';
 import { FatLines } from '../../render/lines';
 import { LabelLayer } from '../../render/labels';
 import { colormapLUT, sampleColormap } from '../../render/colormapTexture';
@@ -179,8 +181,10 @@ export class MatricesView {
   private targetLines = new FatLines({ width: 2.2, dashed: true, dashSize: 0.09, gapSize: 0.06 });
   private markSource: Arrow;
   private markImage: Arrow;
-  private points: THREE.Points;
+  private points: Dots;
   private streaks: THREE.LineSegments;
+  /** What `syncParticles` hands to the GPU each frame: dots, and a fading streak behind each. */
+  private flowData = { pos: new Float32Array(0), color: new Float32Array(0), streakPos: new Float32Array(0), streakColor: new Float32Array(0) };
   private objects = new Map<string, ObjectVisual>();
 
   private latticeKind: Lattice | null = null;
@@ -194,7 +198,6 @@ export class MatricesView {
   private synced = { revision: -1, epoch: -1, step: -1 };
   private width = 1;
   private height = 1;
-  private px = { w: 1, h: 1, dpr: 1 };
 
   constructor(ctx: { overlay: HTMLElement }, region: Readonly<Region>) {
     this.L = region.halfSize;
@@ -236,16 +239,13 @@ export class MatricesView {
     this.basisGhost.forEach((a, j) => a.set(origin, new THREE.Vector3(+(j === 0), +(j === 1), +(j === 2))));
 
     // drawn after the opaque scene; additive, so their order among themselves does not matter
-    this.points = new THREE.Points(
-      this.res.track(new THREE.BufferGeometry()),
-      this.res.track(new THREE.PointsMaterial({ size: 0.16, map: this.dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })),
-    );
+    this.points = this.res.track(new Dots({ size: 0.16, attenuate: true, map: this.dot, vertexColors: true, additive: true }));
     this.streaks = new THREE.LineSegments(
       this.res.track(new THREE.BufferGeometry()),
       this.res.track(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })),
     );
-    this.points.frustumCulled = this.streaks.frustumCulled = false;
-    this.root.add(this.streaks, this.points);
+    this.streaks.frustumCulled = false;
+    this.root.add(this.streaks, this.points.object);
   }
 
   private allLines(): FatLines[] {
@@ -356,7 +356,6 @@ export class MatricesView {
       l.material.userData.base = opacity;
       l.material.userData.width = width;
       l.set(positions, colors);
-      l.setResolution(this.px.w, this.px.h, this.px.dpr);
       parent.add(l.object);
       if (parent === image) vis.lines.push(l);
       vis.disposables.push(l);
@@ -395,18 +394,14 @@ export class MatricesView {
       lines(1, GREAT_CIRCLES, plain(GREAT_CIRCLES, SOURCE_COLOR), ghost, 0.8);
     } else {
       const local = cloudPoints({ ...o, center: [0, 0, 0] });
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(local, 3));
-      const pts = (color: string, size: number, opacity: number): THREE.Points => {
-        const m = new THREE.PointsMaterial({ color, size, map: this.dot, transparent: true, opacity, depthWrite: false });
-        m.userData.base = opacity;
-        vis.disposables.push(m);
-        return new THREE.Points(geo, m);
+      const pts = (color: string, size: number, opacity: number): THREE.Mesh => {
+        const d = new Dots({ size, attenuate: true, color, map: this.dot, transparent: true, opacity });
+        d.material.userData.base = opacity;
+        d.set(local);
+        vis.disposables.push(d);
+        return d.object;
       };
-      vis.disposables.push(geo);
-      const p = pts(CLOUD_COLOR, 0.16, 0.95);
-      p.frustumCulled = false;
-      image.add(p);
+      image.add(pts(CLOUD_COLOR, 0.16, 0.95));
       ghost.add(pts(SOURCE_COLOR, 0.09, 0.5));
     }
     this.mapped.add(image);
@@ -522,34 +517,20 @@ export class MatricesView {
 
   // ------------------------------------------------------------------ flow particles
   private syncParticles(sim: MatricesSim, on: boolean): void {
-    this.points.visible = this.streaks.visible = on;
+    this.points.object.visible = this.streaks.visible = on;
     if (!on) return;
     const x = sim.positions;
     const total = sim.stopAt.length;
-    const geo = this.points.geometry;
-    const sgeo = this.streaks.geometry;
-    if (geo.getAttribute('position')?.count !== total) {
-      for (const [g, n] of [[geo, total], [sgeo, 2 * total]] as const) {
-        g.dispose();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n), 3).setUsage(THREE.DynamicDrawUsage));
-        g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * n), 3).setUsage(THREE.DynamicDrawUsage));
-      }
-    }
     const n = Math.floor(total * Math.min(1, this.detail.drawFraction));
-    geo.setDrawRange(0, n);
-    sgeo.setDrawRange(0, 2 * n);
+    if (this.flowData.pos.length !== 3 * n) {
+      const floats = (k: number) => new Float32Array(3 * k);
+      this.flowData = { pos: floats(n), color: floats(n), streakPos: floats(2 * n), streakColor: floats(2 * n) };
+    }
     const A = sim.matrix();
     this.speedMax = niceCeil(sim.analysis().svd.sigma[0] * this.L);
     const lut = linearLUT();
     const last = lut.length / 3 - 1;
-    const p = geo.getAttribute('position') as THREE.BufferAttribute;
-    const c = geo.getAttribute('color') as THREE.BufferAttribute;
-    const sp = sgeo.getAttribute('position') as THREE.BufferAttribute;
-    const sc = sgeo.getAttribute('color') as THREE.BufferAttribute;
-    const pa = p.array as Float32Array;
-    const ca = c.array as Float32Array;
-    const spa = sp.array as Float32Array;
-    const sca = sc.array as Float32Array;
+    const { pos: pa, color: ca, streakPos: spa, streakColor: sca } = this.flowData;
     for (let i = 0; i < n; i++) {
       const k = 3 * i;
       const a = x[k]!;
@@ -584,7 +565,11 @@ export class MatricesView {
       sca[q + 2] = ca[k + 2]!;
       sca[q + 3] = sca[q + 4] = sca[q + 5] = 0;
     }
-    p.needsUpdate = c.needsUpdate = sp.needsUpdate = sc.needsUpdate = true;
+    this.points.set(pa, ca);
+    const streaks = this.streaks.geometry;
+    writeAttribute(streaks, 'position', spa, 3);
+    writeAttribute(streaks, 'color', sca, 3);
+    streaks.setDrawRange(0, 2 * n);
   }
 
   // ------------------------------------------------------------------ emphasis
@@ -605,7 +590,7 @@ export class MatricesView {
     this.targetLines.material.opacity = f('target');
     this.markImage.material.opacity = f('target');
     this.markSource.material.opacity = 0.5 * f('target');
-    (this.points.material as THREE.PointsMaterial).opacity = f('particles');
+    this.points.material.opacity = f('particles');
     (this.streaks.material as THREE.LineBasicMaterial).opacity = 0.6 * f('particles');
     const set = (o: THREE.Object3D, k: number): void =>
       o.traverse((c) => {
@@ -637,14 +622,9 @@ export class MatricesView {
     this.detail = d;
   }
 
-  resize(w: number, h: number, pixelWidth: number, pixelHeight: number): void {
+  resize(w: number, h: number): void {
     this.width = w;
     this.height = h;
-    this.px = { w: pixelWidth, h: pixelHeight, dpr: pixelWidth / Math.max(1, w) };
-    for (const l of this.allLines()) l.setResolution(pixelWidth, pixelHeight, this.px.dpr);
-    for (const v of this.objects.values()) {
-      for (const x of v.disposables) if (x instanceof FatLines) x.setResolution(pixelWidth, pixelHeight, this.px.dpr);
-    }
   }
 
   updateLabels(camera: THREE.Camera): void {

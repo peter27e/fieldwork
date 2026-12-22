@@ -5,8 +5,8 @@ missing, and exactly what to do next. Then read `PROMPT.md` (the full brief) and
 
 ## What this project is
 FIELDWORK is a browser-based, interactive physics and math sandbox with six modes: Vectors,
-Matrices, Tensors, Relativity, Quantum, Strings. Stack: strict TypeScript, Vite, Three.js (WebGL2,
-GLSL), KaTeX, Vitest (physics/unit tests), Playwright (GPU and end-to-end tests). No UI framework.
+Matrices, Tensors, Relativity, Quantum, Strings. Stack: strict TypeScript, Vite, Three.js (WebGPU,
+shaders in TSL), KaTeX, Vitest (physics/unit tests), Playwright (GPU and end-to-end tests). No UI framework.
 The brief splits the work into milestones 1–7; each milestone must be fully finished (no stubs),
 tested, screenshotted and reviewed by the user before the next one starts.
 
@@ -24,8 +24,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 Between milestones. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
-to WebGPU. The trial is done (branch `wip/webgpu-trial`, pushed). Now: the port on branch `webgpu`
-(`.claude/worktrees/webgpu`, plan `docs/plans/2026-12-18-webgpu-switch.md`), Mac first, then milestone 3 (Quantum).
+to WebGPU. **The WebGPU port is done for the Mac** (branch `webgpu`, plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
+2026-12-22 below); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`. Next: milestone 3 (Quantum).
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
 gave the go-ahead. Its record follows.
 
@@ -477,6 +477,22 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Not tested yet: the user's own browser, and the RTX 4080 machine.
 - Checks: typecheck clean; `npm test` 422/422; build ok. App code untouched, so browser suites not rerun.
 
+### 2026-12-22, WebGPU: the port of the whole app (branch `webgpu`), done for the Mac
+- WebGL2 and GLSL are gone from `src/`; there is no fallback. The solvers are compute shaders on storage buffers, everything drawn uses
+  node materials. Same public APIs, same physics, no tolerance changed. The trial page is not on this branch (it is on `wip/webgpu-trial`).
+- New for the user: a message when the browser has no WebGPU (or refuses a device), and "The GPU was reset. Reload to continue." with a
+  button when the GPU goes away.
+- Compared with `main` (71f347d): 22 scenes, same seeds and steps, at pixel ratio 1, eight of them again at 2. They look the same; what
+  remains is anti-aliasing and the random places of tracers. The comparison found one bug of the port, fixed: the field arrows were
+  white and glowing (three.js builds the shader without instance colours if the first frame comes before the first `setColorAt`).
+- Left as is: in single frames the thin shaft of the Tensors preview arrow has a gap when it is exactly vertical.
+- Kept on purpose: lines are drawn DPR times their nominal width on Retina screens, as the WebGL version did (`lines.ts`).
+- Frame time of the whole app on the M3, ultra, 2560 × 1440, headless, no display limit: WebGL2 9–12 ms, WebGPU 2–5 ms (corrected for work
+  still queued on the GPU, at most 14 %). Please check the fps on your own screen.
+- Checks: typecheck clean; `npm test` 425/425 (new: `tests/unit/buffers.test.ts`); `npm run test:gpu` 70/70 (11 s) and the e2e suite 61 passed, 3 skipped (the Learn picture
+  maker), both on the real GPU; build ok; GPU memory equal after 1 and 21 mode switches, buffers now included.
+- Not tested: Safari, Edge, a real driver reset (the test destroys the device), the RTX 4080 machine.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -507,9 +523,10 @@ Decisions taken while you were away that you should check.
 - `src/physics/core/region.ts`: `Region` (centre, half-size, `worldPerUnit`), `toLocal` / `toWorld`, `clampToRegion`, shared by all sims.
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
-- `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`,
-  `labels.ts`, `floorGrid.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
-- `src/gpu/`: GPU versions of heavy solvers (Boris swarm, flow tracers, GLSL fields), merged from `wip/gpu`.
+- `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`, `dots.ts` sized points,
+  `buffers.ts` reused vertex buffers, `gpuMemory.ts` counters for the leak tests, `labels.ts`, `floorGrid.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
+- `src/gpu/`: heavy solvers as WebGPU compute shaders: `gpuSwarm.ts` (Boris beam), `flowTracers.ts`, `fieldSampler.ts`, the shared field
+  library `fieldsTSL.ts`, the toolkit `gpgpu.ts` (storage buffers, kernels, hash), `check.ts` + `checkCases.ts` (test harness).
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
   `router.ts` (URL + share links), `history.ts` (undo/redo), `clock.ts` (fixed step), `quality.ts`,
   `resources.ts` (GPU resource tracker).

@@ -20,6 +20,11 @@ test('geometries and textures return to their baseline after dispose', () => {
   expect(after.textures).toBe(before.textures);
 });
 
+test('no vertex, storage or uniform buffer stays behind after dispose', () => {
+  const { before, after } = run.result.leaks;
+  expect(after.buffers).toBe(before.buffers);
+});
+
 test('no shader programs stay alive after dispose', () => {
   // The harness's own target and LUT are allocated before the baseline and use no program; every material
   // of the cycles (swarm, tracers, sampler) is disposed, so three cycles must leave the program count unchanged.

@@ -2,6 +2,20 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status: done on 2026-12-22 for the Mac** (Linux benchmarks: the user, later). The checkboxes below were not ticked one by one;
+> this note and the log in `PROGRESS.md` are the record. The user confirmed the switch on 2026-12-22 after a trial
+> (`wip/webgpu-trial`), so the branch also contains `main` up to 71f347d, and the baseline was that commit, not c34d552.
+>
+> What was done differently, and why:
+> - **Lines:** an own TSL material (`src/render/lines.ts`), not `Line2NodeMaterial`, which paints over other transparent things.
+> - **No `gpuTimes()`:** three.js adds up overlapping passes, so the sums are not frame times.
+> - **Dots:** instanced quads with an own material (`src/render/dots.ts`), shared by the beam, the tracers, Matrices and the previews.
+> - **NaN guard of the beam:** a bound on |u| instead of a NaN test, because WGSL may assume there is no NaN.
+> - **Tests on the real GPU:** on a Mac Playwright uses `channel: 'chromium'` with Metal. The software adapter stays for other systems.
+> - **Message without WebGPU:** no mention of a desktop app, since there is none yet.
+> - **Approaches not taken:** three.js's WebGL2 fallback (cannot run the compute shaders, twice the testing) and both renderers side
+>   by side (two versions of every solver to keep correct).
+
 **Goal:** FIELDWORK renders and computes with WebGPU (Three.js `WebGPURenderer`, TSL) instead of WebGL2 (GLSL), with
 the same visuals, the same GPU cross-checks and the same behaviour as before.
 

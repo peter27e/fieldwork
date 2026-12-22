@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { localRay, placeRoot, planePointLocal } from '../../src/render/regionRoot';
 import { toWorld, type Region } from '../../src/physics/core/region';
 import { harness } from './vectorsHarness';

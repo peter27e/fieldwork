@@ -3,7 +3,7 @@
  * (tests/unit/vectorsHarness.ts), the camera and the sim are real.
  */
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { inert } from './vectorsHarness';
 import { signal } from '../../src/ui/signals';
 import { DEFAULT_SETTINGS, MatricesMode, detailFor, facingAxis, settingsFrom, texNum } from '../../src/modes/matrices/matricesMode';

@@ -3,7 +3,7 @@ import type { GpuCheckResult } from '../../src/gpu/checkCases';
 
 export interface HarnessRun {
   result: GpuCheckResult;
-  /** Console errors and warnings (WebGL driver messages included) raised while the checks ran. */
+  /** Console errors and warnings (WebGPU validation messages included) raised while the checks ran. */
   problems: string[];
 }
 
@@ -26,12 +26,7 @@ export async function loadHarness(page: Page): Promise<HarnessRun> {
   return { result, problems: [...problems] };
 }
 
-/**
- * Console errors/warnings that count as failures. Exactly one message is ignored: headless Chromium
- * (SwiftShader via ANGLE) logs "GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall
- * due to ReadPixels" up to four times even on a blank page that only clears a WebGL2 canvas; it comes from
- * the headless compositor reading the canvas back, not from FIELDWORK code. Nothing else is filtered.
- */
+/** Console errors and warnings that count as failures: all of them. */
 export function relevantProblems(run: HarnessRun): string[] {
-  return run.problems.filter((p) => !p.includes('GPU stall due to ReadPixels'));
+  return run.problems;
 }

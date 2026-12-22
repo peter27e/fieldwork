@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { onCameraUse } from '../../render/orbitUse';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
@@ -298,8 +298,7 @@ export class VectorsMode implements Mode {
   resize(width: number, height: number): void {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    const px = this.ctx.post.size;
-    this.view.resize(width, height, px.width, px.height);
+    this.view.resize(width, height);
   }
 
   setCamera(position: [number, number, number], target: [number, number, number]): void {

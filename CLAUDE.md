@@ -12,15 +12,15 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - `npm test`: physics and unit tests (Vitest, node)
 - `npm run typecheck`: TypeScript strict check
 - `npm run build`: typecheck + production build into `dist/`
-- `npm run test:gpu`: CPU-vs-GPU cross-checks in headless Chromium (Playwright), plus a render check that
+- `npm run test:gpu`: CPU-vs-GPU cross-checks in headless Chromium (Playwright; the real GPU on a Mac), plus a render check that
   the floor grid moves and scales with its region
 - `npm run test:e2e`: end-to-end checks (console errors, GPU leak loop, screenshots)
 - `npm run shots`: screenshots of every scene into `shots/` (git-ignored); open and look at them
 
 ## Layout
 - `src/physics/`: pure TypeScript, float64, no imports from outside `src/physics/` (enforced by `tests/unit/layering.test.ts`)
-- `src/gpu/`: GLSL versions of heavy solvers, cross-checked against `src/physics/` on small cases
-- `src/render/`: shared Three.js helpers (bloom, colour maps, lines, typography)
+- `src/gpu/`: heavy solvers as WebGPU compute shaders (TSL), cross-checked against `src/physics/` on small cases
+- `src/render/`: shared Three.js helpers (bloom, colour maps, lines, dots, buffers, typography)
 - `src/app/`: loop, router, transitions, quality manager, GPU resource tracker
 - `src/modes/`: one folder per mode, each implementing the `Mode` interface in `src/modes/mode.ts`
 - `src/modes/<mode>/sim/`: the mode's simulation with no view (scene state, stepping, judging, save/load,
@@ -70,8 +70,13 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Game engine: `docs/plans/game-engine-blueprint.md` (the user's decisions in its section 7). For milestone 2
   (approved): `Region` moves to `src/physics/core/region.ts` with `worldPerUnit`; the view updates itself
   from the sim (`view.sync(sim)`), so no GPU glue stays in a mode (Vectors too); no worker for Matrices;
-  a Node test runs two sims in two regions. Leaning WebGPU: the Matrices view uses built-in materials
-  only, no new GLSL, until the WebGPU call is made (before milestone 3).
+  a Node test runs two sims in two regions.
+- WebGPU only (user, 2026-12-22): `WebGPURenderer`, no WebGL2 fallback; a browser without it gets a message. Import from
+  `'three/webgpu'` and `'three/tsl'`, never `'three'` (every class would exist twice). Shaders in TSL; raw WGSL only through
+  `wgslFn`, with the reason in a comment. Solver state lives in storage buffers (`Vec4Buffer`, `ComputeKernel` in `src/gpu/gpgpu.ts`).
+  Traps: a point is 1 px (use `src/render/dots.ts`), no `LineLoop`, WGSL may assume there is no NaN or infinity, `sin`/`cos` are
+  specified on [−π, π] only, coloured instances only through `colouredInstances` (`src/render/buffers.ts`), render targets are not flipped
+  (sample at 1 − v on a mesh), buffers are freed only by `dispose()`.
 - Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
   transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
   Five challenges: match, spiral, mirror, flatten, commute.

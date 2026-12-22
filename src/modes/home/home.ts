@@ -1,7 +1,9 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { length, mix, screenUV, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 import type { ModeId } from '../mode';
 import { MODES } from '../registry';
 import type { Post } from '../../render/post';
+import { Dots } from '../../render/dots';
 import { ResourceTracker } from '../../app/resources';
 import { h } from '../../ui/dom';
 import { createPreview, PREVIEW_BADGES, type Preview } from './previews';
@@ -11,24 +13,20 @@ const FOV = 38;
 const HOME_CAM = new THREE.Vector3(0, 0, 10.5);
 const FLIGHT_S = 1.35;
 
-const PORTAL_FRAG = /* glsl */ `
-precision highp float;
-varying vec2 vUv;
-uniform sampler2D uPreview;
-uniform sampler2D uMode;
-uniform float uMix;
-uniform float uHover;
-uniform float uBuilt;
-uniform vec2 uRes;
-void main() {
-  vec2 d = vUv - 0.5;
-  float r = length(d) * 2.0;
-  vec3 prev = texture2D(uPreview, vUv).rgb;
-  float edge = smoothstep(1.0, 0.86, r);
-  prev *= edge * mix(0.45, 1.0, uBuilt) * (0.85 + 0.25 * uHover);
-  vec3 modeCol = texture2D(uMode, gl_FragCoord.xy / uRes).rgb;
-  gl_FragColor = vec4(mix(prev, modeCol, uMix), 1.0);
-}`;
+/** The disc of a portal: its live preview, fading (`mix`) into the mode behind it, which is drawn as big as the screen. */
+function portalMaterial(preview: THREE.Texture, built: boolean) {
+  const hover = uniform(0);
+  const mixed = uniform(0);
+  const mode = texture(preview, screenUV);
+  const at = uv();
+  // a render target's first row is its top one in WebGPU, while v grows upwards on the disc
+  const live = texture(preview, vec2(at.x, at.y.oneMinus())).rgb;
+  const edge = smoothstep(1.0, 0.86, length(at.sub(0.5)).mul(2));
+  const shown = live.mul(edge).mul(built ? 1 : 0.45).mul(hover.mul(0.25).add(0.85));
+  const mat = new THREE.NodeMaterial();
+  mat.fragmentNode = vec4(mix(shown, mode.rgb, mixed), 1);
+  return { mat, hover, mixed, mode };
+}
 
 interface Portal {
   id: ModeId;
@@ -37,11 +35,11 @@ interface Portal {
   disc: THREE.Mesh;
   ring: THREE.Mesh;
   ticks: THREE.LineSegments;
-  mat: THREE.ShaderMaterial;
+  look: ReturnType<typeof portalMaterial>;
   ringMat: THREE.MeshBasicMaterial;
   tickMat: THREE.LineBasicMaterial;
   preview: Preview;
-  target: THREE.WebGLRenderTarget;
+  target: THREE.RenderTarget;
   label: HTMLElement;
   hover: number;
   nudge: number;
@@ -72,7 +70,7 @@ export class Home {
   private parallax = new THREE.Vector2();
 
   constructor(
-    private renderer: THREE.WebGLRenderer,
+    private renderer: THREE.WebGPURenderer,
     private post: Post,
     uiRoot: HTMLElement,
     private onEnter: (id: ModeId) => void,
@@ -123,11 +121,9 @@ export class Home {
       col[i * 3 + 1] = b * 0.88;
       col[i * 3 + 2] = b * (1.0 - 0.2 * warm);
     }
-    const g = this.res.track(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const m = this.res.track(new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false }));
-    this.scene.add(new THREE.Points(g, m));
+    const stars = this.res.track(new Dots({ size: 1.6, vertexColors: true }));
+    stars.set(pos, col);
+    this.scene.add(stars.object);
   }
 
   private buildPortals(): void {
@@ -147,22 +143,9 @@ export class Home {
     MODES.forEach((entry, i) => {
       const a = angles[i]!;
       const center = new THREE.Vector3(3.55 * Math.cos(a), 2.05 * Math.sin(a) + 0.15, 0);
-      const target = this.res.track(new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, samples: 4 }));
-      const mat = this.res.track(
-        new THREE.ShaderMaterial({
-          vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: PORTAL_FRAG,
-          uniforms: {
-            uPreview: { value: target.texture },
-            uMode: { value: target.texture },
-            uMix: { value: 0 },
-            uHover: { value: 0 },
-            uBuilt: { value: entry.built ? 1 : 0 },
-            uRes: { value: new THREE.Vector2(1, 1) },
-          },
-        }),
-      );
-      const disc = new THREE.Mesh(discGeo, mat);
+      const target = this.res.track(new THREE.RenderTarget(512, 512, { type: THREE.HalfFloatType, samples: 4 }));
+      const look = portalMaterial(target.texture, entry.built);
+      const disc = new THREE.Mesh(discGeo, this.res.track(look.mat));
       const ringMat = this.res.track(new THREE.MeshBasicMaterial({ color: 0x7ee0ff, transparent: true, depthWrite: false }));
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.z = 0.001;
@@ -187,7 +170,7 @@ export class Home {
         disc,
         ring,
         ticks,
-        mat,
+        look,
         ringMat,
         tickMat,
         preview: createPreview(entry.id),
@@ -207,8 +190,6 @@ export class Home {
     // keep the ring of portals inside the view on narrow windows
     this.camera.fov = w / h < 1.5 ? FOV * (1.5 / (w / h)) ** 0.8 : FOV;
     this.camera.updateProjectionMatrix();
-    const { width, height } = this.post.size;
-    for (const p of this.portals) (p.mat.uniforms.uRes!.value as THREE.Vector2).set(width, height);
   }
 
   /** Camera pose in front of a portal where the disc just covers the whole screen. */
@@ -221,7 +202,7 @@ export class Home {
 
   flyIn(id: ModeId, modeTexture: THREE.Texture, done: () => void): void {
     const p = this.portals.find((q) => q.id === id)!;
-    p.mat.uniforms.uMode!.value = modeTexture;
+    p.look.mode.value = modeTexture;
     this.flight = { portal: p, t: 0, dir: 1, done };
     this.dom.classList.add('flying');
     this.setLabelsOpacity(0);
@@ -229,8 +210,8 @@ export class Home {
 
   flyOut(id: ModeId, modeTexture: THREE.Texture, done: () => void): void {
     const p = this.portals.find((q) => q.id === id)!;
-    p.mat.uniforms.uMode!.value = modeTexture;
-    p.mat.uniforms.uMix!.value = 1;
+    p.look.mode.value = modeTexture;
+    p.look.mixed.value = 1;
     this.flight = { portal: p, t: 1, dir: -1, done };
     this.camera.position.copy(this.coverPose(p));
     this.camera.lookAt(p.center);
@@ -279,7 +260,7 @@ export class Home {
       const target = p === this.hovered ? 1 : 0;
       p.hover += (target - p.hover) * (1 - Math.exp(-dt * 10));
       p.nudge = Math.max(0, p.nudge - dt * 1.5);
-      p.mat.uniforms.uHover!.value = p.hover;
+      p.look.hover.value = p.hover;
       const flicker = p.nudge > 0 ? 0.5 + 0.5 * Math.sin(p.nudge * 40) : 1;
       const base = p.built ? 0.55 : 0.22;
       p.ringMat.color.setRGB(0.49, 0.88, 1.0).multiplyScalar((base + 1.1 * p.hover) * flicker);
@@ -303,13 +284,13 @@ export class Home {
       this.camera.position.lerpVectors(start, end, e);
       const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(0, 0, 0), f.portal.center, Math.min(1, e * 1.4));
       this.camera.lookAt(look);
-      f.portal.mat.uniforms.uMix!.value = THREE.MathUtils.smoothstep(tt, 0.08, 0.5);
+      f.portal.look.mixed.value = THREE.MathUtils.smoothstep(tt, 0.08, 0.5);
       if (f.dir < 0) this.setLabelsOpacity(THREE.MathUtils.smoothstep(1 - tt, 0.6, 1));
       if ((f.dir > 0 && f.t >= 1) || (f.dir < 0 && f.t <= 0)) {
         this.flight = null;
+        f.portal.look.mode.value = f.portal.target.texture; // the mode's picture is about to be freed
         if (f.dir < 0) {
-          f.portal.mat.uniforms.uMix!.value = 0;
-          f.portal.mat.uniforms.uMode!.value = f.portal.target.texture;
+          f.portal.look.mixed.value = 0;
           this.dom.classList.remove('flying');
           this.setLabelsOpacity(1);
         }
@@ -333,7 +314,7 @@ export class Home {
    */
   portalWindow(): { clip: string; opacity: number } | null {
     if (!this.flight) return null;
-    const { center, mat } = this.flight.portal;
+    const { center, look } = this.flight.portal;
     this.camera.updateMatrixWorld();
     const v = new THREE.Vector3();
     const rim: string[] = [];
@@ -343,7 +324,7 @@ export class Home {
       v.set(center.x + Math.cos(a) * PORTAL_R, center.y + Math.sin(a) * PORTAL_R, center.z).project(this.camera);
       rim.push(`${(((v.x + 1) / 2) * this.width).toFixed(1)}px ${(((1 - v.y) / 2) * this.height).toFixed(1)}px`);
     }
-    return { clip: `polygon(${rim.join(',')})`, opacity: mat.uniforms.uMix!.value as number };
+    return { clip: `polygon(${rim.join(',')})`, opacity: look.mixed.value };
   }
 
   private placeLabels(): void {
@@ -358,8 +339,6 @@ export class Home {
   render(): void {
     for (const p of this.portals) {
       this.renderer.setRenderTarget(p.target);
-      this.renderer.setClearColor(0x000000, 1);
-      this.renderer.clear();
       this.renderer.render(p.preview.scene, p.preview.camera);
     }
     this.renderer.setRenderTarget(null);

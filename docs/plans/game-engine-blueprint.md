@@ -62,7 +62,7 @@ From PROGRESS.md ("Game readiness", "Known bugs") and the code:
 | G4 | A save holds the setup, not the running state: `deserialize` calls `load`, which restarts every particle at t = 0. | `vectorsSim.ts` | depends on Q7 |
 | G5 | The beam's state exists only in float32 GPU textures. Nothing on the CPU can ask where the beam is; readback is used only by the test harness (`readRenderTargetPixelsAsync` in `gpgpu.ts`). The beam can be seen but cannot act on anything. | `gpuSwarm.ts` | see 3.7 |
 | G6 | Up close: the charge halo becomes a flat disc; equipotentials show facets (72³ cells of 0.33 cm); slice texels are 0.125 cm; points and lines have fixed pixel sizes. Editing assumes an orbit camera. | view, mode | medium (3.8) |
-| G7 | Source caps per region come from GPU uniform arrays: 16 charges, 8 wires, 4 guns. | `model.ts`, `fieldsGLSL.ts` | fine per region |
+| G7 | Source caps per region come from GPU uniform arrays: 16 charges, 8 wires, 4 guns. | `model.ts`, `fieldsTSL.ts` | fine per region |
 | G8 | One sandbox alone takes a full 60 Hz frame or more at high and ultra (16.7–20 ms) [measured]. JS is ≈ 0.6 ms of it [measured, headless profile]. The GPU part is not split up. | — | measurement first (5.1) |
 | G9 | Badge, honesty notes and probe formatting live in the mode (`InfoContent`, `ProbeReading`), not in the sim. A host that only has the sim cannot tell what is exaggerated. | `mode.ts` | small, later |
 
@@ -401,7 +401,7 @@ Detail levels; the significance manager of 3.9 picks one per region:
 Up close in first person. The camera may stand inside a region. Fixes for G6, when the game needs them:
 - Charges: an analytic sphere (ray–sphere test in the fragment shader) instead of a halo sprite.
 - Slice and equipotentials: evaluate the field per fragment with the shader code that already exists
-  (`src/gpu/fieldsGLSL.ts`) instead of a 192² CPU texture or a 72³ mesh. Exact at any distance; cost ∝
+  (`src/gpu/fieldsTSL.ts`) instead of a 192² CPU texture or a 72³ mesh. Exact at any distance; cost ∝
   covered pixels · sources.
 - Points and lines: world-sized near the camera instead of fixed pixel sizes.
 - Depth: a world in metres with millimetre detail up close needs reversed-Z or a logarithmic depth buffer.
@@ -903,7 +903,7 @@ written when the game starts, from what six real sims have in common.
 | Q11 | Black hole | The player can be pulled in; some features (vehicle, power; to be decided) let the player fly by safely. It lenses the light and the world around it, realistic-looking but not so much that the surroundings are unreadable; the amount of warping is a named setting in code, the physics stays correct. | Horizon-crossing coordinates, infalling view, thrust, world cube map, `lensScale` (4.4). |
 | Q12 | Acting on closed-form phenomena | Yes; those become numerical. | Numerical versions of Matrices flow, strings, orbitals, spin; badge EXACT → NUMERICAL while disturbed — hardest: for Fable 5.2. |
 | Q13 | Tensors stress | Set directly by the player (prescribed). | No elasticity solver (4.3). |
-| Q9 | WebGL2 or WebGPU | Leaning WebGPU: the game must become a macOS .app eventually, so conversion should be easy. **Not final.** | Cost note in 7.3; decide before milestone 3. |
+| Q9 | WebGL2 or WebGPU | **WebGPU** (final, 2026-12-22), without a WebGL2 fallback. | Ported before milestone 3 (`docs/plans/2026-12-18-webgpu-switch.md`); 7.3 is the cost note from before the port. |
 
 The user will later have credits for Fable 5.2 and wants it to handle the hardest tasks: acting on
 closed-form phenomena and fields of different sims interfering with each other (two-way coupling). Those
@@ -914,12 +914,13 @@ items carry the mark "hardest: for Fable 5.2" in sections 3, 4 and 6.
 | Item | State | Needed by |
 |---|---|---|
 | Q7: what does a save hold (setup only, or the full running state)? | Explained to the user on 2026-12-18. Suggestion: full running state for every CPU sim (kilobytes); for GPU-heavy sims (beam, ψ) a snapshot on save or a restart from the setup, decided at milestone 3. Costs in 5.2. Waiting for the user. | milestone 3 (ψ) |
-| Q9: final call on WebGPU | Leaning WebGPU (7.1); cost note in 7.3. | before milestone 3 |
 | MA1: Matrices border rule | Natural rule under Q4: the map acts on the region's contents (4.2). To confirm. | game start |
 | Shape overlap | Reaches overlap by design (Q4); whether shapes may overlap is not decided. | game start |
 | Values of response strengths and `lensScale` | Named settings; values found by play-testing. | game |
 
 ### 7.3 What a WebGPU move costs (for Q9)
+
+Written before the port, kept for the record; the port is done (7.1, Q9).
 
 What would have to change in this codebase [code, counted at 164fbbd]:
 - **11 custom `ShaderMaterial`s with about 400 lines of GLSL.** About 340 of those lines are the three GPU
@@ -969,7 +970,7 @@ Technical choices that could block the game, most serious first.
 | 6 | **Non-box regions and fields beyond regions** (Q4): seams between a region's exact physics and its far field (black hole → Φ), query cost growing with the number of reaching regions, grids that must stay boxes. | medium / medium | A stated tolerance per seam; `reach` named and shown; spatial index of reaches. |
 | 7 | **Per-region constants and rule toggles** (Q5): bodies crossing borders where c changes; every toggle multiplies the cases to test; refusal wording per rule. | medium / medium | Entry rules at borders; one test per toggle and border rule; refusals come from the sims. |
 | 8 | **Lensing weaker than the physics** (`lensScale` < 1): what the player sees differs from where light and bodies actually go (a probe aimed at a drawn star misses). | medium / medium | Horizon and shadow kept at physical size; the exaggeration listed in honesty; a full-strength view available for checking. |
-| 9 | **WebGL2 ↔ WebGPU** (Q9): staying on WebGL2 locks in render-target GPGPU; moving costs a port that grows with every GLSL solver; a system-WebKit .app needs macOS 26. | medium / medium | Decide before milestone 3; no new GLSL in the Matrices view. |
+| 9 | **WebGL2 ↔ WebGPU** (Q9): staying on WebGL2 locks in render-target GPGPU; moving costs a port that grows with every GLSL solver; a system-WebKit .app needs macOS 26. | medium / medium | Settled: ported to WebGPU before milestone 3. What stays: a system-WebKit .app needs macOS 26. |
 | 10 | **Response strengths** (Q3): the player's response is scaled while the sim sees the full reaction, so momentum between player and sim does not balance. | low / medium | Listed as an exaggeration; sims stay correct; low defaults. |
 | 11 | **Tensors surface representation** (T2): a height field cannot be closed. | low / medium | Decide at milestone 5 with the game in mind. |
 | 12 | **Cross-browser determinism**: `Math.*` may differ between engines. | low / low | Only matters for shared replays or multiplayer; Rapier's deterministic build; seeded RNG and step-indexed inputs. |

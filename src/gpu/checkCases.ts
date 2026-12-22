@@ -1,3 +1,4 @@
+import type { GpuMemory } from '../render/gpuMemory';
 import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources, ParticleState } from '../physics/vectors/types';
 import type { SwarmGun } from './gpuSwarm';
@@ -282,10 +283,12 @@ export interface GpuCheckResult {
     after: { pos: Vec3; age: number }[];
   }[];
   leaks: {
-    before: { geometries: number; textures: number; programs: number };
-    after: { geometries: number; textures: number; programs: number };
+    before: GpuMemory;
+    after: GpuMemory;
     cycles: number;
   };
+  /** What became of reads that were under way when their owner was disposed, and of reads made after it. */
+  readAfterDispose: { pending: string[]; late: string[] };
   timing: { particles: number; substeps: number; frames: number; msPerFrame: number };
   /** The floor grid rendered at the sandbox placement and at GRID_CASE.moved (RGBA bytes, row-major). */
   grid: { size: number; identity: number[]; moved: number[] };

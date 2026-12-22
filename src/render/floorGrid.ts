@@ -7,7 +7,7 @@ type AnyNode = any;
 /** 1 on a line of the square grid with spacing s through the origin, fading over one pixel (fwidth). */
 function gridLine(p: AnyNode, s: number): AnyNode {
   const q = p.div(s);
-  const g = abs(fract(q.sub(0.5)).sub(0.5)).div(fwidth(q));
+  const g: AnyNode = abs(fract(q.sub(0.5)).sub(0.5)).div(fwidth(q));
   return float(1).sub(min(min(g.x, g.y), 1));
 }
 
@@ -21,6 +21,7 @@ export function makeFloorGrid(L: number): THREE.Mesh {
   mat.transparent = true;
   mat.depthWrite = false;
   mat.side = THREE.DoubleSide;
+  mat.forceSinglePass = true;
   mat.fog = false;
   mat.lights = false;
   const extent = uniform(L);

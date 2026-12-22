@@ -21,7 +21,7 @@ test('no GPU leak over 20 mode switches', async ({ page }) => {
   test.setTimeout(240_000);
   const problems = watchConsole(page);
   await open(page);
-  // A fixed preset: under 'auto' the render scale keeps adapting to the (slow, software) frame rate,
+  // A fixed preset: under 'auto' the render scale keeps adapting to the frame rate,
   // and every resize frees the app-level bloom pipelines' targets until they next render, so the
   // texture count would depend on timing rather than on leaks. The warm-up cycle below then
   // allocates every app-level target once; from there on any growth is a leak.
@@ -39,10 +39,11 @@ test('no GPU leak over 20 mode switches', async ({ page }) => {
   for (let i = 0; i < 20; i++) await cycle();
   const after = await fw(page, (f) => f.memory());
   console.log('GPU memory after 1 cycle', base, 'after 21 cycles', after);
-  // Every mode-owned geometry, texture and shader program must be freed on leaving the mode.
+  // Every mode-owned geometry, texture, shader program and buffer must be freed on leaving the mode.
   expect(after.geometries).toBe(base.geometries);
   expect(after.textures).toBe(base.textures);
   expect(after.programs).toBe(base.programs);
+  expect(after.buffers).toBe(base.buffers);
   expect(problems).toEqual([]);
 });
 

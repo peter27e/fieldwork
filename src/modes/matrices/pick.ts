@@ -3,7 +3,7 @@
  * objects' own points, so it also works when the map flattens space (no inverse of it is needed, which
  * Three's raycaster would have to take).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../physics/core/vec3';
 import { unitCubeMesh } from '../../physics/core/mesh';
 import { column, mulVec3, type Mat3 } from '../../physics/matrices/mat3';

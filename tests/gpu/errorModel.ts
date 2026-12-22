@@ -2,13 +2,13 @@ import type { Vec3 } from '../../src/physics/core/vec3';
 import type { Constants, FieldSources } from '../../src/physics/vectors/types';
 
 /**
- * Round-off model for the float32 GPU code in src/gpu/ (fieldsGLSL.ts, gpuSwarm.ts), used to derive
+ * Round-off model for the float32 GPU code in src/gpu/ (fieldsTSL.ts, gpuSwarm.ts), used to derive
  * every tolerance in tests/gpu/. Nothing here is tuned to make a test pass: each constant is an
- * operation count times the per-operation error that GLSL ES 3.00 (§4.5.1) allows for highp:
+ * operation count times the per-operation error that WGSL (§15.7.4, "Floating Point Accuracy") allows for f32:
  *   +, −, ×           correctly rounded        ≤ u relative
  *   a/b, 1/b          2.5 ULP                  ≤ 5u
- *   inversesqrt       2 ULP                    ≤ 4u
- *   sqrt              inherited from 1/inversesqrt ≤ 9u
+ *   inverseSqrt       2 ULP                    ≤ 4u
+ *   sqrt              inherited from 1/inverseSqrt ≤ 9u
  * with u := 2⁻²⁴ (unit round-off of float32; 1 ULP ≤ 2u relative).
  *
  * All inputs the harness sends (positions, radii, charges, currents, sample points, initial states)

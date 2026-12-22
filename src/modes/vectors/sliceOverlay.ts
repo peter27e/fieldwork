@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../physics/core/vec3';
 import { norm } from '../../physics/core/vec3';
 import { mu0, type Constants, type FieldSources } from '../../physics/vectors/types';

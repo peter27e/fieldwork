@@ -28,7 +28,7 @@ export interface Shot {
 /**
  * Decodes the PNGs Chromium's screenshots are (8 bit, RGB or RGBA, not interlaced) in Node. Decoding
  * them in the page took ~3 s per comparison (two images through the protocol, then canvas readback
- * under SwiftShader); this takes milliseconds. Other PNG kinds are rejected, not misread.
+ * with software rendering); this takes milliseconds. Other PNG kinds are rejected, not misread.
  */
 export function decodePng(png: Buffer): Shot {
   if (png.readUInt32BE(0) !== 0x89504e47 || png.readUInt32BE(4) !== 0x0d0a1a0a) throw new Error('not a PNG');
@@ -135,7 +135,7 @@ export async function settled(page: Page): Promise<Shot> {
 /**
  * Ten ArrowRight presses on the focused slider. Plain key presses, not `locator.press`: the locator
  * re-checks visibility and stability before every press, which waits for frames (~1 s per press
- * under SwiftShader). Focus is checked afterwards, so a press that went elsewhere fails the test.
+ * with software rendering). Focus is checked afterwards, so a press that went elsewhere fails the test.
  */
 export async function nudge(page: Page, label: string, presses = 10): Promise<void> {
   const track = page.getByRole('slider', { name: label, exact: true });

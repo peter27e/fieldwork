@@ -7,9 +7,9 @@ import { fieldErrorBound } from './errorModel';
 import type { Vec3 } from '../../src/physics/core/vec3';
 
 /**
- * GPU field evaluation (fieldsGLSL.ts, float32) against the float64 CPU solvers and the independent
- * closed forms. Tolerance per point: fieldErrorBound() of errorModel.ts (operation counts × the GLSL ES 3.00
- * precision rules), plus the float64 reference's own round-off, REF·scale with REF := 100·2⁻⁵³ ≈ 1.1·10⁻¹⁴
+ * GPU field evaluation (fieldsTSL.ts, float32) against the float64 CPU solvers and the independent
+ * closed forms. Tolerance per point: fieldErrorBound() of errorModel.ts (operation counts × the WGSL
+ * accuracy rules), plus the float64 reference's own round-off, REF·scale with REF := 100·2⁻⁵³ ≈ 1.1·10⁻¹⁴
  * (a few dozen float64 operations per source, each ≤ 2⁻⁵³ relative, summed over magnitudes) which is
  * ten orders below the float32 bound and only keeps the comparison from asking for exact zeros.
  */

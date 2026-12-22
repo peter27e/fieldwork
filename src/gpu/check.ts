@@ -3,6 +3,7 @@ import type { FieldSources } from '../physics/vectors/types';
 import { GpuSwarm, type SwarmGun } from './gpuSwarm';
 import { FlowTracers } from './flowTracers';
 import { FieldSampler } from './fieldSampler';
+import { gpuMemory } from '../render/gpuMemory';
 import { makeFloorGrid } from '../render/floorGrid';
 import {
   BORIS_CASES,
@@ -41,14 +42,6 @@ async function snapshot(swarm: GpuSwarm, n: number, step: number): Promise<Parti
 async function dump(swarm: GpuSwarm): Promise<SwarmDump> {
   const ps = await swarm.read(swarm.count);
   return { pos: ps.map((p) => p.pos), u: ps.map((p) => p.u), age: ps.map((p) => p.age), alive: ps.map((p) => p.alive), qm: ps.map((p) => p.qm) };
-}
-
-function memory(renderer: THREE.WebGLRenderer): { geometries: number; textures: number; programs: number } {
-  return {
-    geometries: renderer.info.memory.geometries,
-    textures: renderer.info.memory.textures,
-    programs: renderer.info.programs?.length ?? 0,
-  };
 }
 
 /** A small sequential LUT (dark blue → amber → pale yellow) so the harness exercises the colour-map path. */
@@ -98,14 +91,14 @@ const BUSY_GUNS: SwarmGun[] = [
   { pos: [0, 10, -2], dir: [0, -1, 0.1], speed: 0.3, q: -1, m: 1, spread: 0.3 },
 ];
 
-async function leakCheck(renderer: THREE.WebGLRenderer, lut: THREE.Texture): Promise<GpuCheckResult['leaks']> {
-  const target = new THREE.WebGLRenderTarget(64, 64);
+async function leakCheck(renderer: THREE.WebGPURenderer, lut: THREE.Texture): Promise<GpuCheckResult['leaks']> {
+  const target = new THREE.RenderTarget(64, 64);
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
   camera.position.set(0, 0, 40);
   // The harness's own target and LUT live across the cycles: allocate them before the baseline.
   renderer.initRenderTarget(target);
   renderer.initTexture(lut);
-  const before = memory(renderer);
+  const before = gpuMemory(renderer);
   const cycles = 3;
   for (let i = 0; i < cycles; i++) {
     const swarm = new GpuSwarm(renderer, { side: 32, colormap: i === 0 ? null : lut });
@@ -117,7 +110,7 @@ async function leakCheck(renderer: THREE.WebGLRenderer, lut: THREE.Texture): Pro
     tracers.setFields(src, OUR);
     sampler.setFields(src, OUR);
     swarm.step(70, 0.25);
-    swarm.setQuality(2); // reallocation must free the old targets and geometry
+    swarm.setQuality(2); // reallocation must free the old buffers, kernel and material
     swarm.step(5, 0.25);
     tracers.update(1 / 60);
     tracers.setField('B');
@@ -134,15 +127,15 @@ async function leakCheck(renderer: THREE.WebGLRenderer, lut: THREE.Texture): Pro
     tracers.dispose();
     sampler.dispose();
   }
-  const after = memory(renderer);
+  const after = gpuMemory(renderer);
   target.dispose();
   return { before, after, cycles };
 }
 
 /** Renders the floor grid in a region group placed at `center` with scale `s`, the camera placed to match. */
-function renderGrid(renderer: THREE.WebGLRenderer, center: [number, number, number], s: number): number[] {
+async function renderGrid(renderer: THREE.WebGPURenderer, center: [number, number, number], s: number): Promise<number[]> {
   const { size, halfSize, camera: c } = GRID_CASE;
-  const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType });
+  const target = new THREE.RenderTarget(size, size, { type: THREE.UnsignedByteType });
   const scene = new THREE.Scene();
   const root = new THREE.Group();
   root.position.set(...center);
@@ -159,19 +152,35 @@ function renderGrid(renderer: THREE.WebGLRenderer, center: [number, number, numb
   renderer.clear();
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
-  const px = new Uint8Array(size * size * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, size, size, px);
+  const px = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size)) as Uint8Array;
   grid.geometry.dispose();
   (grid.material as THREE.Material).dispose();
   target.dispose();
   return Array.from(px);
 }
 
+/** Leaving a mode disposes its GPU systems while a read may still be on its way: both must settle quietly. */
+async function disposeWhileReading(renderer: THREE.WebGPURenderer): Promise<GpuCheckResult['readAfterDispose']> {
+  const swarm = new GpuSwarm(renderer, { side: 8, bounds: BOUNDS });
+  const tracers = new FlowTracers(renderer, { side: 8, bounds: BOUNDS });
+  swarm.setFields(TRACER_CASES.E, OUR);
+  tracers.setFields(TRACER_CASES.E, OUR);
+  swarm.step(1, 0.25);
+  tracers.update(1 / 60);
+  const pending = Promise.allSettled([swarm.read(16), tracers.read(16)]);
+  swarm.dispose();
+  tracers.dispose();
+  const late = Promise.allSettled([swarm.read(16), tracers.read(16)]);
+  const outcome = (r: PromiseSettledResult<unknown[]>): string => (r.status === 'fulfilled' ? `${r.value.length} slots` : String(r.reason));
+  return { pending: (await pending).map(outcome), late: (await late).map(outcome) };
+}
+
 async function run(): Promise<GpuCheckResult> {
   // An off-DOM canvas: the checks render only into float targets.
   const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
   await renderer.init();
-  const rendererName = 'webgpu';
+  const adapter = (renderer.backend as unknown as { device: GPUDevice }).device.adapterInfo;
+  const rendererName = `WebGPU ${adapter.vendor} ${adapter.architecture}`.trim();
   const lut = harnessLut();
 
   const leaks = await leakCheck(renderer, lut);
@@ -254,7 +263,7 @@ async function run(): Promise<GpuCheckResult> {
   tr.dispose();
 
   // Timing (only meaningful on a real GPU): 16k live particles, 16 charges + 8 wires, 20 substeps
-  // per frame. Every slot holds a live particle, so no fragment skips the Boris work.
+  // per frame. Every slot holds a live particle, so no slot skips the Boris work.
   const frames = Number(new URLSearchParams(location.search).get('frames') ?? 4);
   const big = new GpuSwarm(renderer, { side: 128, maxAge: 1e9, bounds: 1e3 });
   const busy = busySources();
@@ -278,6 +287,8 @@ async function run(): Promise<GpuCheckResult> {
   const particles = big.count;
   big.dispose();
 
+  const readAfterDispose = await disposeWhileReading(renderer);
+
   return {
     ready: true,
     renderer: rendererName,
@@ -287,25 +298,22 @@ async function run(): Promise<GpuCheckResult> {
     emission: { time, a, b, aRepeat },
     tracers,
     leaks,
+    readAfterDispose,
     timing: { particles, substeps: 20, frames, msPerFrame },
     grid: {
       size: GRID_CASE.size,
-      identity: renderGrid(renderer, [0, 0, 0], 1),
-      moved: renderGrid(renderer, GRID_CASE.moved.center, GRID_CASE.moved.worldPerUnit),
+      identity: await renderGrid(renderer, [0, 0, 0], 1),
+      moved: await renderGrid(renderer, GRID_CASE.moved.center, GRID_CASE.moved.worldPerUnit),
     },
   };
 }
 
-/**
- * A picture to look at: four beams in a field of 16 charges and 8 wires, plus E tracers.
- * Only now is the canvas shown: in headless Chromium every composited WebGL canvas is read back
- * by the software compositor ("GPU stall due to ReadPixels"), which would otherwise mask
- * warnings from the kernels during the checks.
- */
+/** A picture to look at: four beams in a field of 16 charges and 8 wires, plus E tracers. */
 async function demo(): Promise<void> {
   const canvas = document.getElementById('gl') as HTMLCanvasElement;
   canvas.style.display = 'block';
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
+  await renderer.init();
   renderer.setPixelRatio(1);
   renderer.setSize(960, 540, false);
   const lut = harnessLut();
