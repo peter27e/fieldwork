@@ -579,7 +579,8 @@ export class WaveScene extends SceneBase implements QuantumScene {
     const V = this.sim.potential.V[iy * GRID + ix]!;
     void this.ask(ix, iy);
     const q = this.probed;
-    const rows = [{ label: 'x, y', value: `${p.x.toFixed(2)}, ${p.y.toFixed(2)} nm` }];
+    const at = (v: number): string => v.toFixed(2).replace('-', '−');
+    const rows = [{ label: 'x, y', value: `${at(p.x)}, ${at(p.y)} nm` }];
     if (q && Math.hypot(q.x - p.x, q.y - p.y) < 0.5) {
       rows.push({ label: '|ψ|²', value: `${fmt(q.density, 3)} /nm²` });
       if (q.density > 1e-9) rows.push({ label: 'phase', value: `${Math.round(q.phase)}°` });
