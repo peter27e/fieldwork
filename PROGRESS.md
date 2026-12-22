@@ -297,7 +297,8 @@ world (specifics undecided).
   device (SwiftShader) with `--enable-unsafe-webgpu`; Electron 45.8.2 gets WebGPU on the user's Mac (Metal),
   compute and GPU timing work in both. Plan `docs/plans/2026-12-18-webgpu-switch.md` (branch `webgpu`):
   renderer and field kernels with the GPU harness; Boris swarm and tracers as compute shaders; view layer,
-  leaks, device loss and a baseline comparison. User also decided: saves hold the full running state, to be
+  leaks, device loss and a baseline comparison. State when work stopped on 2026-12-18 (saved 2026-12-22, does not
+  compile yet): field library, buffer toolkit, field sampler and floor grid ported; swarm and tracers not. User also decided: saves hold the full running state, to be
   reconsidered when the heavy GPU sims arrive.
 
 ## Needs your review

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { FieldSources } from '../physics/vectors/types';
 import { GpuSwarm, type SwarmGun } from './gpuSwarm';
 import { FlowTracers } from './flowTracers';
@@ -169,10 +169,9 @@ function renderGrid(renderer: THREE.WebGLRenderer, center: [number, number, numb
 
 async function run(): Promise<GpuCheckResult> {
   // An off-DOM canvas: the checks render only into float targets.
-  const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
-  const gl = renderer.getContext();
-  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-  const rendererName = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
+  await renderer.init();
+  const rendererName = 'webgpu';
   const lut = harnessLut();
 
   const leaks = await leakCheck(renderer, lut);

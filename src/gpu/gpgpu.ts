@@ -1,148 +1,134 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { Fn, clamp, float, instancedArray, instanceIndex, int, textureSize, uint, vec2 } from 'three/tsl';
 
 /**
- * Small GPGPU toolkit: float render targets, a full-screen pass that leaves the renderer state
- * as it found it, async readback, and a shared integer hash.
+ * GPGPU toolkit on WebGPU: float32 storage buffers, compute kernels written in TSL, async readback,
+ * a shared integer hash and a colour-map lookup. Used by FieldSampler and by the GPU solvers
+ * (GpuSwarm, FlowTracers).
+ *
+ * Contracts
+ *
+ * `Vec4Buffer(count)`: `count` vec4<f32> slots in one GPU storage buffer, plus a CPU mirror.
+ *   - `node`: the TSL storage node. Inside a kernel, `node.element(i)` reads one slot (a vec4 node)
+ *     and `node.element(i).assign(v)` writes it. The same node works in a render material (e.g.
+ *     `node.element(instanceIndex)` in the vertex stage of instanced sprites, or `node.toAttribute()`).
+ *     `node.toReadOnly()` declares read-only access (a kernel that only reads it).
+ *   - `upload(data, first = 0)`: copies whole vec4s (data.length must be a multiple of 4) into the CPU
+ *     mirror from slot `first` on and marks the buffer dirty; the GPU copy is written right before the
+ *     next kernel run or draw that binds the buffer, so upload, then run.
+ *   - `read(renderer, first = 0, n = count)`: copies slots first … first + n − 1 back, as 4·n floats.
+ *     The copy is queued at the moment of the call, behind every kernel run issued before it, and
+ *     resolves once the GPU is done; it never stalls the pipeline. Issue the reads you need right
+ *     after the runs whose output they should see (later runs cannot overwrite a copy already queued).
+ *     Only valid once a kernel run or draw has bound the buffer; rejects after `dispose()`.
+ *   - `dispose()`: frees the GPU buffer (idempotent).
+ *
+ * `ComputeKernel(count, body, workgroupSize = 64)`: one compute shader.
+ *   - `body(i)` is called once while the kernel is built, inside a TSL `Fn`: it receives the
+ *     invocation index i (a uint node, 0 … count − 1; invocations past `count` return early) and
+ *     describes the work of slot i with TSL (`.element(i)`, `Loop`, `If`, `.toVar()`, …).
+ *   - `run(renderer, count?)`: dispatches one pass over `count` slots (default: the count it was
+ *     built with; a smaller count runs fewer invocations, the shader is not rebuilt). Uniform nodes
+ *     the body reads are uploaded at each run with their current `.value`.
+ *   - `dispose()`: frees the pipeline and bindings (the buffers it uses are owned by the caller).
+ *
+ * Every `renderer.compute()` is its own submit, so consecutive runs see each other's writes.
+ *
+ * TSL helpers: `hashU32(x)` (uint → uint), `rand01(state)` (advances a uint var, returns [0, 1)),
+ * `lutColor(map, t)` (colour-map lookup), and `greyRampTexture(n)` (the fallback colour map).
  */
 
-/** RGBA32F target with `count` colour attachments, nearest sampling, no depth. */
-export function createFloatTarget(width: number, height: number, count = 1): THREE.WebGLRenderTarget {
-  return new THREE.WebGLRenderTarget(width, height, {
-    count,
-    type: THREE.FloatType,
-    format: THREE.RGBAFormat,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-    wrapS: THREE.ClampToEdgeWrapping,
-    wrapT: THREE.ClampToEdgeWrapping,
-    generateMipmaps: false,
-    depthBuffer: false,
-    stencilBuffer: false,
-  });
-}
+/** A TSL node of any type (the TSL typings track node types; these helpers accept any). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyNode = any;
 
-/** RGBA32F data texture for uploading initial states. */
-export function createFloatDataTexture(data: Float32Array, width: number, height: number): THREE.DataTexture {
-  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-}
+export class Vec4Buffer {
+  readonly count: number;
+  readonly node: THREE.StorageBufferNode<'vec4'>;
+  readonly attribute: THREE.StorageInstancedBufferAttribute;
+  private disposed = false;
 
-export const COMPUTE_VERTEX = /* glsl */ `
-void main() {
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
-
-/** A ShaderMaterial for one compute pass (GLSL ES 3.00 with explicit `out` declarations). */
-export function computeMaterial(fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    vertexShader: COMPUTE_VERTEX,
-    fragmentShader,
-    uniforms,
-    blending: THREE.NoBlending,
-    depthTest: false,
-    depthWrite: false,
-  });
-}
-
-/** Draws one full-screen triangle with a given material into a render target. */
-export class ComputePass {
-  private geometry = new THREE.BufferGeometry();
-  private mesh: THREE.Mesh;
-  private camera = new THREE.Camera();
-
-  constructor() {
-    this.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    this.mesh = new THREE.Mesh(this.geometry);
-    this.mesh.frustumCulled = false;
+  constructor(count: number) {
+    this.count = Math.max(1, Math.floor(count));
+    this.node = instancedArray(this.count, 'vec4');
+    this.attribute = this.node.value as THREE.StorageInstancedBufferAttribute;
   }
 
-  run(renderer: THREE.WebGLRenderer, material: THREE.Material, target: THREE.WebGLRenderTarget): void {
-    this.mesh.material = material;
-    const prevTarget = renderer.getRenderTarget();
-    const prevXr = renderer.xr.enabled;
-    const prevAutoClear = renderer.autoClear;
-    const prevShadows = renderer.shadowMap.autoUpdate;
-    renderer.xr.enabled = false;
-    renderer.autoClear = false;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(target);
-    renderer.render(this.mesh, this.camera);
-    renderer.setRenderTarget(prevTarget);
-    renderer.xr.enabled = prevXr;
-    renderer.autoClear = prevAutoClear;
-    renderer.shadowMap.autoUpdate = prevShadows;
+  upload(data: Float32Array, first = 0): void {
+    if (data.length % 4 !== 0 || first < 0 || first * 4 + data.length > this.count * 4) {
+      throw new RangeError(`Vec4Buffer.upload: ${data.length / 4} slots from ${first} do not fit ${this.count}`);
+    }
+    (this.attribute.array as Float32Array).set(data, first * 4);
+    this.attribute.needsUpdate = true;
+  }
+
+  async read(renderer: THREE.WebGPURenderer, first = 0, n = this.count - first): Promise<Float32Array> {
+    if (this.disposed) throw new Error('Vec4Buffer.read after dispose');
+    const a = Math.max(0, Math.min(Math.floor(first), this.count - 1));
+    const m = Math.max(1, Math.min(Math.floor(n), this.count - a));
+    const bytes = await renderer.getArrayBufferAsync(this.attribute, null, a * 16, m * 16);
+    return new Float32Array(bytes as ArrayBuffer);
   }
 
   dispose(): void {
-    this.geometry.dispose();
+    if (this.disposed) return;
+    this.disposed = true;
+    this.attribute.dispose();
   }
 }
 
-/** Resolves once the GPU has finished all commands issued so far (polls a fence, never blocks). */
-export function gpuFinished(gl: WebGL2RenderingContext): Promise<void> {
-  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  if (!sync) return Promise.resolve();
-  gl.flush();
-  return new Promise((resolve) => {
-    const poll = (): void => {
-      const status = gl.clientWaitSync(sync, 0, 0);
-      if (status === gl.TIMEOUT_EXPIRED) {
-        setTimeout(poll, 1);
-        return;
-      }
-      gl.deleteSync(sync);
-      resolve();
-    };
-    poll();
-  });
+export class ComputeKernel {
+  readonly node: THREE.ComputeNode;
+  readonly count: number;
+
+  constructor(count: number, body: (i: AnyNode) => void, workgroupSize = 64) {
+    this.count = Math.max(1, Math.floor(count));
+    const fn = Fn(() => {
+      body(instanceIndex);
+    });
+    this.node = fn().compute(this.count, [workgroupSize]);
+  }
+
+  run(renderer: THREE.WebGPURenderer, count = this.count): void {
+    this.node.count = Math.max(1, Math.min(Math.floor(count), this.count));
+    void renderer.compute(this.node);
+  }
+
+  dispose(): void {
+    this.node.dispose();
+  }
 }
 
 /**
- * Reads `height` whole rows starting at row `y0` of one attachment (RGBA floats, row-major).
- * Waits for the GPU first, so the copy never has to stall the pipeline.
+ * Integer hash (PCG output permutation, Jarzynski & Olano 2020). Deterministic on every GPU: u32
+ * arithmetic wraps modulo 2³² in WGSL. `x` must be a runtime value (a var, an index, a uniform):
+ * WGSL rejects a constant expression whose product overflows.
  */
-export async function readRows(
-  renderer: THREE.WebGLRenderer,
-  target: THREE.WebGLRenderTarget,
-  attachment: number,
-  y0: number,
-  height: number,
-): Promise<Float32Array> {
-  await gpuFinished(renderer.getContext() as WebGL2RenderingContext);
-  const buf = new Float32Array(target.width * height * 4);
-  await renderer.readRenderTargetPixelsAsync(target, 0, y0, target.width, height, buf, undefined, attachment);
-  return buf;
+export function hashU32(x: AnyNode): AnyNode {
+  const state = uint(x).mul(uint(747796405)).add(uint(2891336453)).toVar();
+  const word = state.shiftRight(state.shiftRight(uint(28)).add(uint(4))).bitXor(state).mul(uint(277803737)).toVar();
+  return word.shiftRight(uint(22)).bitXor(word);
 }
 
 /**
- * Integer hash (PCG output permutation, Jarzynski & Olano 2020) and a uniform [0, 1) generator.
- * Deterministic on every GPU: integer arithmetic is exact.
+ * Uniform [0, 1) generator on a hash chain: replaces `state` (a uint var, `uint(seed).toVar()`) by its
+ * hash and returns its top 24 bits / 2²⁴ as a float var, fixed at the call (later calls do not change it).
  */
-export const HASH_GLSL = /* glsl */ `
-uint fwHash(uint x) {
-  uint state = x * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
+export function rand01(state: AnyNode): AnyNode {
+  state.assign(hashU32(state));
+  return float(state.shiftRight(uint(8))).mul(1 / 16777216).toVar();
 }
-float fwRand(inout uint s) {
-  s = fwHash(s);
-  return float(s >> 8u) * (1.0 / 16777216.0);
-}
-`;
 
-/** Samples a 1D colour-map texture of width n at t ∈ [0, 1], hitting the first and last texel centres. */
-export const LUT_GLSL = /* glsl */ `
-vec3 fwLut(sampler2D lut, float t) {
-  float n = float(textureSize(lut, 0).x);
-  return textureLod(lut, vec2((clamp(t, 0.0, 1.0) * (n - 1.0) + 0.5) / n, 0.5), 0.0).rgb;
+/**
+ * Samples a 1D colour-map texture (n × 1) at t ∈ [0, 1], hitting the first and last texel centres.
+ * `map` is a TSL texture node (`texture(tex)`); set `map.value` to swap the map without a rebuild.
+ * Uses an explicit level, so it works in compute and vertex stages too.
+ */
+export function lutColor(map: AnyNode, t: AnyNode): AnyNode {
+  const size: AnyNode = textureSize(map, int(0));
+  const n = float(size.x);
+  return map.sample(vec2(clamp(t, 0, 1).mul(n.sub(1)).add(0.5).div(n), 0.5)).level(0).rgb;
 }
-`;
 
 /**
  * Fallback LUT used when no colour map is supplied: a grey ramp, even in sRGB code values and so
@@ -161,17 +147,3 @@ export function greyRampTexture(n = 64): THREE.DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
-
-/** Round soft dot for additive point sprites. */
-export const DOT_FRAGMENT = /* glsl */ `
-in vec3 vColor;
-uniform float uIntensity;
-void main() {
-  vec2 q = gl_PointCoord * 2.0 - 1.0;
-  float r2 = dot(q, q);
-  if (r2 > 1.0) discard;
-  float a = 1.0 - r2;
-  gl_FragColor = vec4(vColor * uIntensity, a * a);
-  #include <colorspace_fragment>
-}
-`;

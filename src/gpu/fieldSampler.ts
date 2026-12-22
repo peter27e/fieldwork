@@ -1,21 +1,9 @@
-import type * as THREE from 'three';
+import type * as THREE from 'three/webgpu';
+import { vec4 } from 'three/tsl';
 import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources } from '../physics/vectors/types';
-import { FIELD_GLSL, createFieldUniforms, packFieldUniforms, type FieldUniforms } from './fieldsGLSL';
-import { ComputePass, computeMaterial, createFloatDataTexture, createFloatTarget, readRows } from './gpgpu';
-
-const SAMPLE_FRAGMENT = /* glsl */ `
-precision highp float;
-${FIELD_GLSL}
-uniform highp sampler2D uPoints;
-layout(location = 0) out vec4 outE; // xyz = E, w = φ
-layout(location = 1) out vec4 outB;
-void main() {
-  vec3 p = texelFetch(uPoints, ivec2(gl_FragCoord.xy), 0).xyz;
-  outE = vec4(fieldE(p), potential(p));
-  outB = vec4(fieldB(p), 0.0);
-}
-`;
+import { createFieldUniforms, fieldB, fieldE, packFieldUniforms, potential, type FieldUniforms } from './fieldsTSL';
+import { ComputeKernel, Vec4Buffer } from './gpgpu';
 
 export interface FieldSamples {
   E: Vec3[];
@@ -23,17 +11,21 @@ export interface FieldSamples {
   phi: number[];
 }
 
-/** Evaluates fieldE, fieldB and potential of FIELD_GLSL at a batch of points (float32). */
+/** Evaluates fieldE, fieldB and potential of fieldsTSL.ts at a batch of points (float32, one compute pass). */
 export class FieldSampler {
-  private renderer: THREE.WebGLRenderer;
-  private pass = new ComputePass();
+  private renderer: THREE.WebGPURenderer;
   private fields: FieldUniforms = createFieldUniforms();
-  private mat: THREE.ShaderMaterial;
+  private capacity = 0;
+  private points: Vec4Buffer | null = null;
+  /** xyz = E, w = φ */
+  private outE: Vec4Buffer | null = null;
+  private outB: Vec4Buffer | null = null;
+  private kernel: ComputeKernel | null = null;
+  /** Points are packed in rows of WIDTH; the buffers grow by whole rows. */
   static readonly WIDTH = 64;
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  constructor(renderer: THREE.WebGPURenderer) {
     this.renderer = renderer;
-    this.mat = computeMaterial(SAMPLE_FRAGMENT, { ...this.fields, uPoints: { value: null } });
   }
 
   setFields(src: FieldSources, k: Constants): void {
@@ -41,21 +33,17 @@ export class FieldSampler {
   }
 
   async sample(points: Vec3[]): Promise<FieldSamples> {
-    const w = FieldSampler.WIDTH;
-    const h = Math.max(1, Math.ceil(points.length / w));
-    const data = new Float32Array(w * h * 4);
-    points.forEach((p, i) => data.set([p[0], p[1], p[2], 1], i * 4));
-    const input = createFloatDataTexture(data, w, h);
-    const target = createFloatTarget(w, h, 2);
-    this.mat.uniforms.uPoints!.value = input;
-    this.pass.run(this.renderer, this.mat, target);
-    this.mat.uniforms.uPoints!.value = null;
-    const e = await readRows(this.renderer, target, 0, 0, h);
-    const b = await readRows(this.renderer, target, 1, 0, h);
-    input.dispose();
-    target.dispose();
     const out: FieldSamples = { E: [], B: [], phi: [] };
-    for (let i = 0; i < points.length; i++) {
+    const n = points.length;
+    if (n === 0) return out;
+    this.ensureCapacity(n);
+    const data = new Float32Array(n * 4);
+    points.forEach((p, i) => data.set([p[0], p[1], p[2], 1], i * 4));
+    this.points!.upload(data);
+    this.kernel!.run(this.renderer, n);
+    // Both copies are queued now, right behind this pass, so a later sample() cannot overwrite them.
+    const [e, b] = await Promise.all([this.outE!.read(this.renderer, 0, n), this.outB!.read(this.renderer, 0, n)]);
+    for (let i = 0; i < n; i++) {
       out.E.push([e[i * 4]!, e[i * 4 + 1]!, e[i * 4 + 2]!]);
       out.phi.push(e[i * 4 + 3]!);
       out.B.push([b[i * 4]!, b[i * 4 + 1]!, b[i * 4 + 2]!]);
@@ -64,7 +52,36 @@ export class FieldSampler {
   }
 
   dispose(): void {
-    this.pass.dispose();
-    this.mat.dispose();
+    this.release();
+  }
+
+  private ensureCapacity(n: number): void {
+    if (n <= this.capacity) return;
+    this.release();
+    const w = FieldSampler.WIDTH;
+    this.capacity = Math.ceil(n / w) * w;
+    const pts = new Vec4Buffer(this.capacity);
+    const outE = new Vec4Buffer(this.capacity);
+    const outB = new Vec4Buffer(this.capacity);
+    const f = this.fields;
+    const input = pts.node.toReadOnly();
+    this.kernel = new ComputeKernel(this.capacity, (i) => {
+      const p = input.element(i).xyz;
+      outE.node.element(i).assign(vec4(fieldE(p, f), potential(p, f)));
+      outB.node.element(i).assign(vec4(fieldB(p, f), 0));
+    });
+    this.points = pts;
+    this.outE = outE;
+    this.outB = outB;
+  }
+
+  private release(): void {
+    this.kernel?.dispose();
+    this.points?.dispose();
+    this.outE?.dispose();
+    this.outB?.dispose();
+    this.kernel = null;
+    this.points = this.outE = this.outB = null;
+    this.capacity = 0;
   }
 }
