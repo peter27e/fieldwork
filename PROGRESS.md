@@ -309,6 +309,7 @@ Decisions taken while you were away that you should check.
 - The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
   pixels at the default sizes (a bigger ball or wire shows more).
 - E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
+- All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show).
 - Matrices: fps 60 on high and ultra since the WebGPU port (user; 43 on ultra before); the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
 
 - Learn: the order demo's second goal needs the first solved again in the same visit; demos start fresh each time a page opens.
@@ -335,7 +336,7 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 3: the user tries the saves and the three Quantum scenes, reads item 5 of "Needs your review" and reports the fps. Then fix what they find, move the milestone's log
+1. Milestone 3: fps reported (around 60 in all modes, 2026-12-23). Still open: the user's feedback on the saves and the three Quantum scenes, and item 5 of "Needs your review". Then fix what they find, move the milestone's log
    to `docs/progress-log.md` and discuss milestone 4. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
    following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
