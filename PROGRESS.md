@@ -112,6 +112,12 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - The black hole per pixel on the GPU (`src/gpu/lightPath.ts`, sky in `src/render/starlight.ts`) takes 4 to 8 ms per frame at 2880 × 1800 on the user's Mac. The sky was the slow part (25 ms
   before): now a star's colour is only computed for the pixels it reaches. No table of paths is needed.
 
+### 2026-12-23, Relativity: the flight scene
+- `src/modes/relativity/`: `FlightSim` (no view), `FlightView`, `SpacetimePanel` (2D diagram above the scene), `LookControls` (first person). Six courses, two challenges.
+- The warp is a shader part of its own, `src/render/warp.ts`: it moves every vertex to where its light comes from; seen and measured, bodies at rest and moving ones.
+- `MultiSceneMode` and `SceneBase` are shared by Quantum and Relativity now (`src/modes/multiScene.ts`, `src/modes/sceneBase.ts`).
+- Looked at: all courses at several speeds, forwards, backwards and sideways. Still to do: tests of the sim, GPU cross-check of the warp, Learn chapter.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

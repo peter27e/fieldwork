@@ -12,7 +12,7 @@ import { RUN_UNREADABLE } from '../mode';
 import type { QualityState } from '../../app/quality';
 import { EDGE_COLOR, HIT_COLOR, LOW_WALL_COLOR, WALL_COLOR, WELL_COLOR } from './colors';
 import { GLYPHS } from './glyphs';
-import { SceneBase, texNum, type QuantumScene, type SceneHost } from './sceneBase';
+import { SceneBase, texNum, type ModeScene, type SceneHost } from '../sceneBase';
 import {
   CELL, DT, GRID, MAX_K, MAX_PACKETS, RESOLUTION_RANGE, SHEET, SIGMA_RANGE, STEPS_PER_SECOND, WAVE_CHALLENGES, WAVE_CHALLENGE_ORDER, WAVE_PRESETS,
   WAVE_PRESET_ORDER, eV,
@@ -65,7 +65,7 @@ function settingsFrom(x: unknown): WaveSettings {
 export const waveDetail = (q: QualityState): WaveDetail => ({ mesh: q.simScale <= 0.5 ? 192 : q.simScale < 1 ? 256 : q.simScale < 2 ? 384 : 512 });
 
 /** The wave lab on screen: adapts `WaveSim` with the GPU solver to the pointer and the shared interface. */
-export class WaveScene extends SceneBase implements QuantumScene {
+export class WaveScene extends SceneBase implements ModeScene {
   readonly sim: WaveSim;
   private readonly wave: GpuWave;
   private readonly view: WaveView;

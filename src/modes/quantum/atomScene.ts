@@ -13,7 +13,7 @@ import { ATOM_CHALLENGE_HINT, ATOM_GUIDE, ATOM_INFO, ATOM_PRESET_TEXT, ATOM_TERM
 import { AtomView, type AtomDetail, type AtomDisplay } from './atomView';
 import { HIT_COLOR, LAUNCH_COLOR } from './colors';
 import { GLYPHS } from './glyphs';
-import { SceneBase, texNum, type QuantumScene, type SceneHost } from './sceneBase';
+import { SceneBase, texNum, type ModeScene, type SceneHost } from '../sceneBase';
 import {
   ATOM_CHALLENGES, ATOM_CHALLENGE_ORDER, ATOM_PRESETS, ATOM_PRESET_ORDER, ATOM_STEPS_PER_SECOND, LETTERS, MAX_COMPONENTS, stateName,
 } from './sim/atomModel';
@@ -49,7 +49,7 @@ const lines = (terms: string[]): string => {
 };
 
 /** The atoms on screen: adapts `AtomSim` to the shared interface. */
-export class AtomScene extends SceneBase implements QuantumScene {
+export class AtomScene extends SceneBase implements ModeScene {
   readonly sim: AtomSim;
   private readonly view: AtomView;
   private display: AtomDisplay = { ...DEFAULTS };

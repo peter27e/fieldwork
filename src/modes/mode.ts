@@ -188,7 +188,10 @@ export type GuideAction =
   | 'launch'
   | 'paint'
   | 'measure'
-  | 'repeat';
+  | 'repeat'
+  | 'fly'
+  | 'view'
+  | 'drop';
 
 export interface GuideStep {
   id: string;

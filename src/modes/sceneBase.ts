@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { Mode, ModeContext } from '../mode';
-import { onCameraUse } from '../../render/orbitUse';
+import type { Mode, ModeContext } from './mode';
+import { onCameraUse } from '../render/orbitUse';
 
-/** What a scene of the mode does itself; `QuantumMode` passes everything through to the open one. */
-export type QuantumScene = Omit<Mode, 'id' | 'title' | 'scenes' | 'version' | 'init' | 'currentScene' | 'setScene' | 'sceneOf'>;
+/** What one scene of a mode with several does itself; `MultiSceneMode` passes everything through to the open one. */
+export type ModeScene = Omit<Mode, 'id' | 'title' | 'scenes' | 'version' | 'init' | 'currentScene' | 'setScene' | 'sceneOf'>;
 
 export interface SceneHost {
   ctx: ModeContext;

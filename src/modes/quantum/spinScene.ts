@@ -9,7 +9,7 @@ import type {
 import { RUN_UNREADABLE } from '../mode';
 import { AXIS_COLOR, DRIVE_COLOR, FELT_COLOR, FIELD_COLOR, SPIN_COLOR } from './colors';
 import { GLYPHS } from './glyphs';
-import { SceneBase, texNum, type QuantumScene, type SceneHost } from './sceneBase';
+import { SceneBase, texNum, type ModeScene, type SceneHost } from '../sceneBase';
 import {
   MAX_B0, MAX_B1, MAX_MHZ, MAX_PULSE, SPIN_CHALLENGES, SPIN_CHALLENGE_ORDER, SPIN_DT, SPIN_PRESETS, SPIN_PRESET_ORDER, SPIN_STEPS_PER_SECOND, larmorMHz,
 } from './sim/spinModel';
@@ -46,7 +46,7 @@ function fromPolar(size: number, theta: number, phi: number): Vec3 {
 }
 
 /** The spin on screen: adapts `SpinSim` to pointer and shared interface. */
-export class SpinScene extends SceneBase implements QuantumScene {
+export class SpinScene extends SceneBase implements ModeScene {
   readonly sim: SpinSim;
   private readonly view: SpinView;
   private display: SpinDisplay = { turning: false, emphasis: null };

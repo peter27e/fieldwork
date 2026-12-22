@@ -32,6 +32,11 @@
   --accent-dim: rgba(255, 212, 121, 0.35);
 }
 
+[data-mode='relativity'] {
+  --accent: #ff8f7a;
+  --accent-dim: rgba(255, 143, 122, 0.35);
+}
+
 [data-mode='quantum'] {
   --accent: #b9a2ff;
   --accent-dim: rgba(185, 162, 255, 0.35);
@@ -1281,6 +1286,43 @@ kbd {
   background: rgba(3, 5, 9, 0.72);
   padding: 1px 6px;
   border-radius: 3px;
+}
+
+/* ---------- spacetime diagram (Relativity) ---------- */
+.spacetime {
+  position: absolute;
+  top: 56px;
+  left: 72px;
+  width: 298px;
+}
+
+.spacetime canvas {
+  display: block;
+  touch-action: none;
+}
+
+.spacetime .st-read {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* beside the guide or the explanation, which share its place */
+#scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .spacetime {
+  left: 380px;
+}
+
+#scene-overlay:has(~ #ui .info:not([style*='display: none'])) .spacetime {
+  left: 520px;
+}
+
+#scene-overlay:has(~ #ui.collapsed) .spacetime {
+  display: none !important;
 }
 
 /* ---------- home ---------- */
