@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 Between milestones. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
-to WebGPU. **The WebGPU port is done for the Mac** (branch `webgpu`, plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
+to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 below); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`. Next: milestone 3 (Quantum).
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
 gave the go-ahead. Its record follows.
@@ -498,9 +498,9 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
   end; the same on the way out. A bug of the port: the portal's two texture nodes start with the same texture, three.js merged them into
   one slot, and swapping in the mode's picture did nothing. Fix: `mergeable = false` on the node that is swapped (`home.ts`).
 - Missed at first because only still scenes had been compared with the old version. New test in `tests/e2e/transition.spec.ts`: landing must
-  change less than 0.1 % of the picture (26 % with the bug, 0.000 % now, both modes). The debug hook's `settled()` now also works in flight.
+  change less than 0.1 % of the picture (26 % with the bug, 0.000 % now, both modes; the user confirmed the flight). The debug hook's `settled()` now also works in flight.
 - All other pictures of the e2e suite compared with the WebGL ones: what differs is the moment they were taken.
-- Checks: typecheck clean; `npm test` 425/425; full `npm run test:e2e` 63 passed, 3 skipped (3.0 min). `test:gpu` and the build not rerun.
+- Checks: typecheck clean; `npm test` 425/425; full `npm run test:e2e` 63 passed, 3 skipped (3.0 min); `test:gpu` 70/70 and build ok before the merge.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
