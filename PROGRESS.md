@@ -104,6 +104,14 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - Design approved, with one addition by the user: the world should warp around the player at high speed, with a demo in the sim ("Warp run" in the flight scene; `VISION.md`).
 - The user allows pushing every finished, fully checked step of this milestone to `main` on GitHub, and up to five Sonnet agents.
 
+### 2026-12-23, physics of Relativity: contract, tests, solvers
+- Contract `docs/contracts/milestone4-physics.md`, solvers in `src/physics/relativity/` and `src/physics/core/blackbody.ts`, 138 tests written from the contract by two Sonnet agents who
+  did not see the solvers (13 more, for `seenLight`, by the main session with independent equations). All physics tests: 533/533.
+- What the tests found: `interval` lost a digit, `addVelocities` refused light, and `advanceBody` did not check the error of the body's own time (0.4 % off for a long smooth thrust). All
+  three fixed in the solvers. One test was corrected, not a solver: the colour-matching fit used widths rounded from the constants printed in the paper (item 6 below).
+- The black hole per pixel on the GPU (`src/gpu/lightPath.ts`, sky in `src/render/starlight.ts`) takes 4 to 8 ms per frame at 2880 × 1800 on the user's Mac. The sky was the slow part (25 ms
+  before): now a star's colour is only computed for the pixels it reaches. No table of paths is needed.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -134,6 +142,8 @@ Decisions taken while you were away that you should check.
      A fifth challenge that the brief does not name: "The red line" (make the atom swing at 656 nm). "Measure" finds the energy, "100 looks" the position.
    - Spin: 20 ns per second, fields up to 5 mT, field arrows drawn with the square root of the field. The turning field is a truly rotating one (Rabi's formula is
      exact for it), not one that swings back and forth. The flip needs 98 %, one pulse, and the static field left alone.
+6. Relativity, physics tests: `tests/physics/core/blackbody.test.ts` compared with widths of 16.0, 26.7 … nm; the paper (Wyman, Sloan, Shirley 2013, Table 1) prints their inverses 0.0624,
+   0.0374 … 1/nm, and the rounded widths differ by up to 7·10⁻⁶. The test now holds the printed numbers; no tolerance changed.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.

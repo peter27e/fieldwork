@@ -128,7 +128,8 @@ export interface Sight {
   /** Where the way back crosses the plane through the centre with normal `plane`, outside r = 2, nearest to the eye first. */
   crossings: Vec3[];
 }
-/** Follow the light seen by a rain observer at x (any r > 0) in direction n backwards. `tol`: relative error per unit of angle (default 1e-10).
+/** Follow the light seen by a rain observer at x (any r > 0) in direction n backwards. `tol`: relative error per unit of angle (default 1e-10); near the critical impact
+ *  parameter it grows like the path itself. Without `plane` (a normal of any length) there are no crossings.
  *  An eye outside sees 'hole' as soon as the way back reaches r = 2. At most 4 crossings are listed. */
 export function traceSight(x: Vec3, n: Vec3, plane?: Vec3, tol?: number): Sight;
 /** Velocity of someone at rest at x relative to the rain, √(2/r)·x/r. Throws a RangeError for r ≤ 2. */
@@ -161,7 +162,8 @@ export function launch(x: Vec3, v: Vec3): FallingBody;
 export function velocityAtRest(b: FallingBody): Vec3 | null;
 /** Where the fall ends: at this radius the tidal forces grow without limit and nothing is integrated further. */
 export const CENTRE = 0.02;
-/** Move the body by dT > 0 with adaptive steps (Dormand–Prince 5(4), `tol` = largest relative error per step, default 1e-10). Returns 'centre' if it reached r = CENTRE;
+/** Move the body by dT > 0 with adaptive steps (Dormand–Prince 5(4)). `tol` (default 1e-10) is the largest error per step: of x relative to r, of p relative to 1 + |p|, of the
+ *  own time relative to the length of the step. Returns 'centre' if it reached r = CENTRE;
  *  then the body stays there with the T and tau of its arrival. Changes b. */
 export function advanceBody(b: FallingBody, dT: number, thrust?: Vec3, tol?: number): 'moving' | 'centre';
 /** Proper acceleration that holds a body in place at x: 1/(r²·√(1 − 2/r)) outwards. Throws a RangeError for r ≤ 2. */

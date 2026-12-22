@@ -66,7 +66,7 @@ export function advanceBody(b: FallingBody, dT: number, thrust: Vec3 = NONE, tol
     dopri5Step(f, 0, y, h, next, err);
     const r = Math.hypot(y[0]!, y[1]!, y[2]!);
     const p = 1 + Math.hypot(y[3]!, y[4]!, y[5]!);
-    const e = Math.max(Math.hypot(err[0]!, err[1]!, err[2]!) / r, Math.hypot(err[3]!, err[4]!, err[5]!) / p) / tol;
+    const e = Math.max(Math.hypot(err[0]!, err[1]!, err[2]!) / r, Math.hypot(err[3]!, err[4]!, err[5]!) / p, Math.abs(err[6]!) / h) / tol;
     if (!(e <= 1)) {
       h *= Number.isFinite(e) ? Math.max(0.2, 0.9 * e ** -0.2) : 0.2;
       continue;
