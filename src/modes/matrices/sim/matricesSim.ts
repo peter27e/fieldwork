@@ -70,6 +70,16 @@ export interface MatricesState {
   challenge: string | null;
 }
 
+/** The running state of a save: with the setup (`MatricesState`) it continues exactly where the saved sim was. */
+export interface MatricesRun {
+  stepIndex: number;
+  positions: Float64Array;
+  stopAt: Int32Array;
+  flowMap: Mat3;
+  logVolume: number;
+  flowMapStop: number;
+}
+
 export interface SimEvents {
   /** A challenge was passed for the first time. */
   passed?(id: string): void;
@@ -607,5 +617,42 @@ export class MatricesSim {
     this.challenge = typeof st.challenge === 'string' && CHALLENGES[st.challenge] ? st.challenge : null;
     this.load({ factors: st.factors, objects: st.objects, flow: st.flow });
     return { ok: true };
+  }
+
+  /** The running state, as a copy. The setup is `serialize()`. */
+  running(): MatricesRun {
+    return {
+      stepIndex: this.stepIndex,
+      positions: this.positions.slice(),
+      stopAt: this.stopAt.slice(),
+      flowMap: [...this.flowMap] as Mat3,
+      logVolume: this.logVolume,
+      flowMapStop: this.flowMapStop,
+    };
+  }
+
+  /**
+   * Continue from a saved running state, after `deserialize` has loaded its setup. False, with nothing changed,
+   * if `run` is damaged or belongs to another setup.
+   */
+  resume(run: unknown): boolean {
+    const r = run as Partial<MatricesRun> | null;
+    const n = this.stopAt.length;
+    const ok =
+      !!r && Number.isInteger(r.stepIndex) && r.stepIndex! >= 0 &&
+      r.positions instanceof Float64Array && r.positions.length === 3 * n && r.positions.every(Number.isFinite) &&
+      r.stopAt instanceof Int32Array && r.stopAt.length === n &&
+      Array.isArray(r.flowMap) && r.flowMap.length === 9 && r.flowMap.every(Number.isFinite) &&
+      Number.isFinite(r.logVolume) && Number.isInteger(r.flowMapStop);
+    if (!ok) return false;
+    const s = r as MatricesRun;
+    this.stepIndex = s.stepIndex;
+    this.positions = s.positions.slice();
+    this.stopAt = s.stopAt.slice();
+    this.flowMap = [...s.flowMap] as Mat3;
+    this.logVolume = s.logVolume;
+    this.flowMapStop = s.flowMapStop;
+    this.epoch++;
+    return true;
   }
 }

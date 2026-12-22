@@ -175,6 +175,43 @@ async function disposeWhileReading(renderer: THREE.WebGPURenderer): Promise<GpuC
   return { pending: (await pending).map(outcome), late: (await late).map(outcome) };
 }
 
+/** Saves: a swarm restored from a capture, against the one it was taken from. */
+async function resumeCheck(renderer: THREE.WebGPURenderer): Promise<GpuCheckResult['resume']> {
+  const make = (side: number): GpuSwarm => {
+    const s = new GpuSwarm(renderer, { side, maxAge: 100, bounds: BOUNDS });
+    s.setFields(busySources(), OUR);
+    s.setGuns(BUSY_GUNS);
+    return s;
+  };
+  const a = make(24);
+  a.step(700, 0.25); // past one emission cycle (400 steps)
+  const saved = structuredClone(await a.capture());
+  const b = make(32);
+  b.step(50, 0.25);
+  const before = b.side;
+  b.restore(saved);
+  const restored = b.side;
+  a.step(200, 0.25);
+  b.step(200, 0.25);
+  const [pa, pb] = await Promise.all([a.read(a.count), b.read(b.count)]);
+  const time: [number, number] = [a.time, b.time];
+  b.setQuality(1);
+  const sameQuality = b.side;
+  const accepted = [null, {}, { ...saved, side: 25 }, { ...saved, pos: saved.pos.slice(4) }, { ...saved, time: NaN }].map((x) => b.restore(x));
+  b.setQuality(2);
+  const otherQuality = b.side;
+  a.dispose();
+  b.dispose();
+  return {
+    differing: pa.filter((p, i) => JSON.stringify(p) !== JSON.stringify(pb[i])).length,
+    alive: pa.filter((p) => p.alive).length,
+    born: pa.filter((p) => p.alive && p.age < 50).length, // 200 steps of 0.25
+    time,
+    sides: { before, restored, sameQuality, otherQuality },
+    accepted,
+  };
+}
+
 async function run(): Promise<GpuCheckResult> {
   // An off-DOM canvas: the checks render only into float targets.
   const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
@@ -288,6 +325,7 @@ async function run(): Promise<GpuCheckResult> {
   big.dispose();
 
   const readAfterDispose = await disposeWhileReading(renderer);
+  const resume = await resumeCheck(renderer);
 
   return {
     ready: true,
@@ -299,6 +337,7 @@ async function run(): Promise<GpuCheckResult> {
     tracers,
     leaks,
     readAfterDispose,
+    resume,
     timing: { particles, substeps: 20, frames, msPerFrame },
     grid: {
       size: GRID_CASE.size,

@@ -202,6 +202,9 @@ export interface TimeInfo {
   formatTime(t: number): string;
 }
 
+/** Toast for a save whose running state does not fit its setup. */
+export const RUN_UNREADABLE = 'The running state in this save could not be read; it starts from the beginning';
+
 export interface ModeContext {
   renderer: THREE.WebGPURenderer;
   canvas: HTMLCanvasElement;
@@ -248,7 +251,17 @@ export interface Mode {
   /** The "how to use" steps, in the order they are suggested. */
   guide(): GuideStep[];
   loadPreset(id: string): void;
+  /** The scene and the camera the mode opens with. */
+  startFresh(): void;
+  /** The setup: what the user built and chose. For undo and share links, so it is small and JSON as it is. */
   serialize(): unknown;
+  /**
+   * The setup plus `run` (the running state, GPU state included) and `camera`: a save that continues exactly from this
+   * moment. May hold typed arrays and NaN (`src/app/sceneFile.ts` writes them). Everything is read during the call; only
+   * copies from the GPU are waited for, so it is safe to step on or to dispose the mode meanwhile.
+   */
+  capture(): Promise<unknown>;
+  /** Load a setup or a capture. Throws if it is neither; a damaged `run` alone falls back to the setup, with a toast. */
   deserialize(state: unknown): void;
   reset(): void;
   highlight(termId: string | null): void;

@@ -7,7 +7,7 @@ import { isInsideSurface } from '../../../physics/vectors/gauss';
 import { planeBasis } from '../../../physics/vectors/ampere';
 import { mu0 } from '../../../physics/vectors/types';
 import { fmt } from '../../../physics/core/format';
-import { SimParticle } from './particlesSim';
+import { SimParticle, isParticleRun, type ParticleRun } from './particlesSim';
 import type { FieldResponse } from './fieldCompute';
 import {
   MAX_CHARGES, MAX_GUNS, MAX_WIRES, anchorOf, fieldSources, newId, setAnchor,
@@ -46,6 +46,16 @@ export interface SimState {
   objects: VObject[];
   constants: Constants;
   challenge: string | null;
+}
+
+/** The running state of a save: with the setup (`SimState`) it continues exactly where the saved sim was. */
+export interface VectorsRun {
+  stepIndex: number;
+  /** Every particle, with the step at which it left the box (null while inside). */
+  particles: (ParticleRun & { stopAt: number | null })[];
+  trapEscapedAt: number | null;
+  lap: LapTimer;
+  progress: string;
 }
 
 export interface SimEvents {
@@ -433,6 +443,44 @@ export class VectorsSim {
     this.progress = this.challenge ? 'Running…' : '';
     this.load(objects);
   }
+
+  /** The running state, as a copy. The setup is `serialize()`. */
+  running(): VectorsRun {
+    return {
+      stepIndex: this.stepIndex,
+      particles: [...this.sims.values()].map((sp) => ({ ...sp.running(), stopAt: this.stopAt.get(sp.obj.id) ?? null })),
+      trapEscapedAt: this.trapEscapedAt,
+      lap: { ...this.cyc },
+      progress: this.progress,
+    };
+  }
+
+  /**
+   * Continue from a saved running state, after `deserialize` has loaded its setup. False, with nothing changed,
+   * if `run` is damaged or belongs to other objects.
+   */
+  resume(run: unknown): boolean {
+    const r = run as Partial<VectorsRun> | null;
+    if (!r || !isStep(r.stepIndex) || !Array.isArray(r.particles) || r.particles.length !== this.sims.size) return false;
+    const fits = (p: unknown): boolean => {
+      const stop = (p as { stopAt?: unknown } | null)?.stopAt;
+      return isParticleRun(p) && this.sims.has(p.id) && (stop === null || isStep(stop));
+    };
+    if (!r.particles.every(fits) || new Set(r.particles.map((p) => p.id)).size !== r.particles.length) return false;
+    if (!isLapTimer(r.lap) || !(r.trapEscapedAt === null || Number.isFinite(r.trapEscapedAt)) || typeof r.progress !== 'string') return false;
+    this.stepIndex = r.stepIndex;
+    this.stopAt.clear();
+    for (const p of r.particles) {
+      const sp = new SimParticle(this.sims.get(p.id)!.obj, this.src, this.k, DT, p.launchStep);
+      sp.resume(p);
+      this.sims.set(p.id, sp);
+      if (p.stopAt !== null) this.stopAt.set(p.id, p.stopAt);
+    }
+    this.trapEscapedAt = r.trapEscapedAt!;
+    this.cyc = { ...r.lap };
+    this.progress = r.progress;
+    return true;
+  }
 }
 
 // ------------------------------------------------------------------ helpers
@@ -440,9 +488,25 @@ export class VectorsSim {
  * Lap timer of the cyclotron challenge. `angle` accumulates the turn of the velocity since `t0`, the
  * time of the first sample (or of the last completed lap); `period` is the last lap's duration.
  */
-function newLapTimer(): { angle: number; lastAngle: number; t0: number; period: number; laps: number } {
+export interface LapTimer {
+  angle: number;
+  lastAngle: number;
+  t0: number;
+  period: number;
+  laps: number;
+}
+
+function newLapTimer(): LapTimer {
   return { angle: 0, lastAngle: NaN, t0: NaN, period: NaN, laps: 0 };
 }
+
+/** NaN is allowed: it means "not measured yet". */
+function isLapTimer(l: unknown): l is LapTimer {
+  const t = l as Partial<LapTimer> | null;
+  return !!t && [t.angle, t.lastAngle, t.t0, t.period, t.laps].every((x) => typeof x === 'number');
+}
+
+const isStep = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
 
 export function wrapAngle(a: number): number {
   return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));

@@ -10,7 +10,7 @@ import { surfacePoint, surfaceNormalArea } from '../../physics/vectors/gauss';
 import { loopPoint, loopTangent } from '../../physics/vectors/ampere';
 import { PARTICLES } from '../../physics/vectors/units';
 import { ResourceTracker } from '../../app/resources';
-import { GpuSwarm } from '../../gpu/gpuSwarm';
+import { GpuSwarm, type SwarmRun } from '../../gpu/gpuSwarm';
 import { FlowTracers } from '../../gpu/flowTracers';
 import { SliceOverlayView } from './sliceOverlay';
 import { TRAP_RADIUS } from './sim/presets';
@@ -947,6 +947,16 @@ export class VectorsView {
       this.tracers.setField(tracers);
       this.tracers.update(seconds);
     }
+  }
+
+  /** The beam for a save; null without a gun. The copy is queued during the call. */
+  captureBeam(): Promise<SwarmRun | null> {
+    return this.swarm.points.visible ? this.swarm.capture() : Promise.resolve(null);
+  }
+
+  /** Continue a saved beam (call `sync` first, it sets the fields and the guns); false if it is damaged. */
+  restoreBeam(beam: unknown): boolean {
+    return this.swarm.restore(beam);
   }
 
   /** The GPU systems hold the sim's current state (used by tests and screenshots to wait). */

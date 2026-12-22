@@ -289,6 +289,16 @@ export interface GpuCheckResult {
   };
   /** What became of reads that were under way when their owner was disposed, and of reads made after it. */
   readAfterDispose: { pending: string[]; late: string[] };
+  /** A beam captured, restored into a swarm of another size, and both run on: slots that differ in any number. */
+  resume: {
+    differing: number;
+    alive: number;
+    /** Particles younger than the time since the capture. */
+    born: number;
+    time: [number, number];
+    sides: { before: number; restored: number; sameQuality: number; otherQuality: number };
+    accepted: boolean[];
+  };
   timing: { particles: number; substeps: number; frames: number; msPerFrame: number };
   /** The floor grid rendered at the sandbox placement and at GRID_CASE.moved (RGBA bytes, row-major). */
   grid: { size: number; identity: number[]; moved: number[] };

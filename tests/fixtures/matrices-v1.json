@@ -1,0 +1,60 @@
+{
+  "app": "fieldwork",
+  "version": 1,
+  "mode": "matrices",
+  "scene": "sandbox",
+  "state": {
+    "v": 1,
+    "factors": [
+      [
+        -0.2,
+        -1,
+        0,
+        1,
+        -0.2,
+        0,
+        0,
+        0,
+        -0.5
+      ]
+    ],
+    "objects": [
+      {
+        "kind": "cube",
+        "id": "unit-cube",
+        "center": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "size": 1
+      },
+      {
+        "kind": "sphere",
+        "id": "unit-sphere",
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "radius": 1
+      }
+    ],
+    "flow": {
+      "count": 4000,
+      "spread": 3,
+      "seed": 1
+    },
+    "challenge": null,
+    "view": {
+      "reading": "flow",
+      "path": "svd",
+      "lattice": "off",
+      "ghosts": true,
+      "eigen": true,
+      "singular": false,
+      "repeat": true,
+      "held": null
+    }
+  }
+}

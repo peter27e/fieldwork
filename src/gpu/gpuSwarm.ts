@@ -11,6 +11,8 @@ import { ComputeKernel, Vec4Buffer, greyRampTexture, hashU32, lutColor, rand01 }
 type AnyNode = any;
 
 export const MAX_SWARM_GUNS = 4;
+/** At most this many slots along one side (1024² ≈ 10⁶ particles). */
+const MAX_SIDE = 1024;
 /** Boris substeps done inside one compute pass; step(n) issues ⌈n / MAX_SUBSTEPS⌉ passes. */
 export const MAX_SUBSTEPS = 64;
 
@@ -45,6 +47,16 @@ export interface SwarmParticle {
   age: number;
   alive: boolean;
   qm: number;
+}
+
+/** The running state of a beam, for saves: both state buffers, and the time the emission schedule is at. */
+export interface SwarmRun {
+  side: number;
+  time: number;
+  /** Per slot: position, age. */
+  pos: Float32Array;
+  /** Per slot: proper velocity u, q/m. */
+  vel: Float32Array;
 }
 
 /**
@@ -84,6 +96,8 @@ export class GpuSwarm {
   readonly points: THREE.Mesh;
   private renderer: THREE.WebGPURenderer;
   private baseSide: number;
+  /** Side the quality setting asks for; a restored beam may have another one until that setting changes. */
+  private wantedSide: number;
   private _side: number;
   private pos!: Vec4Buffer;
   private vel!: Vec4Buffer;
@@ -122,7 +136,7 @@ export class GpuSwarm {
   constructor(renderer: THREE.WebGPURenderer, opts: GpuSwarmOptions) {
     this.renderer = renderer;
     this.baseSide = Math.max(1, Math.round(opts.side));
-    this._side = this.baseSide;
+    this._side = this.wantedSide = this.baseSide;
     this.cycle = opts.maxAge ?? 200;
     this.u.cycle.value = this.cycle;
     this.u.bounds.value = opts.bounds ?? 12;
@@ -256,13 +270,41 @@ export class GpuSwarm {
 
   /** Scale the particle count with the quality setting: count ≈ side² · simScale. Resets the swarm. */
   setQuality(simScale: number): void {
-    const side = Math.min(1024, Math.max(8, Math.round(this.baseSide * Math.sqrt(Math.max(simScale, 0.01)))));
+    const side = Math.min(MAX_SIDE, Math.max(8, Math.round(this.baseSide * Math.sqrt(Math.max(simScale, 0.01)))));
+    if (side === this.wantedSide) return;
+    this.wantedSide = side;
+    this.resizeTo(side);
+    this.reset();
+  }
+
+  /** The running state, for a save. The copies are queued during the call, so they belong to one step. */
+  async capture(): Promise<SwarmRun> {
+    const { side, time } = this;
+    const [pos, vel] = await Promise.all([this.pos.read(this.renderer), this.vel.read(this.renderer)]);
+    return { side, time, pos, vel };
+  }
+
+  /**
+   * Continue from a captured running state; set the fields and guns first. The swarm takes over the capture's number
+   * of slots, because births follow from it. False, with nothing changed, if `run` is damaged.
+   */
+  restore(run: unknown): boolean {
+    const r = run as Partial<SwarmRun> | null;
+    const n = r && Number.isInteger(r.side) && r.side! >= 1 && r.side! <= MAX_SIDE ? 4 * r.side! * r.side! : 0;
+    if (!r || n === 0 || !Number.isFinite(r.time)) return false;
+    if (![r.pos, r.vel].every((b) => b instanceof Float32Array && b.length === n && b.every(Number.isFinite))) return false;
+    if (r.side !== this._side) this.resizeTo(r.side!);
+    this.upload(r.pos!, r.vel!);
+    this._time = r.time!;
+    return true;
+  }
+
+  private resizeTo(side: number): void {
     if (side === this._side) return;
     this._side = side;
     this.release();
     this.points.material = this.build();
     setDotCount(this.points, this.count);
-    this.reset();
   }
 
   dispose(): void {

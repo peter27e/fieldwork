@@ -1,0 +1,93 @@
+{
+  "app": "fieldwork",
+  "version": 1,
+  "mode": "vectors",
+  "scene": "sandbox",
+  "state": {
+    "v": 1,
+    "objects": [
+      {
+        "kind": "uniformB",
+        "id": "uniformB-4-p367",
+        "pos": [
+          -9,
+          -6,
+          -9
+        ],
+        "dir": [
+          0,
+          1,
+          0
+        ],
+        "magnitude": 0.25
+      },
+      {
+        "kind": "particle",
+        "id": "particle-5-h51s",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "dir": [
+          1,
+          0,
+          0
+        ],
+        "speed": 0.01,
+        "species": "electron"
+      },
+      {
+        "kind": "particle",
+        "id": "particle-6-b1x5",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "dir": [
+          1,
+          0,
+          0
+        ],
+        "speed": 0.02,
+        "species": "electron"
+      },
+      {
+        "kind": "particle",
+        "id": "particle-7-5zaq",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "dir": [
+          1,
+          0,
+          0
+        ],
+        "speed": 0.03,
+        "species": "electron"
+      }
+    ],
+    "view": {
+      "eLines": true,
+      "bLines": true,
+      "lineMode": "plane",
+      "lineDensity": 8,
+      "equipotentials": false,
+      "arrows": false,
+      "tracers": "off",
+      "slice": "none",
+      "sliceHeight": 0,
+      "trails": true,
+      "forces": true
+    },
+    "constants": {
+      "eps0": 1,
+      "c": 1
+    },
+    "challenge": null,
+    "palette": null
+  }
+}

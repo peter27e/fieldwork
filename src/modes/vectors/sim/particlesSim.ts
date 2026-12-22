@@ -7,6 +7,34 @@ import type { ParticleObj } from './model';
 const TRAIL_EVERY = 4;
 const TRAIL_MAX = 1800;
 
+/** Running state of one particle in a save: everything `SimParticle` holds besides its scene object. */
+export interface ParticleRun {
+  id: string;
+  pos: Vec3;
+  u: Vec3;
+  prev: Vec3;
+  steps: number;
+  launchStep: number;
+  /** Energy baseline; NaN while a new one is due. */
+  w0: number;
+  keMax: number;
+  maxDrift: number;
+  trail: Float64Array;
+  trailStep: Int32Array;
+}
+
+const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+
+/** Is `r` (from a file) the running state of a particle? */
+export function isParticleRun(r: unknown): r is ParticleRun {
+  const p = r as Partial<ParticleRun> | null;
+  return (
+    !!p && typeof p.id === 'string' && isVec3(p.pos) && isVec3(p.u) && isVec3(p.prev) && Number.isInteger(p.steps) && Number.isInteger(p.launchStep) &&
+    typeof p.w0 === 'number' && Number.isFinite(p.keMax) && Number.isFinite(p.maxDrift) &&
+    p.trail instanceof Float64Array && p.trailStep instanceof Int32Array && p.trailStep.length > 0 && p.trail.length === 3 * p.trailStep.length && p.trail.every(Number.isFinite)
+  );
+}
+
 /** Runtime state of one CPU (float64) test particle, launched from its scene object. */
 export class SimParticle {
   readonly s: ParticleState;
@@ -77,6 +105,27 @@ export class SimParticle {
         this.trail.length -= 3;
       }
     }
+  }
+
+  /** The running state, as a copy. */
+  running(): ParticleRun {
+    return {
+      id: this.obj.id, pos: [...this.s.pos], u: [...this.s.u], prev: [...this.prev], steps: this.steps, launchStep: this.launchStep,
+      w0: this.w0, keMax: this.keMax, maxDrift: this.maxDrift, trail: Float64Array.from(this.trail), trailStep: Int32Array.from(this.trailStep),
+    };
+  }
+
+  /** Continue from a saved running state (`launchStep` belongs to the constructor). */
+  resume(r: ParticleRun): void {
+    this.s.pos = [...r.pos];
+    this.s.u = [...r.u];
+    this.prev = [...r.prev];
+    this.steps = r.steps;
+    this.w0 = r.w0;
+    this.keMax = r.keMax;
+    this.maxDrift = r.maxDrift;
+    this.trail = Array.from(r.trail);
+    this.trailStep = Array.from(r.trailStep);
   }
 
   /** Start a new energy baseline (after the fields changed). */

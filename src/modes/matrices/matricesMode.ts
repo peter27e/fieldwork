@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { applyPose, poseOf } from '../../render/cameraPose';
 import { onCameraUse } from '../../render/orbitUse';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
@@ -12,12 +13,16 @@ import type { GuideStep,
   ActionSpec, ChallengeSpec, ChallengeStatus, ChoiceSpec, Diagnostic, FormulaSpec, InfoContent, LegendSpec, MatrixSpec, Mode,
   ModeContext, PaletteItem, ParamGroup, ParamSpec, PresetSpec, ProbeReading, SceneInfo, TimeInfo, ToggleSpec,
 } from '../mode';
+import { RUN_UNREADABLE } from '../mode';
 import { DT, MatricesSim, SANDBOX_REGION, STEPS_PER_SECOND, type ActionResult, type StagePath } from './sim/matricesSim';
 import { CHALLENGES, CHALLENGE_ORDER, MAX_FACTORS, MAX_FLOW_PARTICLES, PRESETS, PRESET_ORDER, newId, type MObject } from './sim/model';
 import { KIND_NAMES, MatricesView, SPEED_CMAP_FROM, type Lattice, type MatricesDetail } from './matricesView';
 import type { MPick } from './pick';
 import { MATRICES_GUIDE, CHALLENGE_TEXT, MATRICES_INFO, PRESET_TEXT, TERM_NOTES } from './content';
 import { BASIS_COLORS, EIGEN_COLOR, SINGULAR_COLOR, SOURCE_COLOR, TARGET_COLOR } from './colors';
+
+/** The preset the mode opens with. */
+const OPENING = 'shear';
 
 const PASSED_KEY = 'fieldwork.matrices.passed';
 /** Stages of the map played per time unit (one per second at ×1). */
@@ -157,7 +162,7 @@ export class MatricesMode implements Mode {
       /* no saved progress */
     }
     this.bindPointer();
-    this.loadPreset('shear');
+    this.loadPreset(OPENING);
   }
 
   dispose(): void {
@@ -946,6 +951,11 @@ export class MatricesMode implements Mode {
     this.bump();
   }
 
+  startFresh(): void {
+    this.loadPreset(OPENING);
+    this.orbit.reset();
+  }
+
   challenges(): ChallengeSpec[] {
     return CHALLENGE_ORDER.map((id) => ({ id, title: CHALLENGES[id]!.title, goal: CHALLENGES[id]!.goal, hint: CHALLENGE_TEXT[id]?.hint ?? '' }));
   }
@@ -982,6 +992,12 @@ export class MatricesMode implements Mode {
     return { ...this.sim.serialize(), view: { ...this.settings } };
   }
 
+  /** Everything lives on the CPU, so there is nothing to wait for. */
+  capture(): Promise<unknown> {
+    const run = { ...this.sim.running(), stage: this.stage, edited: this.edited };
+    return Promise.resolve({ ...structuredClone(this.serialize() as object), camera: poseOf(this.camera, this.orbit), run });
+  }
+
   deserialize(state: unknown): void {
     const r = this.sim.deserialize(state);
     if (!r.ok) throw new Error(r.reason);
@@ -992,7 +1008,21 @@ export class MatricesMode implements Mode {
     this.stage = Math.min(this.stages, held ?? this.stages);
     this.edited = Math.min(this.edited, this.sim.factors.length - 1);
     if (!this.sim.find(this.selected)) this.selected = null;
+    const s = state as { camera?: unknown; run?: { stage?: unknown; edited?: unknown } | null };
+    applyPose(this.camera, this.orbit, s.camera);
+    if (s.run !== undefined) this.resume(s.run);
     this.bump();
+  }
+
+  /** Continue a saved run: the flow, how far the map was played, and which matrix the tips change. */
+  private resume(run: { stage?: unknown; edited?: unknown } | null): void {
+    const stage = run?.stage as number;
+    const edited = run?.edited as number;
+    const fits = Number.isFinite(stage) && stage >= 0 && stage <= this.stages && Number.isInteger(edited) && edited >= 0 && edited < this.sim.factors.length;
+    if (fits && this.sim.resume(run)) {
+      this.stage = stage;
+      this.edited = edited;
+    } else this.ctx.toast(RUN_UNREADABLE);
   }
 }
 

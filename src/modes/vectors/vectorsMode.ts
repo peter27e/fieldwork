@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { applyPose, poseOf } from '../../render/cameraPose';
 import { onCameraUse } from '../../render/orbitUse';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
@@ -7,6 +8,7 @@ import type { GuideStep,
   ChallengeSpec, ChallengeStatus, Diagnostic, FormulaSpec, InfoContent, LegendSpec, Mode, ModeContext,
   PaletteItem, ParamGroup, ParamSpec, PresetSpec, ProbeReading, SceneInfo, TimeInfo, ChoiceSpec,
 } from '../mode';
+import { RUN_UNREADABLE } from '../mode';
 import type { Vec3 } from '../../physics/core/vec3';
 import { normalize, norm, sub, dot } from '../../physics/core/vec3';
 import { mu0 } from '../../physics/vectors/types';
@@ -23,6 +25,9 @@ import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, viewWith } from './
 import { clampToRegion } from '../../physics/core/region';
 import { DT, NULL_CLEARANCE, REGION_MARGIN_CM, SANDBOX_REGION, STEPS_PER_SECOND, VectorsSim, wrapAngle } from './sim/vectorsSim';
 import { VECTORS_GUIDE, VECTORS_INFO, TERM_NOTES, CHALLENGE_TEXT, PRESET_TEXT } from './content';
+
+/** The preset the mode opens with. */
+const OPENING = 'dipole';
 
 /** GPU beam substeps per frame are capped; past it the beam runs slower than the clock (reported). */
 const PASSED_KEY = 'fieldwork.vectors.passed';
@@ -160,7 +165,7 @@ export class VectorsMode implements Mode {
       /* no saved progress */
     }
     this.bindPointer();
-    this.loadPreset('dipole');
+    this.loadPreset(OPENING);
   }
 
   dispose(): void {
@@ -1050,6 +1055,11 @@ export class VectorsMode implements Mode {
     this.setObjects(s.objects, s.view);
   }
 
+  startFresh(): void {
+    this.loadPreset(OPENING);
+    this.orbit.reset();
+  }
+
   // ------------------------------------------------------------------ challenges
   challenges(): ChallengeSpec[] {
     return CHALLENGE_ORDER.map((id) => {
@@ -1105,12 +1115,28 @@ export class VectorsMode implements Mode {
     return { v: 1, objects: s.objects, view: this.settings, constants: s.constants, challenge: s.challenge, palette: this.palIds };
   }
 
+  async capture(): Promise<unknown> {
+    if (this.view.sync(this.sim)) this.afterSimChange();
+    const setup = structuredClone(this.serialize()) as object;
+    const camera = poseOf(this.camera, this.orbit);
+    const run = this.sim.running();
+    const beam = await this.view.captureBeam(); // its copy is queued already: it belongs to the same step
+    return { ...setup, camera, run: { ...run, beam } };
+  }
+
   deserialize(state: unknown): void {
-    const s = state as { v?: number; objects?: VObject[]; view?: Partial<ViewSettings>; palette?: string[] | null };
+    const s = state as { v?: number; objects?: VObject[]; view?: Partial<ViewSettings>; palette?: string[] | null; camera?: unknown; run?: { beam?: unknown } | null };
     if (!s || s.v !== 1 || !Array.isArray(s.objects)) throw new Error('not a Vectors scene');
     this.sim.deserialize(state);
     this.palIds = this.sim.challenge ? (s.palette ?? null) : null;
     this.afterLoad(s.view ?? {});
+    applyPose(this.camera, this.orbit, s.camera);
+    if (s.run === undefined) return;
+    this.view.sync(this.sim); // an empty beam with the scene's guns, to put the saved one into
+    const beam = s.run?.beam ?? null;
+    if (this.sim.resume(s.run) && (beam === null || this.view.restoreBeam(beam))) return;
+    this.sim.reset();
+    this.ctx.toast(RUN_UNREADABLE);
   }
 
   onKey(e: KeyboardEvent): boolean {
