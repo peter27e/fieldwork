@@ -23,8 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 3 (Quantum) is built, all three scenes in one go** (the user's decision of 2026-12-22), and waits for the user to try the saves and the scenes. Design in
-`docs/plans/2026-12-22-quantum-design.md`, state in the session log below, choices to look at in item 5 of "Needs your review". **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
+**Milestone 4 (Relativity) is being designed**; nothing is built yet. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
+`docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 in `docs/progress-log.md`); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
 Milestone 1 (Foundation + Vectors) is done: you tried it, reported the fps, confirmed the formula-panel fix and
@@ -95,100 +95,12 @@ Milestone 1 is done only when (from `PROMPT.md`):
 6. The user tries it (`npm run dev`), reports an fps reading, and gives feedback.
 
 ## Session log (current milestone, newest last; update on every commit)
-Milestones 1 and 2, up to the WebGPU port: `docs/progress-log.md`. When a milestone closes, move its entries there.
+Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its entries there.
 
-### 2026-12-22, decision: a save holds the full running state (blueprint Q7)
-- The user's reason: "important for larger and more complex setups that take time to construct". It applies to every mode.
-- What exists today: Vectors and Matrices save the setup only, loading restarts at t = 0; leaving a mode or reloading the page discards
-  the scene. Both are part of the milestone 3 design discussion.
-
-### 2026-12-22, Milestone 3, step 1: saves (design and plan approved in conversation)
-- Design `docs/plans/2026-12-22-quantum-design.md` (order: saves, wave lab, atoms, spin; the user tries each step), plan `docs/plans/2026-12-22-saves.md`.
-- Tasks 1–5: `VectorsSim`, `MatricesSim` and `GpuSwarm` hand out their running state and continue from it bit for bit (exact tests, forwards and
-  backwards, beam births included); `Mode.capture()` adds the running state and the camera to the setup; `src/app/sceneFile.ts` writes typed arrays and NaN
-  into JSON. Files of the old format are fixtures in `tests/fixtures/`. A damaged running state costs only the running state, with a message.
-- Task 6: the last state of each scene is kept in IndexedDB and comes back on entering the mode or reloading, clock and camera included. "Start fresh"
-  in the Presets tab; Undo after it, a preset, a file or a link brings the old scene back with its running state. Share links hold the setup only, and say so.
-- Found while testing: a reload of a running page fell back to the last periodic write (5 s in the test, 10 s at worst); now at most about 1 s (8 of 8
-  runs per mode group). Playwright misses a file dialog unless something listens from the start of the test. Energy drift values are sampled once per
-  frame, so they are not part of an exact comparison.
-- Review by a Sonnet agent, five findings, all fixed with tests: no Undo after loading a file with the same setup; Redo then Undo returned to an old
-  moment; an idle second tab overwrote newer work; Back and Forward over the just shared link rewound the run; two quick presets mixed up the history.
-- Checks: `npm test` 468/468, `npm run test:gpu` 73/73, `npm run test:e2e` 76 passed and 3 skipped (the Learn picture maker), build and typecheck clean.
-- Limit, as before: Undo of an ordinary edit (moving a charge) restarts the scene at t = 0. The wave lab must do better (design, step 2).
-- Frame times with and without the reading are the same (headless, ultra, 2560 × 1440: 99 % of frames within 16.8 ms, both modes).
-
-### 2026-12-22, instructions updated for the current Claude models (asked for by the user)
-- Instructions name the model family (Opus, Sonnet), not a version, and commits use the attribution line of the running model.
-- `CLAUDE.md`, "Agent workflow": the two rules that contradicted each other (separate test and solver agents; one reviewer) now say when each
-  applies. The user's decisions are unchanged. `docs/plans/open-agent-tasks.md` follows it, and its worker count is corrected.
-- Agents for review, quick fixes and similar small jobs run on Sonnet 5.6 or newer (the user's choice). Checked in the session records: the
-  review of the saves already ran on Sonnet 5.6.
-- The log of milestones 1 and 2 moved unchanged to `docs/progress-log.md`, so a session starts with a much shorter `PROGRESS.md`.
-
-### 2026-12-22, Milestone 3, physics of all three scenes and the GPU wave solver
-- The user's four decisions for the building are in the design document: all three scenes now, finished steps go to `main`, waves in flat 2D, open
-  choices decided and listed under "Needs your review".
-- Contract `docs/contracts/milestone3-physics.md`. Two Sonnet agents wrote the tests from it without seeing a solver (101 tests, tried against throwaway
-  solvers and against bugs put in on purpose); the solvers in `src/physics/quantum/` were written in parallel. One disagreement: `measureSpin`
-  normalised its axis twice, so its probability differed from `probabilityUp` in the last bit. Fixed in the solver.
-- GPU split step at 512²: 0.19 ms per step on the M3. Same numbers bit for bit whether steps are sent in one batch or one by one.
-- float32 loses norm systematically because √½ is a little too small there (1e-7 per step). The kinetic factor makes up for half of it, which is what
-  wave packets lose; what is left is at most 5e-8 per step.
-- Trap: `toReadOnly()` in TSL changes the node it is called on. `readOnly()` in `src/gpu/waveSolver.ts` makes a second node on the same buffer.
-- The GPU specs load the wave checks separately (`gpu-check.html?part=wave`), so the whole suite takes 11 s.
-- Checks: `npm test` 569/569, `npm run test:gpu` 80/80, typecheck clean.
-
-### 2026-12-22: Quantum, wave lab on screen
-- `src/modes/quantum/`: `sim/` (scene without a view, tested in Node with the CPU solver), `waveView.ts` (the surface and the walls read ψ and V straight
-  from the solver's buffers, no copies), `waveScene.ts` (pointer, tools, panels), `sceneBase.ts` (camera and pointer shared by the three scenes),
-  `quantumMode.ts` (scenes; everything else passes through to the open scene), `learn.ts` with seven demos (written by a Sonnet agent).
-- New in the mode interface: `tools()` / `tool()` / `setTool()` (the left bar offers tools instead of objects), `sceneOf(preset)` (a Learn page names only
-  the preset), `TimeInfo.maxStepsPerFrame` (the clock drops steps beyond it, never single steps).
-- Measured at 1440 × 900, double resolution, on the M3: high 384 fps, ultra 233 fps, ultra at ×8 123 fps.
-- Checks: `npm test` 614/614, typecheck clean.
-
-### 2026-12-22: Quantum, atoms
-- `sim/atomSim.ts` (mixtures of up to four hydrogen states, closed form, runs in both directions; beats with the light they belong to; energy measurement;
-  looks drawn from |ψ|²), `atomView.ts`, `atomScene.ts`, `atomContent.ts`; new physics file `src/physics/quantum/atomSampling.ts` (contract extended).
-- How the cloud is drawn: an orbital is f(r, θ)·e^(imφ) with a real f, so one RGBA texture over (r, θ) holds four states (`sim/atomTable.ts`). The shader computes
-  ψ from it at every point of every line of sight. No 3D grid, so it stays smooth from up close. The cloud is drawn at half resolution, the cut face in full.
-- `tests/e2e/quantum-atoms.spec.ts` compares the GPU's picture of the cut face with the closed form: within 3 of 255 in each colour channel.
-- Traps: in TSL a branch written as `If(x, () => y.assign(…))` returns a node, which becomes a `return` of the shader; use braces. A render target is cleared with
-  the renderer's clear alpha, which is 1.
-- Measured at 1440 × 900, double resolution, on the M3 (another browser test running beside it): high 211 fps, ultra 84 fps, inside the cloud 93 and 58 fps.
-
-### 2026-12-22: Quantum, spin
-- `sim/spinSim.ts` (one spin ½; static field, turning field always on or in pulses, measurements along any axis, tally, both directions of time), `spinView.ts`,
-  `spinScene.ts`, `spinContent.ts`. Field, axis and spin are turned by dragging their tips; near a coordinate axis they snap to it.
-- The checks compare the run with Rabi's formula while it applies. The flip challenge is judged once the one allowed pulse is over.
-- "Turn with the pink field" shows the frame that turns with B₁: the path becomes a plain circle around the field that is left there.
-- `tests/unit/spinSim.test.ts`, `tests/e2e/quantum-spin.spec.ts`.
-
-### 2026-12-22: Quantum, browser tests and Learn pictures
-- A Sonnet agent wrote the wave lab's browser tests (`quantum.spec.ts`, `quantum-leaks.spec.ts`, `quantum-shots.spec.ts`, Quantum cases in the guide, layout, saves and
-  transition specs) and took the Learn pictures; it found and fixed a loaded wave growing for a second, teal teeth at the foot of high walls and a hyphen as minus.
-- Leak and layout tests now go through all three scenes. The cloud of an atom fades out over the last fifth of the radius instead of ending at a rim.
-- Checks: `npm test` 652/652, `npm run test:gpu` 80/80, all e2e specs 114 passed, build clean.
-
-### 2026-12-22: Quantum, review by two Sonnet agents (wave lab; atoms and spin), 14 findings, all fixed with tests
-- Spin: the step was of second order, which drifted from Rabi's formula by up to 4 % within minutes at 5 mT. Now fourth order (Magnus): at most 6.5e-5 after ten minutes at ×16. Contract and
-  physics tests changed first. An honest flip was refused if the drive was set while time ran. With no field an invisible handle sat in the middle. A pulse sent backwards in time did
-  nothing. The frequency "in step" went stale: it is a live row of the checks now, and says when there is none.
-- Atoms: the button already lit threw away dots, time and measurement. 1s is 0.6 nm across in the picture, not 0.3.
-- Wave lab: each challenge could be passed without doing it (edge off for a while; a packet that only visits the square; two packets without a wall). The verdict on the stripes could be that
-  of dots already cleared. A link to the packets already running did not start anew. The energy share of long, fast packets was up to 4 points too low. Start fresh kept the detector's resolution.
-- Both norm checks: rounding adds up (at most 5.2e-8 per step in 32 bits, 16 ε in 64), so a long healthy run turned red. The limits now grow with the number of steps, from the derived
-  bound. The GPU test was tightened to it (it allowed twice as much).
-- The legend no longer loses its last lines in any mode: the controls above it give way first (down to 40 % of the column, as before).
-- Checks: `npm test` 661/661, all Quantum, guide, layout and saves specs.
-
-### 2026-12-22: Quantum, tried out by a Sonnet agent as a new user; merged into `main`
-- All five challenges were solved with the real mouse from what the app says. 15 findings: false or misleading sentences (shapes of orbitals with m ≠ 0, where the scale is shown, the
-  frequency after turning the field), how-to steps that failed when read slowly, hints for "Trap it" and the stripes. All corrected.
-- Lists in the explanations were running text with hyphens, in all three modes: `renderRichText` makes lists of them now (`tests/unit/tex.test.ts`).
-- The wave lab opens turned by 35°, so that one can see through the slits; Learn pictures retaken from there. A mixture of more than two states is written on two lines.
-- Checks: `npm test` 664/664, `npm run test:gpu` 80/80, all e2e specs 118 passed, build clean.
+### 2026-12-23, milestone 3 closed by the user ("everything looks good"); milestone 4 (Relativity) begins
+- fps: around 60 in all modes. The choices in item 5 of "Needs your review" stand.
+- Checked before the design: the weak-field metric of the brief (Scene C) makes a planet's orbit precess by 4/3 of the true value (numerically 1.33334 at a = 10⁶ M, e = 0.2;
+  Schwarzschild 1.000005; it has β = 0 in the post-Newtonian formula (2 + 2γ − β)/3). So it may be used for light and clocks, not for the precession of orbits.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -209,7 +121,7 @@ Decisions taken while you were away that you should check.
    challenges, dragging the basis arrows, two matrices in the chain. Tried 2026-12-21 (fps and bug: `docs/progress-log.md`); still
    to check, judgment calls: flow-map hold at ‖F‖ = 10⁶, match tolerance 3 %, commute tolerance 1 %,
    the diagnostics limits 1e-9 (carried volume) and 1e-12 (eigen / SVD residual).
-5. Quantum (milestone 3), choices made while you were away. All are constants at the top of `src/modes/quantum/sim/waveModel.ts` or `waveView.ts`:
+5. Quantum (milestone 3), choices made while you were away; accepted on 2026-12-23. All are constants at the top of `src/modes/quantum/sim/waveModel.ts` or `waveView.ts`:
    - Sheet 48 nm wide, 512² cells, step 34 as, 400 steps per second at ×1. The grid is the same at every quality, so results never depend on it.
    - Absorbing edge 6 nm deep. Slow waves are partly thrown back (2 % at 0.09 eV); the info panel says so.
    - "Repeat" draws many runs from the present wave without collapsing it; "Measure" collapses it. The dots are cleared when walls, packet or edge change.
@@ -336,8 +248,8 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 3: fps reported (around 60 in all modes, 2026-12-23). Still open: the user's feedback on the saves and the three Quantum scenes, and item 5 of "Needs your review". Then fix what they find, move the milestone's log
-   to `docs/progress-log.md` and discuss milestone 4. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
+1. Milestone 4 (Relativity): the user approves the design, then contract, tests, solvers. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
+   MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
    following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
 3. Look at the deferred review minors under "Known bugs".
