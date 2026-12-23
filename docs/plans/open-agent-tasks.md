@@ -39,9 +39,8 @@ zero outside; coverage weights sum to the disc area). Take before/after screensh
 Merged: `__fieldwork.settled()`, comparison in Node, plain key presses; all 33 changed fractions
 equal the old ones. Old profile: 10.2 min (214 s PNG comparison in the page, 234 s settle polling,
 249 s key-press waits). Left: measure the new wall time; the global config now runs
-two files at once (`workers: 2`); show three green runs in a row. The worktree
-`.claude/worktrees/agent-aa4c68ee2af715fa2` holds an uncommitted `tests/e2e/zz-bench.spec.ts`
-(a benchmark; not reviewed) — read it before reusing or deleting it.
+two files at once (`workers: 2`); show three green runs in a row. (The worktrees of
+that time were removed on 2026-12-24.)
 
 ## 3. Review leads that were being checked when the limit hit
 - Physics: does the Gauss flux quadrature (`src/physics/vectors/gauss.ts`) miss the narrow peak of a
@@ -51,7 +50,3 @@ two files at once (`workers: 2`); show three green runs in a row. The worktree
   (`src/ui/modeUI.ts`).
 - Vectors mode: the review was in progress (after the Cmd+X fix); `vectorsMode.ts`,
   `vectorsView.ts`, `presets.ts`, `content.ts` were not reported as finished.
-
-## Worktrees to remove once this is done
-`.claude/worktrees/agent-*` with branches `worktree-agent-*` (all committed work is in `main`):
-`git worktree remove <path>` (remove the `node_modules` link inside first), then `git branch -d <branch>`.

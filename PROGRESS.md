@@ -23,7 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**None is running. Next is milestone 5 (Tensors)**; it starts when the user says so. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
+**Milestone 5 (Tensors) is running** since 2026-12-24, on the branch `tensors`: stress, inertia, curved surface. Design (approved by the user) in
+`docs/plans/2026-12-24-tensors-design.md`, contract in `docs/contracts/milestone5-physics.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
@@ -112,6 +113,11 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
 
 ### 2026-12-24, milestone 4 closed by the user ("fps is good, let's close relativity")
 - Read again on ultra in Safari after the black hole and many masses were made faster. The choices in item 7 of "Needs your review" stand.
+
+### 2026-12-24, milestone 5 begins: design and contract
+- The user chose: hills on base shapes for the surface, a block that visibly deforms, a spinning top under gravity, walking on the surface, all three scenes in one go.
+  Also allowed: pushing finished steps to `main`, up to five Sonnet agents, the leftovers in `docs/plans/open-agent-tasks.md` if there is time.
+- Contract written before any code. Main calls: paths and arrows on the surface are moved in space, not in u, v (no trouble at the poles); the top is integrated by splitting, fourth order.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -206,9 +212,9 @@ Decisions taken while you were away that you should check.
 ## Branches
 - `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` were merged into it
   (2026-12-17) and deleted on 2026-12-18, locally and on GitHub.
-- `worktree-agent-*` (5, with worktrees under `.claude/worktrees/`): the 2026-12-18 Opus agents. All
-  their committed work is merged; one worktree holds an uncommitted benchmark spec. Remove them after
-  the open tasks are done (`docs/plans/open-agent-tasks.md`).
+- `tensors`: milestone 5; every finished step is merged into `main` (fast-forward) and pushed.
+- `worktree-agent-*`: removed on 2026-12-24 with the user's permission, worktrees included (nothing in them was missing from `main`,
+  except an unreviewed benchmark spec that nobody needs any more).
 - The GPU-spec agent's worktree and branch were removed on 2026-12-18 (fully merged, no extra commits).
 - `vision-alignment` and `fix-formula-jitter` were merged into `main` and deleted on 2026-12-18, with
   their worktrees and the comparison worktree `.claude/worktrees/baseline`.
@@ -279,8 +285,7 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 5 (Tensors), once the user says so: read its part of `PROMPT.md` and of `docs/plans/game-engine-blueprint.md`, make a design and have the user approve it, then contract, tests, solvers. Later, from the
-   user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
-2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
-   following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.
+1. Milestone 5 (Tensors), in this order: physics tests from the contract, solvers in `src/physics/tensors/`, headless sims in `src/modes/tensors/sim/`, views and scenes, Learn chapter,
+   browser tests and screenshots, try-out and review. Then stop and let the user try it. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
+2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads), following the agent workflow in `CLAUDE.md`.
 3. Look at the deferred review minors under "Known bugs".
