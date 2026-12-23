@@ -759,3 +759,22 @@ describe('hole: long runs', () => {
     expect(inPlane(2, Math.PI / 2)[2]).toBeCloseTo(-2, 15);
   });
 });
+
+describe('hole: numbers after Undo', () => {
+  it('a thing whose start is set back keeps its number; with one more or less, nothing is guessed', () => {
+    const { sim } = make();
+    sim.clear();
+    const a = sim.add(clock(10)).id!;
+    const b = sim.add(body(12, 0.3)).id!;
+    const old = sim.serialize();
+    sim.change(b, { angle: 1 });
+    expect(sim.deserialize(old).ok).toBe(true);
+    expect(sim.items.map((i) => [i.id, i.spec])).toEqual([[a, old.items[0]], [b, old.items[1]]]);
+    sim.remove(b);
+    sim.add(light(9, 80));
+    const c = sim.add(light(9, 100)).id!;
+    sim.deserialize(old);
+    expect(sim.items[0]!.id).toBe(a);
+    expect(sim.items[1]!.id).toBeGreaterThan(c);
+  });
+});

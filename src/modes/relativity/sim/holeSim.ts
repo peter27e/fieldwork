@@ -493,10 +493,13 @@ export class HoleSim {
     this.disk = s.disk;
     this.thrust = Math.min(MAX_PUSH, Math.max(0, s.thrust!));
     this.challenge = typeof s.challenge === 'string' && Object.hasOwn(HOLE_CHALLENGES, s.challenge) ? s.challenge : null;
-    this.items = (specs as ItemSpec[]).map((spec) => {
+    const found = (specs as ItemSpec[]).map((spec) => {
       const k = old.findIndex((i) => JSON.stringify(i.spec) === JSON.stringify(spec));
-      return k >= 0 ? old.splice(k, 1)[0]! : this.make(spec);
+      return k >= 0 ? old.splice(k, 1)[0]! : null;
     });
+    // as many others as before: the same things from another start (Undo), so they keep their numbers
+    const others = found.filter((i) => !i).length === old.length ? old.map((i) => i.id) : [];
+    this.items = (specs as ItemSpec[]).map((spec, k) => found[k] ?? this.make(spec, others.shift()));
     const eye: EyeSpec = { r: Math.min(MAX_R, Math.max(e.start === 'orbit' ? 3.01 : MIN_R, e.r)), lift: Math.min(1.5, Math.max(-1.5, e.lift)), start: e.start };
     if (JSON.stringify(eye) !== JSON.stringify(this.eye)) {
       this.eye = eye;

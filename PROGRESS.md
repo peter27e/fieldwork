@@ -155,6 +155,9 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   preset it began with, `view.from`, which gives the first view); V in the middle of a drag on the map left the hidden map turning; the clock at home was wrong in the measured view for a flight that is not along
   the course; the panel of a body that has left stayed; Mercury's orbit turns millions of times more slowly than the rosette, not 100 000 times; the ring challenge now needs light at 250 km/s and only its two stars.
   The shortcuts card lists the keys of the open scene and leaves out what they take over (`Mode.shortcuts`).
+- New test `relativity-controls.spec.ts`: every slider, switch and choice of the three scenes, read from the panel, changes the picture (36 controls; the mass of the hole only the readings, as the scene says). It found:
+  "Brightness shift" of the black hole did almost nothing, because the disk was drawn with luminance^0.2 (now ^0.8 with a soft upper end: the side that comes towards you is clearly brighter); and after Undo of a new
+  speed or direction the star or clock was no longer selected, and a clock got a new number.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

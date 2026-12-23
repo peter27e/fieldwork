@@ -10,7 +10,7 @@ import { cross, dot as dotOf, norm, normalize as unit, scale, type Vec3 } from '
 import { aberrate } from '../../physics/relativity/lorentz';
 import { Dots } from '../../render/dots';
 import { LabelLayer } from '../../render/labels';
-import { blackbodyAt, blackbodyTexture, starSky } from '../../render/starlight';
+import { blackbodyAt, blackbodyTexture, starSky, REFERENCE_KELVIN } from '../../render/starlight';
 import { Warp } from '../../render/warp';
 import { fmtDuration } from './quantities';
 import { DISK_INNER, DISK_OUTER, HOLE_DT } from './sim/holeModel';
@@ -28,8 +28,13 @@ export interface EyeDisplay {
 }
 
 /** Brightness in the picture ∝ luminance^SOFT. */
-const DISK_SOFT = 0.2;
 const SKY_SOFT = 0.4;
+/**
+ * The disk: luminance over that of its hottest ring next to it, to the power DISK_SOFT, times DISK_GAIN, and bent over at the bright end.
+ * The side that comes towards you is tens of times as bright as the one that goes away: compressed, but it has to be seen.
+ */
+const DISK_SOFT = 0.8;
+const DISK_GAIN = 0.75;
 /** Hottest ring of the disk. A real disk around a hole of this mass shines mostly in the ultraviolet; the colours are moved to where the eye can tell them apart. */
 const DISK_KELVIN = 7500;
 /** T ∝ r^(−3/4)·(1 − √(6/r))^(1/4) is largest at r = 49/6 with the value 0.488 for 6^(3/4)·T. */
@@ -88,12 +93,12 @@ export class HoleEye {
     this.scene.add(this.quad, this.dots.object);
   }
 
-  /** Light of a blackbody seen with shift D; colour and brightness can be switched off one by one. */
-  private light(kelvin: AnyNode, D: AnyNode, soft: number): AnyNode {
+  /** Light of the disk, a blackbody at `kelvin`, seen with shift D; colour and brightness can be switched off one by one. */
+  private light(kelvin: AnyNode, D: AnyNode): AnyNode {
     const moved = blackbodyAt(this.table, kelvin.mul(D)).toVar();
     const still = blackbodyAt(this.table, kelvin).toVar();
     const stops = mix(still.a, moved.a, this.u.brightness);
-    const v = exp(stops.mul(soft * Math.LN2)).toVar();
+    const v = exp(stops.sub(Math.log2(blackbodyXYZ(DISK_KELVIN)[1] / blackbodyXYZ(REFERENCE_KELVIN)[1])).mul(DISK_SOFT * Math.LN2)).mul(DISK_GAIN).toVar();
     const over = max(v.sub(0.5), 0).toVar();
     return mix(still.rgb, moved.rgb, this.u.colour).mul(min(v, 0.5).add(over.div(over.add(1)).mul(0.6)));
   }
@@ -129,7 +134,7 @@ export class HoleEye {
           const a = (atan(position.z.negate(), position.x) as AnyNode).sub(omega.mul(u.time)).toVar();
           const streak = sin(a.mul(3).add(rc.mul(3.1))).mul(sin(a.mul(8).sub(rc.mul(1.7)))).mul(0.2).add(0.8);
           const cover = smoothstep(DISK_OUTER, DISK_OUTER * 0.7, rc).mul(smoothstep(DISK_INNER, DISK_INNER + 0.4, rc)).mul(0.94).mul(streak).toVar();
-          light.addAssign(this.light(kelvin, max(shift, 1e-3), DISK_SOFT).mul(cover).mul(through));
+          light.addAssign(this.light(kelvin, max(shift, 1e-3)).mul(cover).mul(through));
           through.mulAssign(cover.oneMinus());
         },
       });

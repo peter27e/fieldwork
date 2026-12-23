@@ -92,7 +92,7 @@ export class MassesSim {
   merged = 0;
   /** Counts every change except the passing of time. */
   revision = 0;
-  /** Old numbers of the bodies that went on at the last `deserialize`, with their new ones. */
+  /** Old numbers of the bodies at the last `deserialize` with their new ones, for those that are still there. */
   renumbered: ReadonlyMap<number, number> = new Map();
   private start = { E: 0, P: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3, size: 1 };
   /** Largest energy error of a pair by the terms of the method, relative to `size` (see `BENT`). */
@@ -479,6 +479,9 @@ export class MassesSim {
       else this.lost.push({ id, spec });
     }
     for (const b of this.bodies) b.swallowed = b.swallowed.flatMap((id) => number.get(id) ?? []);
+    // as many others as before: the same bodies from another start (Undo)
+    const others = found.flatMap((b, i) => (b ? [] : [i + 1]));
+    if (others.length === old.length) old.map((b) => b.id).sort((a, b) => a - b).forEach((id, k) => number.set(id, others[k]!));
     this.renumbered = number;
     this.restartChecks();
     this.revision++;

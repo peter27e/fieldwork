@@ -329,6 +329,20 @@ describe('masses: numbers after Undo', () => {
     expect(sim.body(sim.renumbered.get(star!.id)!)!.mass.x).toEqual(star!.mass.x);
     expect(sim.body(sim.renumbered.get(planet!.id)!)!.mass.x).toEqual(planet!.mass.x);
   });
+
+  it('takes a body with another speed or place for the same one, as long as none was added or removed', () => {
+    const { sim } = make('pair');
+    const old = sim.serialize();
+    const id = sim.bodies[1]!.id;
+    sim.change(id, { v: [1, 0, 2] });
+    sim.deserialize(old);
+    expect(sim.body(sim.renumbered.get(id)!)!.spec).toEqual(old.bodies[1]);
+    // one more than before: there is no telling which one is new
+    sim.add({ ...old.bodies[1]!, x: [9, 0, 0] });
+    const added = sim.bodies.at(-1)!.id;
+    sim.deserialize(old);
+    expect(sim.renumbered.has(added)).toBe(false);
+  });
 });
 
 describe('masses: a merged star', () => {

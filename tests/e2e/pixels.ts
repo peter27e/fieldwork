@@ -111,9 +111,9 @@ export function changed(a: Shot, b: Shot): number {
 /**
  * Wait until the app has nothing pending (steps taken, field worker answered, overlays and beam
  * updated) at two animation frames in a row, so a frame of the final state has been drawn whatever
- * the order of our callback and the app's within a frame; then take the picture.
+ * the order of our callback and the app's within a frame.
  */
-export async function settled(page: Page): Promise<Shot> {
+export async function settle(page: Page): Promise<void> {
   await fw(
     page,
     (f) =>
@@ -129,6 +129,11 @@ export async function settled(page: Page): Promise<Shot> {
         requestAnimationFrame(tick);
       }),
   );
+}
+
+/** The picture once the scene has settled. */
+export async function settled(page: Page): Promise<Shot> {
+  await settle(page);
   return grab(page);
 }
 
