@@ -12,6 +12,8 @@ export interface FW {
   challenge(id: string | null): void;
   challengeStatus(): { active: string | null; passed: string[]; progress: string } | null;
   serialize(): unknown;
+  /** The setup with camera and running state. */
+  capture(): Promise<unknown>;
   deserialize(s: unknown): void;
   diagnostics(): { id: string; label: string; value: string; drift?: number; limit?: number }[];
   ui: { info(b?: boolean): void; formula(b?: boolean): void; collapse(b: boolean): void };

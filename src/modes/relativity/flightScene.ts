@@ -192,6 +192,10 @@ export class FlightScene implements ModeScene {
     return true;
   }
 
+  shortcuts(): [string, string][] {
+    return [['W A S D E Q', 'Push, as long as you hold it']];
+  }
+
   palette(): PaletteItem[] {
     return [];
   }
@@ -227,7 +231,7 @@ export class FlightScene implements ModeScene {
           hint: 'Seen: what your eyes get. Measured: where everything is at this moment of your time.',
         }],
         toggles: [
-          toggle('colour', 'Colour shift', 'Off: every body keeps its own colour'),
+          toggle('colour', 'Colour shift', 'Off: every body keeps its own colour. The stars of the sky shift until "Brighter ahead" is off too'),
           toggle('brightness', 'Brighter ahead', 'Off: brightness as at rest'),
         ],
         params: [{
@@ -305,7 +309,7 @@ export class FlightScene implements ModeScene {
       { id: 'clock', label: 'Your clock against ∫ dt/γ', value: `${sim.pilot.tau.toFixed(2)} s`, drift: clock.drift, limit: clock.limit, driftKind: 'relative', detail: 'Your own time added up a second way, from the clock at home. The limit is the error of that sum (trapezoid rule).' },
       { id: 'energy', label: 'Energy against the engine’s work', value: `${fmt(sim.gamma() - 1, 4)} m·c²`, drift: energy.drift, limit: energy.limit, driftKind: 'relative', detail: 'Kinetic energy (γ − 1)·m·c² against ∫ F·v dt. Starts anew when the speed or c is changed by hand.' },
     ];
-    if (this.display.warpScale !== 1) out.push({ id: 'warp', label: 'Picture', value: `warp × ${fmt(this.display.warpScale, 3)}`, detail: 'The picture is not the real physics now. Everything else is.' });
+    if (this.display.warpScale !== 1) out.push({ id: 'warp', label: 'Picture', value: `w = ${fmt(this.display.warpScale, 3)}, not real`, detail: 'The picture is not the real physics now. Everything else is.' });
     return out;
   }
 

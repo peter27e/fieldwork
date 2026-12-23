@@ -509,7 +509,7 @@ export class App {
     const t = h('div.toast.panel', {}, message);
     this.toastHost.append(t);
     // long enough to read it: about 18 characters a second, after a moment to notice it
-    setTimeout(() => t.remove(), Math.max(2600, 1000 + 55 * message.length));
+    setTimeout(() => t.remove(), Math.min(7000, Math.max(2600, 1000 + 55 * message.length)));
   }
 
   // ------------------------------------------------------------------ keyboard
@@ -647,6 +647,7 @@ export class App {
         const s = this.mode?.challengeStatus();
         return s ? { active: s.active, passed: [...s.passed], progress: s.progress } : null;
       },
+      capture: () => this.mode?.capture(),
       serialize: () => this.mode?.serialize(),
       deserialize: (s: unknown) => {
         this.mode?.deserialize(s);

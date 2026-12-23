@@ -264,10 +264,10 @@ export function starsDemo(): Demo {
     params: [{ id: 'beta', label: 'Speed', symbol: String.raw`\beta`, unit: 'c', min: 0, max: 0.99, step: 0.01, digits: 2, get: () => beta, set: (x) => (beta = Math.round(x * 100) / 100) }],
     readout: () => [
       ['half the stars are within', `${num(side())}° of ahead`],
-      ['frequency ahead', `× ${num(ahead())}`],
-      ['frequency behind', `× ${num(behind())}`],
-      ['one star ahead, brightness', `× ${num(bright(ahead()))}`],
-      ['one star behind, brightness', `× ${fmt(bright(behind()), 2)}`],
+      ['frequency ahead', `${num(ahead())} times`],
+      ['frequency behind', `${num(behind())} times`],
+      ['one star ahead, brightness', `${num(bright(ahead()))} times`],
+      ['one star behind, brightness', `${fmt(bright(behind()), 2)} times`],
     ],
     draw(p) {
       p.circle(C, R, DEMO.faint, 1);

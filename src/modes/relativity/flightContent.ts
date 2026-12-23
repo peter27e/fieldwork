@@ -34,7 +34,7 @@ Things to try:
 - Press V and compare "seen" with "measured".
 - Watch the passing train. Is it really as long as it looks while it comes towards you?
 - Raise the thrust as far as you like. You never reach c.`,
-    equation: String.raw`With your speed $v$ and $\beta = v/c$:
+    equation: String.raw`With your speed $v$ and $\beta := v/c$:
 
 $$\gamma = \frac{1}{\sqrt{1-\beta^2}}$$
 

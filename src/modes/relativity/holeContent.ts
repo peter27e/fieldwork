@@ -33,7 +33,7 @@ Things to try:
 - Fall in and look back. The sky shrinks above you, but you can see it to the end.
 - Find the ring of light just around the shadow. That light has gone round the hole.
 - On the map, send light sideways at r = 3.
-- Look at the rosette. A planet around our sun does the same, only 100 000 times weaker.`,
+- Look at the rosette. A planet around our sun does the same, only millions of times weaker.`,
     equation: String.raw`Lengths are given in $GM/c^2$, half the radius of the horizon:
 
 $$r_\text{s} = \frac{2\,G\,M}{c^2}$$

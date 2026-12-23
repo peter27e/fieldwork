@@ -50,6 +50,8 @@ export class HoleScene extends SceneBase implements ModeScene {
   private moving: number | null = null;
   private readonly keys = new Set<string>();
   private dirty = true;
+  /** The preset or challenge this scene began with; it gives the first look. */
+  private from = `preset:${OPENING}`;
 
   constructor(host: SceneHost) {
     super(host, [4.5, 27, 29], [4.5, -6, 0]); // the hole a little to the left: the controls cover the right
@@ -155,6 +157,12 @@ export class HoleScene extends SceneBase implements ModeScene {
 
   // ------------------------------------------------------------------ pointer
   private show(what: Display['show']): void {
+    // what the mouse holds on the map ends here
+    this.ghost = null;
+    if (this.moving !== null) {
+      this.moving = null;
+      this.ctx.commit('Move a start');
+    }
     this.display.show = what;
     const eye = what === 'eye';
     this.look.enabled = eye;
@@ -167,6 +175,10 @@ export class HoleScene extends SceneBase implements ModeScene {
     } else this.eye.hideLabels();
     this.cursor();
     this.bump();
+  }
+
+  protected override orbiting(): boolean {
+    return this.display.show === 'space';
   }
 
   private cursor(): void {
@@ -340,6 +352,10 @@ export class HoleScene extends SceneBase implements ModeScene {
     else if (k === 'o') this.orbitNow();
     else return false;
     return true;
+  }
+
+  shortcuts(): [string, string][] {
+    return [['X', 'Hold still'], ['O', 'Go into orbit'], ['W A S D E Q', 'Push, as long as you hold it']];
   }
 
   palette(): PaletteItem[] {
@@ -556,15 +572,18 @@ export class HoleScene extends SceneBase implements ModeScene {
   }
 
   loadPreset(id: string): void {
-    if (this.sim.loadPreset(id)) this.begin(HOLE_SETTINGS[id]!);
+    if (this.sim.loadPreset(id)) this.begin(`preset:${id}`);
   }
 
-  private begin({ show, look }: HoleSetting): void {
+  private begin(from: string): void {
+    const { show, look } = settingOf(from)!;
+    this.from = from;
+    this.moving = null;
     this.display = { ...NORMAL };
     this.selected = this.only();
     this.current = 'look';
     this.ghost = null;
-    this.look.setHome({ yaw: (look?.yaw ?? 0) * DEG, pitch: 0, fov: look?.fov ?? FOV });
+    this.look.setHome(homeOf({ look }));
     this.show(show);
   }
 
@@ -583,13 +602,13 @@ export class HoleScene extends SceneBase implements ModeScene {
 
   startChallenge(id: string | null): void {
     if (!this.sim.startChallenge(id)) return;
-    if (id) this.begin(HOLE_CHALLENGES[id]!);
+    if (id) this.begin(`challenge:${id}`);
     else this.bump();
   }
 
   // ------------------------------------------------------------------ persistence
   serialize(): unknown {
-    return { ...this.sim.serialize(), view: { ...this.display } };
+    return { ...this.sim.serialize(), view: { ...this.display, from: this.from } };
   }
 
   capture(): Promise<unknown> {
@@ -605,6 +624,12 @@ export class HoleScene extends SceneBase implements ModeScene {
       show: v.show === 'space' ? 'space' : 'eye', curved: v.curved !== false, colour: v.colour !== false, brightness: v.brightness !== false,
       bending: typeof v.bending === 'number' && Number.isFinite(v.bending) ? Math.min(1, Math.max(0, v.bending)) : 1,
     };
+    const from = typeof v.from === 'string' && settingOf(v.from) ? v.from : this.from;
+    if (from !== this.from) {
+      // a link has no camera: it opens with the look of the preset it began with
+      this.look.setHome(homeOf(settingOf(from)!));
+      this.from = from;
+    }
     this.look.restore(s.camera?.look);
     applyPose(this.camera, this.orbit, s.camera?.orbit);
     if (s.run !== undefined && !this.sim.resume(s.run)) {
@@ -615,3 +640,12 @@ export class HoleScene extends SceneBase implements ModeScene {
     this.show(this.display.show);
   }
 }
+
+/** The preset or challenge behind 'preset:…' or 'challenge:…'; null if there is none. */
+function settingOf(from: string): HoleSetting | null {
+  const [kind, id] = from.split(':') as [string, string | undefined];
+  const all = kind === 'preset' ? HOLE_SETTINGS : kind === 'challenge' ? HOLE_CHALLENGES : {};
+  return id !== undefined && Object.hasOwn(all, id) ? all[id]! : null;
+}
+
+const homeOf = ({ look }: Pick<HoleSetting, 'look'>): { yaw: number; pitch: number; fov: number } => ({ yaw: (look?.yaw ?? 0) * DEG, pitch: 0, fov: look?.fov ?? FOV });

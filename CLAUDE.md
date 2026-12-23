@@ -92,6 +92,10 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   palette but tools in the left bar (`tools()`). Contract: `docs/contracts/milestone3-physics.md`; the choices still open to the user are item 5 of "Needs your review" in PROGRESS.md.
 - TSL traps found there: `toReadOnly()` changes the node it is called on (use `readOnly()` from `src/gpu/waveSolver.ts`); a branch `If(x, () => node)` returns from the shader, so use braces;
   a render target is cleared with the renderer's clear alpha (1) unless `setClearAlpha(0)`.
+- Relativity (milestone 4): three scenes behind one mode: near light speed (exact, c slowed to 20 m/s), black hole (c = G = M = 1, coordinates of falling space, Painlevé–Gullstrand), many masses (AU, years, suns; first
+  order in Φ/c², c slowed to 250 km/s). Modes with several scenes extend `MultiSceneMode` and `SceneBase` (`src/modes/`). The warp around a fast player is a shader part for any mesh (`src/render/warp.ts`), made for the game.
+  Contract: `docs/contracts/milestone4-physics.md`; choices still open to the user: item 7 of "Needs your review" in PROGRESS.md.
+- Near the horizon integrate only what is regular there and add the logarithm in closed form (`Timed` in `photon.ts`); every search and every adaptive step has a limit, so none can run forever.
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow

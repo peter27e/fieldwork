@@ -86,6 +86,18 @@ more feedback welcome.
   drawn in half resolution into one picture per atom before the scene, so it does not know what stands in front of it inside the ball. Painted round walls show fine
   hatching. The turning field, the axis and the spin are dragged on a sphere around the middle, which works from any camera outside it.
 
+### Game readiness (milestone 4, Relativity), as of 2026-12-23
+- Reuse as is: `FlightSim`, `HoleSim`, `MassesSim` run headless in a `Region`, step, judge their challenges, save and load; `HoleSight` (what an eye sees of the clocks) has no view either.
+- The warp is ready for the game: `src/render/warp.ts` bends any mesh in the vertex shader for a player with velocity β, with colour and brightness of the light, and `warpScale` from 0 (off) over 1
+  (real) to more. It needs a speed of light slow enough for the player's speeds (the flight scene uses 20 m/s) and meshes with short edges: an edge longer than about a tenth of its
+  distance shows as a straight line where it should be a curve. Collisions and picking have to use the unwarped world (`FlightSim.measured`), not what is drawn.
+- The player's own motion: `src/physics/relativity/pilot.ts` (engine, own time, any direction) and `fall.ts` (near a black hole, through the horizon, with thrust) take a push per step, as a
+  first-person host has it. `MassesSim.depth` gives the potential at a point, its gradient the pull; ships in it have mass 0.
+- The black hole fills the whole view: a picture per pixel on a screen of its own (`holeEye.ts`). A hole that stands in a world with other things needs its light bent in front of what is
+  behind it: `src/gpu/weakLens.ts` does that far away (first order), close to the hole `lightPath.ts` has to be asked per pixel. Not built.
+- Scales: light at 20 m/s (flight), GM/c² as the unit (hole, any mass), light at 250 km/s and stars drawn 60 times too large (masses). A world that shows two of them needs signs for both.
+- Cost: hole on ultra at 1440 × 900 @2x under 17 ms, masses 6 to 17 ms per frame. Both are per-pixel; in a small part of the view they cost that part.
+
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
 2. Every scene is screenshotted, the screenshots are looked at, and visual problems are fixed.
@@ -139,6 +151,10 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   (a fixed number for given masses and radii), the limit follows the method's error terms and never exceeds 0.1 %; a merged star keeps its mass when something else is changed and is removed with
   everything it is made of; Undo of a mass leaves the body where it is; the Einstein ring challenge judges only its own two stars, and the blue one no longer falls into the other after half a minute.
 - Guide tests for the three scenes (`tests/e2e/guide.spec.ts`); messages stay as long as they take to read and go when another scene takes their place; a missing button in an end-to-end test fails after 15 s.
+- Code review (Sonnet), fixed: after Undo in many masses another body could be selected; a link to most presets of many masses opened edge-on, and one to "Fall in" looked past the hole (a setup now names the
+  preset it began with, `view.from`, which gives the first view); V in the middle of a drag on the map left the hidden map turning; the clock at home was wrong in the measured view for a flight that is not along
+  the course; the panel of a body that has left stayed; Mercury's orbit turns millions of times more slowly than the rosette, not 100 000 times; the ring challenge now needs light at 250 km/s and only its two stars.
+  The shortcuts card lists the keys of the open scene and leaves out what they take over (`Mode.shortcuts`).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -172,6 +188,14 @@ Decisions taken while you were away that you should check.
      exact for it), not one that swings back and forth. The flip needs 98 %, one pulse, and the static field left alone.
 6. Relativity, physics tests: `tests/physics/core/blackbody.test.ts` compared with widths of 16.0, 26.7 … nm; the paper (Wyman, Sloan, Shirley 2013, Table 1) prints their inverses 0.0624,
    0.0374 … 1/nm, and the rounded widths differ by up to 7·10⁻⁶. The test now holds the printed numbers; no tolerance changed.
+7. Relativity (milestone 4), choices made while you were away. Constants at the top of `flightModel.ts`, `holeModel.ts`, `massesModel.ts` in `src/modes/relativity/sim/`:
+   - Warp run: light travels 20 m/s, the ship cruises at 0.95 c. "Warp strength" 0 to 2, 1 is real; other values are marked as not real. The engine stops at γ = 100, nature does not.
+   - The glow of bodies and of the disk is moved into the visible range (a real disk around this hole would shine in the ultraviolet or infrared); shifts are exact relative to that.
+   - Black hole: does not turn (Schwarzschild). Default mass: Sagittarius A*. Only the first, brightest picture of each clock is drawn, as a dot, without its size.
+   - A falling eye takes shorter steps near the hole, so that the last moments can be watched.
+   - Many masses: light slowed to 250 km/s and stars drawn far too large, else nothing would be seen; the info panel says so. First order in Φ/c²: no gravitational waves, no turning ellipses.
+     Bodies that touch merge (can be switched off). Ten bodies at most.
+   - Challenges: 4 s younger than the twin at home; both lamps at the same moment; light around the hole 1.5 times; a clock in orbit at 80 %; the Einstein ring.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -210,7 +234,12 @@ Decisions taken while you were away that you should check.
 - `src/physics/quantum/`: units, FFT, split step on the CPU, wave packets, barrier formula, detector, hydrogen, atom sampling, spin. Contract: `docs/contracts/milestone3-physics.md`.
   `src/gpu/waveSolver.ts`: the same split step on the GPU.
 - `src/modes/quantum/`: `quantumMode.ts` passes everything on to the open scene; per scene a sim in `sim/` (`waveSim`, `atomSim`, `spinSim`, presets and challenges in `*Model`), `*View`, `*Scene`, `*Content`;
-  `sceneBase.ts` (camera, pointer), `glyphs.ts`, `colors.ts`.
+  `glyphs.ts`, `colors.ts`. Shared with Relativity: `src/modes/multiScene.ts` (a mode with several scenes), `src/modes/sceneBase.ts` (camera, pointer of one scene).
+- `src/physics/relativity/`: `lorentz` (boosts, aberration, Doppler, events), `pilot` (constant thrust, own time), `schwarzschild` (closed formulas), `photon` (light to the eye, the shadow, where and when a thing is seen),
+  `fall` (bodies and light forwards in time, through the horizon), `weakField` (n bodies, clocks, bent light to first order), `units`. `src/physics/core/blackbody.ts`: colour of a hot body. Contract: `docs/contracts/milestone4-physics.md`.
+  Shaders: `src/render/warp.ts` (any mesh as a fast observer sees it), `src/render/starlight.ts` (blackbody colours, starry sky), `src/gpu/lightPath.ts` (light around the hole), `src/gpu/weakLens.ts` (lens of many masses).
+- `src/modes/relativity/`: `relativityMode.ts`; scenes `flight*` (with `spacetimePanel.ts`, `lookControls.ts`), `hole*` (`holeEye.ts` what the eye sees, `holeMap.ts` the map), `masses*` (`massesSky.ts` the lensed picture);
+  sims in `sim/` (`flightSim`, `holeSim` + `holeSight`, `massesSim`, each with its `*Model`: presets, challenges, limits).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).

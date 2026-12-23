@@ -915,14 +915,18 @@ export class ModeUI {
       return;
     }
     if (this.shortcutsEl) return;
-    const rows: [string, string][] = [
+    // the scene's own keys first; what they take over does not work here
+    const tools = this.mode?.tools?.() ?? [];
+    const own = [...tools.flatMap((t): [string, string][] => [...t.label.matchAll(/^(.*) \((\w)\)$/g)].map((m) => [m[2]!, m[1]!])), ...(this.mode?.shortcuts?.() ?? [])];
+    const taken = new Set(own.flatMap(([k]) => k.split(' ')));
+    const all: [string, string][] = [
       ['Space', 'Pause / play'],
       ['.', 'Single step'],
       [',', 'Step back (reversible scenes)'],
       ['B', 'Run backwards (reversible scenes)'],
       ['[  ]', 'Slower / faster'],
       ['R', 'Back to the start (same objects, t = 0)'],
-      ['1 – 9', 'Place palette object at the pointer'],
+      ['1 – 9', tools.length > 0 ? 'Pick a tool on the left' : 'Place palette object at the pointer'],
       ['Click / drag', 'Select / move an object'],
       ['Shift + drag', 'Move an object vertically'],
       ['Del', 'Delete selected'],
@@ -942,6 +946,7 @@ export class ModeUI {
       ['Wheel', 'Zoom'],
       ['?', 'This overlay'],
     ];
+    const rows = [...own, ...all.filter(([k]) => !taken.has(k))];
     const cols = h('div.cols');
     for (const [k, d] of rows) cols.append(h('div.sc', {}, h('span', {}, d), h('kbd', {}, k)));
     this.shortcutsEl = h(

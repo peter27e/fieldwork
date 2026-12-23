@@ -46,6 +46,10 @@ export abstract class SceneBase {
   /** Moves while the scene holds the pointer. */
   protected abstract onDrag(ray: THREE.Ray, e: PointerEvent): void;
   protected abstract onRelease(e: PointerEvent): void;
+  /** Whether the orbit controls work once the pointer is free again; not in a view with a camera of its own. */
+  protected orbiting(): boolean {
+    return true;
+  }
   /** Moves without a button over the canvas, or null when the pointer has left it. */
   protected onHover(ray: THREE.Ray | null): void {
     void ray;
@@ -79,7 +83,7 @@ export abstract class SceneBase {
     const up = (e: PointerEvent): void => {
       if (this.held !== e.pointerId) return;
       this.held = null;
-      this.orbit.enabled = true;
+      this.orbit.enabled = this.orbiting();
       this.onRelease(e);
     };
     canvas.addEventListener('pointerdown', down, { capture: true });

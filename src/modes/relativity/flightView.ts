@@ -8,7 +8,7 @@ import {
   uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Vec3 } from '../../physics/core/vec3';
-import { addScaled } from '../../physics/core/vec3';
+import { addScaled, dot, sub } from '../../physics/core/vec3';
 import { warpBeta } from '../../physics/relativity/lorentz';
 import { writeAttribute } from '../../render/buffers';
 import { LabelLayer } from '../../render/labels';
@@ -339,7 +339,8 @@ export class FlightView {
     if (d.clocks && sim.course.beacon !== null) {
       const home: Vec3 = [0, 12, 0];
       const far = Math.hypot(home[0] - eye[0], home[1] - eye[1], home[2] - eye[2]);
-      const reads = d.view === 'seen' ? sim.pilot.t - far / sim.c : sim.pilot.t - (sim.pilot.u[0] / sim.gamma()) * ((eye[0] - home[0]) / sim.c);
+      // measured: what is at the same moment for the pilot is earlier at home by β·(eye − home)/c
+      const reads = sim.pilot.t - (d.view === 'seen' ? far : dot(sim.beta(), sub(eye, home))) / sim.c;
       label('home', home, `home · clock ${reads.toFixed(1)} s`);
       label('beacon', [sim.course.beacon, 12, 0], 'turning point');
     }

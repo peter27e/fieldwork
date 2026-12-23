@@ -46,7 +46,7 @@ async function beamScene(page: Page): Promise<void> {
 
 /** The settled scene, without messages above it. */
 async function picture(page: Page): Promise<Shot> {
-  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   return settled(page);
 }
 

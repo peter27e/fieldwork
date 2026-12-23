@@ -93,6 +93,7 @@ export class MultiSceneMode implements Mode {
   probe(x: number, y: number): ReturnType<Mode['probe']> { return this.open.probe(x, y); }
   palette(): ReturnType<Mode['palette']> { return this.open.palette(); }
   place(itemId: string, x: number, y: number): void { this.open.place(itemId, x, y); }
+  shortcuts(): [string, string][] { return this.open.shortcuts?.() ?? []; }
   tools(): ReturnType<NonNullable<Mode['tools']>> { return this.open.tools?.() ?? []; }
   tool(): string { return this.open.tool?.() ?? ''; }
   setTool(id: string): void { this.open.setTool?.(id); }

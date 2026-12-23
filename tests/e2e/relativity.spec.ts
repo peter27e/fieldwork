@@ -185,6 +185,51 @@ test('masses: a planet starts on a circle, a star gets the speed of the drag, mo
   expect(problems).toEqual([]);
 });
 
+test('a link opens with the view of the preset it began with', async ({ page, context }) => {
+  for (const [scene, preset] of [['masses', 'pair'], ['hole', 'fall']] as const) {
+    await enter(page, scene);
+    await call(page, 'preset', preset);
+    await frames(page);
+    const look = (p: Page): Promise<string> => p.evaluate(async () => JSON.stringify(((await (window as unknown as Win).__fieldwork.capture()) as { camera: unknown }).camera));
+    const want = await look(page);
+    const state = await setup<object>(page);
+    const other = await context.newPage();
+    await enter(other, scene);
+    expect(await look(other)).not.toBe(want);
+    await other.evaluate((s) => (window as unknown as Win).__fieldwork.deserialize(s), state);
+    await frames(other);
+    expect(await look(other)).toBe(want);
+    await other.close();
+  }
+});
+
+test('hole: V in the middle of a drag lets go of it, and the map does not turn behind your eyes', async ({ page }) => {
+  const problems = await enter(page, 'hole');
+  await page.keyboard.press('t');
+  await page.mouse.move(520, 600);
+  await page.mouse.down();
+  await page.mouse.move(600, 520, { steps: 3 });
+  await page.keyboard.press('v');
+  await page.mouse.up();
+  expect((await setup<{ items: Thing[] }>(page)).items).toEqual([]);
+  const map = (): Promise<string> => page.evaluate(async () => JSON.stringify(((await (window as unknown as Win).__fieldwork.capture()) as { camera: { orbit: unknown } }).camera.orbit));
+  const before = await map();
+  await drag(page, [900, 300], [700, 380]);
+  await frames(page);
+  expect(await map()).toBe(before);
+  expect(problems).toEqual([]);
+});
+
+test('the shortcuts card lists the keys of the scene, and not what they take over', async ({ page }) => {
+  await enter(page, 'masses');
+  await page.keyboard.press('?');
+  const card = page.locator('.shortcuts');
+  await expect(card.locator('.sc', { has: page.getByText('L', { exact: true }) })).toHaveText(/^Light rays/);
+  await expect(card).not.toContainText('Copy share link');
+  await expect(card).toContainText('Formula panel');
+  await page.screenshot({ path: 'shots/r-shortcuts.png' });
+});
+
 /** Mean brightness (0 … 255) on a circle of `radius` pixels around the middle of the window, over the arcs that no panel covers. */
 function onCircle(s: Shot, radius: number, part: (x: number, y: number) => boolean): number {
   let sum = 0;
@@ -206,7 +251,7 @@ const bare = async (page: Page): Promise<Shot> => {
     (window as unknown as Win).__fieldwork.ui.collapse(true);
     for (const e of document.querySelectorAll<HTMLElement>('#ui, #scene-overlay, .guide')) e.style.visibility = 'hidden';
   });
-  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(300);
   await frames(page);
   return decodePng(await page.screenshot());

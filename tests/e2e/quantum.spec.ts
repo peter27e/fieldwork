@@ -56,7 +56,7 @@ async function drag(page: Page, from: [number, number], to: [number, number]): P
  * for a limit of MIN_CHANGED. Comparing for no difference at all needs 5 s (e⁻²⁰): with 2 s, a few pixels at steep edges differ.
  */
 async function picture(page: Page, follow = 2000): Promise<Shot> {
-  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   await page.mouse.move(10, 890); // no brush circle and no probe
   await settle(page);
   await page.waitForTimeout(follow);

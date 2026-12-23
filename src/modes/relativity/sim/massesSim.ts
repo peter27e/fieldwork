@@ -92,6 +92,8 @@ export class MassesSim {
   merged = 0;
   /** Counts every change except the passing of time. */
   revision = 0;
+  /** Old numbers of the bodies that went on at the last `deserialize`, with their new ones. */
+  renumbered: ReadonlyMap<number, number> = new Map();
   private start = { E: 0, P: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3, size: 1 };
   /** Largest energy error of a pair by the terms of the method, relative to `size` (see `BENT`). */
   private roughness = 0;
@@ -416,6 +418,8 @@ export class MassesSim {
     // its own two stars, as they were put there: here the player moves
     const own = MASSES_CHALLENGES.ring!.bodies.map((b, k) => ({ spec: tidy(b)!, now: this.body(k + 1) }));
     if (own.some(({ now }) => !now || now.swallowed.length > 0)) return { met: false, text: 'One of the two stars is gone. Start the challenge again' };
+    if (this.bodies.length > own.length) return { met: false, text: 'Only the two stars count here. Remove what you have added' };
+    if (this.c !== SLOW_C_KMS) return { met: false, text: `Light has to travel ${SLOW_C_KMS} km/s here. Set it back under "What if?"` };
     if (own.some(({ spec, now }) => !same(spec, now!.spec))) return { met: false, text: 'The two stars have to stay as they were: move yourself. Undo, or start the challenge again' };
     const l = this.lens(own.map(({ now }) => now!));
     const deg = (a: number): string => `${fmt((a * 180) / Math.PI, 2)}°`;
@@ -475,6 +479,7 @@ export class MassesSim {
       else this.lost.push({ id, spec });
     }
     for (const b of this.bodies) b.swallowed = b.swallowed.flatMap((id) => number.get(id) ?? []);
+    this.renumbered = number;
     this.restartChecks();
     this.revision++;
     return { ok: true };

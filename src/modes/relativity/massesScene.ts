@@ -59,6 +59,8 @@ export class MassesScene extends SceneBase implements ModeScene {
   private work: { at: Vec3; normal: Vec3 } = { at: [0, 0, 0], normal: [0, 1, 0] };
   private moving: { id: number; v: Vec3; moved: boolean } | null = null;
   private dirty = true;
+  /** The preset or challenge this scene began with; it gives the first view. */
+  private from = `preset:${OPENING}`;
 
   constructor(host: SceneHost) {
     super(host, VIEW.eye, VIEW.target);
@@ -102,13 +104,13 @@ export class MassesScene extends SceneBase implements ModeScene {
   }
 
   step(): void {
-    const { merged } = this.sim;
+    const { merged, revision } = this.sim;
     this.sim.step();
-    if (this.sim.merged > merged) {
-      this.ctx.toast('Two have become one');
-      if (!this.picked()) this.selected = null;
-      this.bump();
-    }
+    if (this.sim.revision === revision) return;
+    // one has gone: into another one, or too far away
+    this.ctx.toast(this.sim.merged > merged ? 'Two have become one' : 'One has left for good. R brings it back');
+    if (!this.picked()) this.selected = null;
+    this.bump();
   }
 
   reset(): void {
@@ -494,10 +496,12 @@ export class MassesScene extends SceneBase implements ModeScene {
   }
 
   loadPreset(id: string): void {
-    if (this.sim.loadPreset(id)) this.begin(MASSES_SETTINGS[id]!);
+    if (this.sim.loadPreset(id)) this.begin(`preset:${id}`);
   }
 
-  private begin({ view, rays, clocks }: MassesSetting): void {
+  private begin(from: string): void {
+    const { view, rays, clocks } = settingOf(from)!;
+    this.from = from;
     this.display = { ...NORMAL, rays: !!rays, clocks: !!clocks, plane: !view, paths: !view };
     this.selected = null;
     this.hot = null;
@@ -524,13 +528,13 @@ export class MassesScene extends SceneBase implements ModeScene {
 
   startChallenge(id: string | null): void {
     if (!this.sim.startChallenge(id)) return;
-    if (id) this.begin(MASSES_CHALLENGES[id]!);
+    if (id) this.begin(`challenge:${id}`);
     else this.bump();
   }
 
   // ------------------------------------------------------------------ persistence
   serialize(): unknown {
-    return { ...this.sim.serialize(), view: { ...this.display } };
+    return { ...this.sim.serialize(), view: { ...this.display, from: this.from } };
   }
 
   capture(): Promise<unknown> {
@@ -543,12 +547,28 @@ export class MassesScene extends SceneBase implements ModeScene {
     const s = state as { view?: Record<string, unknown> | null; camera?: unknown; run?: unknown };
     const v = s.view ?? {};
     this.display = Object.fromEntries(Object.entries(NORMAL).map(([k, d]) => [k, typeof v[k] === 'boolean' ? v[k] : d])) as unknown as Display;
+    const from = typeof v.from === 'string' && settingOf(v.from) ? v.from : this.from;
+    if (from !== this.from) {
+      // a link has no camera: it opens with the view of the preset it began with
+      const { eye, target } = settingOf(from)!.view ?? VIEW;
+      this.setCamera(eye, target);
+      this.orbit.saveState();
+      this.from = from;
+    }
     applyPose(this.camera, this.orbit, s.camera);
     if (s.run !== undefined && !this.sim.resume(s.run)) {
       this.sim.reset();
       this.ctx.toast(RUN_UNREADABLE);
     }
+    this.selected = this.selected === null ? null : (this.sim.renumbered.get(this.selected) ?? null);
     if (!this.picked()) this.selected = null;
     this.bump();
   }
+}
+
+/** The preset or challenge behind 'preset:…' or 'challenge:…'; null if there is none. */
+function settingOf(from: string): MassesSetting | null {
+  const [kind, id] = from.split(':') as [string, string | undefined];
+  const all = kind === 'preset' ? MASSES_SETTINGS : kind === 'challenge' ? MASSES_CHALLENGES : {};
+  return id !== undefined && Object.hasOwn(all, id) ? all[id]! : null;
 }

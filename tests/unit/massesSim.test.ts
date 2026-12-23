@@ -317,6 +317,20 @@ describe('masses: the lens', () => {
   });
 });
 
+describe('masses: numbers after Undo', () => {
+  it('says which body has which number now', () => {
+    const { sim } = make('pair');
+    sim.remove(1);
+    const old = sim.serialize();
+    const [star, planet] = sim.bodies.map((x) => ({ id: x.id, mass: x.mass }));
+    sim.change(planet!.id, { suns: 0.1 });
+    sim.deserialize(old);
+    // a body that goes on is the same one, whatever its number is now
+    expect(sim.body(sim.renumbered.get(star!.id)!)!.mass.x).toEqual(star!.mass.x);
+    expect(sim.body(sim.renumbered.get(planet!.id)!)!.mass.x).toEqual(planet!.mass.x);
+  });
+});
+
 describe('masses: a merged star', () => {
   const merged = () => {
     const { sim } = only(body(2, [0, 0, 0]), body(1, [0.05, 0, 0]), body(0.5, [6, 0, 0]));
@@ -420,6 +434,14 @@ describe('masses: the ring challenge', () => {
       expect(sim.status().met, name).toBe(false);
       expect(passed, name).toEqual([]);
     }
+  });
+  it('is refused with a slower light, and says why', () => {
+    const { sim, passed } = start();
+    sim.eye = onLine(sim, 12);
+    sim.setC(150);
+    sim.judge();
+    expect(sim.status()).toMatchObject({ met: false, text: expect.stringContaining('250 km/s') });
+    expect(passed).toEqual([]);
   });
   it('can still be solved after five minutes, and from the same line of sight', () => {
     const { sim, passed } = start();

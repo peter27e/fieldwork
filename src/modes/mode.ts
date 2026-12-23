@@ -272,6 +272,8 @@ export interface Mode {
   tools?(): ToolSpec[];
   tool?(): string;
   setTool?(id: string): void;
+  /** Keys of this scene that no tool names, for the shortcuts card: [keys, what they do]. */
+  shortcuts?(): [string, string][];
   presets(): PresetSpec[];
   /** The scene a preset belongs to, for modes with several scenes (a Learn page names only the preset). */
   sceneOf?(presetId: string): string | null;

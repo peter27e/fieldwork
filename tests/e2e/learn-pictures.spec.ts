@@ -81,6 +81,25 @@ test('Quantum: atoms and spin', async ({ page }) => {
   }
 });
 
+test('Relativity', async ({ page }) => {
+  await page.setViewportSize(SCENE);
+  for (const [scene, list] of [['flight', [['warp', 3000], ['gallery', 420]]], ['hole', [['look', 200], ['light', 500], ['rosette', 2500]]], ['masses', [['ring', 1780]]]] as const) {
+    await open(page, `#/relativity/${scene}`);
+    await waitState(page, 'mode');
+    await fw(page, (f) => f.quality('high'));
+    await fw(page, (f) => (f.clock.paused.value = true));
+    await fw(page, (f) => f.ui.collapse(true));
+    await page.mouse.move(5, 5);
+    for (const [id, steps] of list) {
+      await preset(page, id);
+      await stepBy(page, steps);
+      await settle(page);
+      await page.waitForTimeout(500);
+      await shot(page, `relativity/learn/${id}`);
+    }
+  }
+});
+
 test('Quantum: the dots behind two slits', async ({ page }) => {
   await page.setViewportSize(SCENE);
   await open(page);
