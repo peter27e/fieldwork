@@ -114,7 +114,8 @@ export const MASSES_CHALLENGES: Record<string, MassesSetting & { goal: string }>
   ring: {
     title: 'Einstein ring',
     goal: 'Move yourself until the blue star far behind turns into a closed ring around the star in front.',
-    bodies: [star(1.2, [0, 0, 0], [0, 0, 0], 4600, 0.28), star(0, [-7, -4, -11], [0, 0, 0], 12000, 0.32)],
+    // the blue one moves straight away, a little slower than it would have to for good: the line stays, and it takes decades to fall back
+    bodies: [star(1.2, [0, 0, 0], [0, 0, 0], 4600, 0.28), star(0, [-7, -4, -11], [-1.13, -0.6457142857142857, -1.7757142857142858], 12000, 0.32)],
     view: { eye: [-2.5, 5, 10.5], target: [0, 0, 0] },
   },
 };

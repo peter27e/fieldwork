@@ -3,7 +3,7 @@ import type { GpuMemory } from '../render/gpuMemory';
 import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources, ParticleState } from '../physics/vectors/types';
 import type { SwarmGun } from './gpuSwarm';
-import type { LightCheck, WarpCheck } from './relativityCases';
+import type { LightCheck, LensCheck, WarpCheck } from './relativityCases';
 
 /**
  * Small known cases for the CPU-vs-GPU cross-checks. Shared by the harness page (gpu-check.html,
@@ -297,6 +297,7 @@ export interface GpuCheckResult {
   /** Only on `?part=light` and `?part=warp`, likewise. */
   light: LightCheck;
   warp: WarpCheck;
+  lens: LensCheck;
   ready: boolean;
   error?: string;
   renderer: string;

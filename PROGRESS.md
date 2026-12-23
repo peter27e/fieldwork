@@ -134,6 +134,10 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   wrong rate; NaN could get in through `add`/`change`; both challenges could be passed the wrong way; after a reload the thrown thing was not selected.
   The time of the light is now split into a part that is regular at the horizon and a closed function of r (`Timed` in `photon.ts`), and the search runs in
   1 − e^(−gap/4), in which the approach to the horizon is a straight line: `HoleSight.see` went from about 90 ms to 1 ms per clock for an eye inside.
+- Tests of the many-masses scene and the lens shader (Sonnet, `tests/unit/massesSim.test.ts`, `tests/gpu/lens.spec.ts`; float32 against float64 at most 0.12 of the rounding bound). Fixed after them:
+  small heavy stars that pass through each other lost up to 11 % of the energy, hidden by a far too generous limit: a step is now divided so that no pair can turn more than 0.05 rad in one part
+  (a fixed number for given masses and radii), the limit follows the method's error terms and never exceeds 0.1 %; a merged star keeps its mass when something else is changed and is removed with
+  everything it is made of; Undo of a mass leaves the body where it is; the Einstein ring challenge judges only its own two stars, and the blue one no longer falls into the other after half a minute.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

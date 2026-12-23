@@ -4,7 +4,7 @@ import { GpuSwarm, type SwarmGun } from './gpuSwarm';
 import { FlowTracers } from './flowTracers';
 import { FieldSampler } from './fieldSampler';
 import { waveCheck } from './waveCheck';
-import { lightCheck, warpCheck } from './relativityCheck';
+import { lensCheck, lightCheck, warpCheck } from './relativityCheck';
 import { gpuMemory } from '../render/gpuMemory';
 import { makeFloorGrid } from '../render/floorGrid';
 import {
@@ -214,12 +214,17 @@ async function resumeCheck(renderer: THREE.WebGPURenderer): Promise<GpuCheckResu
   };
 }
 
-async function run(): Promise<Omit<GpuCheckResult, 'wave' | 'light' | 'warp'>> {
+async function run(): Promise<Omit<GpuCheckResult, 'wave' | 'light' | 'warp' | 'lens'>> {
   const part = new URLSearchParams(location.search).get('part');
   if (part === 'light' || part === 'warp') {
     const renderer = new THREE.WebGPURenderer({ antialias: false });
     await renderer.init();
     return { ready: true, ...(part === 'light' ? { light: await lightCheck(renderer) } : { warp: await warpCheck(renderer) }) } as GpuCheckResult;
+  }
+  if (part === 'lens') {
+    const renderer = new THREE.WebGPURenderer({ antialias: false });
+    await renderer.init();
+    return { ready: true, lens: await lensCheck(renderer) } as GpuCheckResult;
   }
   if (part === 'wave') {
     const renderer = new THREE.WebGPURenderer({ antialias: false });

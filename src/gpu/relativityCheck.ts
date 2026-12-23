@@ -1,21 +1,25 @@
-import type * as THREE from 'three/webgpu';
-import { If, atan, cos, float, int, sin, uint, vec4 } from 'three/tsl';
+import * as THREE from 'three/webgpu';
+import { If, atan, cos, float, int, sin, uint, uniform, uniformArray, vec4 } from 'three/tsl';
 import type { Vec3 } from '../physics/core/vec3';
 import { Warp } from '../render/warp';
 import { ComputeKernel, Vec4Buffer } from './gpgpu';
 import { lightPath } from './lightPath';
+import { lensBend, lensShift } from './weakLens';
 import {
   DISK_INNER,
   DISK_OUTER,
+  LENS_MAX,
   TRIG_ANGLES,
+  lensCases,
   lightRays,
   warpCases,
+  type LensCheck,
   type LightCheck,
   type LightRayResult,
   type WarpCheck,
 } from './relativityCases';
 
-/** The relativity shaders in compute kernels, for `tests/gpu/light.spec.ts` and `warp.spec.ts`. */
+/** The relativity shaders in compute kernels, for `tests/gpu/light.spec.ts`, `warp.spec.ts` and `lens.spec.ts`. */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -125,6 +129,37 @@ export async function warpCheck(renderer: THREE.WebGPURenderer): Promise<WarpChe
     results.push(
       c.points.map((_, k) => ({ at: vec(got, 12 * k), shift: got[12 * k + 3]!, from: vec(got, 12 * k + 4), sky: vec(got, 12 * k + 8) })),
     );
+  }
+  kernel.dispose();
+  input.dispose();
+  output.dispose();
+  return results;
+}
+
+export async function lensCheck(renderer: THREE.WebGPURenderer): Promise<LensCheck> {
+  const cases = lensCases();
+  const n = cases[0]!.rays.length;
+  const input = new Vec4Buffer(n);
+  const output = new Vec4Buffer(2 * n);
+  // the masses in a uniform array with a count, as the sky of the masses hands them over
+  const at = Array.from({ length: LENS_MAX }, () => new THREE.Vector4());
+  const count = uniform(0, 'int');
+  const masses = { at: uniformArray(at, 'vec4'), count };
+  const kernel = new ComputeKernel(n, (i: AnyNode) => {
+    const ray: AnyNode = input.node.element(i).toVar();
+    output.node.element(i.mul(2)).assign(vec4(lensBend(ray.xyz, masses), 0));
+    output.node.element(i.mul(2).add(1)).assign(vec4(lensShift(ray.xyz, ray.w, masses), 0));
+  });
+  const results: LensCheck = [];
+  for (const c of cases) {
+    const data = new Float32Array(4 * n);
+    c.rays.forEach((r, k) => data.set([...r.n, r.D], 4 * k));
+    input.upload(data);
+    c.masses.forEach((m, k) => at[k]!.set(...m.at, m.w));
+    count.value = c.masses.length;
+    kernel.run(renderer);
+    const got = await output.read(renderer);
+    results.push(c.rays.map((_, k) => ({ bend: vec(got, 8 * k), shift: vec(got, 8 * k + 4) })));
   }
   kernel.dispose();
   input.dispose();

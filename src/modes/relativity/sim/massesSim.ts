@@ -18,9 +18,21 @@ export const PATH_POINTS = 900;
 /**
  * Where two bodies start or stop to overlap, the pull has a kink: its slope jumps by J = 3(m₁ + m₂)/R³ (from 2m/R³ outside to −m/R³ inside). The three kicks of
  * Forest and Ruth, at 0.3244, 0.5 and 0.6756 of a step with weights 1.3512, −1.7024 and 1.3512, then miss at most 0.112·J·v·dt² of the velocity (largest for a
- * kink in the middle of the step). In energy that is 0.112·3·(dt²·m/R³)·v² per reduced mass, and `size` is at least v² per reduced mass.
+ * kink in the middle of the step). For the reduced mass μ that is an energy of 0.112·3·(dt²·m/R³)·μv², and `size` is at least μv² (twice the kinetic energy).
  */
 const KINK = 0.34;
+
+/**
+ * Energy error of the method for a pair, relative to its potential energy m₁m₂/r: every term of order dt⁴ has at least one factor of the potential and two factors
+ * out of ω² = (m₁ + m₂)/r³ and ν² = v²/r². For ν⁴ (a pass too fast to be bent) the weights and places of the kicks give 4.14e-4·dt⁴·(v·∇)⁴(1/r), and that
+ * derivative is at most 24·v⁴/r⁵: 0.01. For the terms with ω² 0.2 is a safe bound, seen in circular and in stretched orbits.
+ */
+const BENT = 0.2;
+const STRAIGHT = 0.01;
+/** No pair turns by more than this angle (radians) in one part of a step, not even when the two touch. */
+const MAX_TURN = 0.05;
+/** Past this part of the energy the method is out of its depth, whatever its terms allow. */
+const MAX_LIMIT = 1e-3;
 
 export interface Star {
   id: number;
@@ -33,6 +45,8 @@ export interface Star {
   tau: number;
   /** x, y, z of the way it came, the newest last. */
   path: number[];
+  /** Numbers of the bodies that have become part of it. */
+  swallowed: number[];
 }
 
 export interface MassesSetup {
@@ -45,7 +59,7 @@ export interface MassesSetup {
 }
 
 interface SavedStar extends Omit<Star, 'spec' | 'path'> {
-  /** Which of the setup's bodies it is. */
+  /** Which of the setup's bodies it is; `swallowed` counts the same way. */
   of: number;
   path: Float64Array;
 }
@@ -79,10 +93,12 @@ export class MassesSim {
   /** Counts every change except the passing of time. */
   revision = 0;
   private start = { E: 0, P: [0, 0, 0] as Vec3, L: [0, 0, 0] as Vec3, size: 1 };
-  /** Largest angle (radians) that a pair turned by, or would have turned by, in one step. */
+  /** Largest energy error of a pair by the terms of the method, relative to `size` (see `BENT`). */
   private roughness = 0;
   /** Energy lost or won, at most, where two bodies slid into or out of each other (see `measure`). */
   private kinks = 0;
+  /** Each step is made in this many equal parts. It depends on masses and radii alone, not on where the bodies are: with a step that follows the motion the method would lose its long memory. */
+  private parts = 1;
   private nextId = 1;
 
   constructor(readonly region: Region, private readonly events: { passed(id: string): void } = { passed: () => {} }) {
@@ -107,7 +123,7 @@ export class MassesSim {
     const masses = this.masses();
     const before = this.bodies.map((_, i) => this.rateOf(i));
     const inside = this.overlaps();
-    nbodyStep(masses, MASSES_DT);
+    for (let n = 0; n < this.parts; n++) nbodyStep(masses, MASSES_DT / this.parts);
     this.stepIndex++;
     this.bodies.forEach((b, i) => {
       b.tau += 0.5 * MASSES_DT * (before[i]! + this.rateOf(i));
@@ -145,16 +161,20 @@ export class MassesSim {
     return this.pairs().map(([a, b]) => norm(sub(a.x, b.x)) < a.radius + b.radius);
   }
 
-  /** Angle by which pair k turns in one step when the two just touch. */
+  /** Angle by which pair k turns in one part of a step when the two just touch. */
   private turn(k: number): number {
     const [a, b] = this.pairs()[k]!;
-    return MASSES_DT * Math.sqrt((a.m + b.m) / (a.radius + b.radius) ** 3);
+    return (MASSES_DT / this.parts) * Math.sqrt((a.m + b.m) / (a.radius + b.radius) ** 3);
   }
 
   private measure(): void {
+    const dt2 = (MASSES_DT / this.parts) ** 2;
     for (const [a, b] of this.pairs()) {
       const r = Math.max(norm(sub(a.x, b.x)), a.radius + b.radius);
-      this.roughness = Math.max(this.roughness, MASSES_DT * Math.sqrt((a.m + b.m) / r ** 3));
+      const bent = (dt2 * (a.m + b.m)) / r ** 3;
+      const fast = (dt2 * normSq(sub(a.v, b.v))) / r ** 2;
+      const part = (a.m * b.m) / r / this.start.size;
+      this.roughness = Math.max(this.roughness, (BENT * bent * (bent + fast) + STRAIGHT * fast * fast) * part);
     }
   }
 
@@ -172,6 +192,7 @@ export class MassesSim {
         big.mass = { x: between(big.mass.x, small.mass.x), v: between(big.mass.v, small.mass.v), m, radius: Math.cbrt(p.radius ** 3 + q.radius ** 3) };
         big.kelvin = (1 - part) * big.kelvin + part * small.kelvin;
         this.bodies = this.bodies.filter((s) => s !== small);
+        big.swallowed.push(small.id, ...small.swallowed);
         this.lost.push({ id: small.id, spec: small.spec });
         this.merged++;
         this.restartChecks();
@@ -194,7 +215,7 @@ export class MassesSim {
   // ------------------------------------------------------------------ bodies
   private make(spec: BodySpec, id = this.nextId++): Star {
     return {
-      id, spec: structuredClone(spec), kelvin: spec.kelvin, tau: 0, path: [...spec.x],
+      id, spec: structuredClone(spec), kelvin: spec.kelvin, tau: 0, path: [...spec.x], swallowed: [],
       mass: { x: [...spec.x], v: [...spec.v], m: GM_ONE * spec.suns, radius: spec.radius },
     };
   }
@@ -206,7 +227,7 @@ export class MassesSim {
   add(spec: BodySpec): ActionResult & { id?: number } {
     const s = tidy(spec);
     if (!s) return { ok: false, reason: 'That is not a body.' };
-    if (this.bodies.length + this.lost.length >= MAX_BODIES) return { ok: false, reason: `${MAX_BODIES} bodies are the limit. Remove one first.` };
+    if (this.bodies.length + this.lost.length >= MAX_BODIES) return { ok: false, reason: `${MAX_BODIES} bodies are the limit${this.lost.length > 0 ? ', with those that merged or left' : ''}. Remove one first.` };
     const b = this.make(s);
     this.bodies.push(b);
     this.restartChecks();
@@ -221,19 +242,25 @@ export class MassesSim {
     const b = this.bodies[k]!;
     const s = tidy({ ...b.spec, ...spec });
     if (!s) return { ok: false, reason: 'That is not a body.' };
-    if (spec.x || spec.v) this.bodies[k] = this.make(s, id);
-    else {
-      b.spec = s;
-      b.kelvin = s.kelvin;
-      b.mass.m = GM_ONE * s.suns;
-      b.mass.radius = s.radius;
-    }
+    this.bodies[k] = this.remake(b, s, !!(spec.x || spec.v));
     this.restartChecks();
     this.revision++;
     return { ok: true };
   }
 
+  /** The same body after its start has changed. What did not change stays: one that has swallowed others keeps their mass. */
+  private remake(b: Star, spec: BodySpec, away: boolean): Star {
+    const n = away ? { ...this.make(spec, b.id), swallowed: b.swallowed } : { ...b, spec, mass: { ...b.mass } };
+    n.kelvin = spec.kelvin === b.spec.kelvin ? b.kelvin : spec.kelvin;
+    n.mass.m = spec.suns === b.spec.suns ? b.mass.m : GM_ONE * spec.suns;
+    n.mass.radius = spec.radius === b.spec.radius ? b.mass.radius : spec.radius;
+    return n;
+  }
+
+  /** With everything that has become part of it. */
   remove(id: number): void {
+    const inside = this.body(id)?.swallowed ?? [];
+    this.lost = this.lost.filter((b) => !inside.includes(b.id));
     this.bodies = this.bodies.filter((b) => b.id !== id);
     this.restartChecks();
     this.revision++;
@@ -282,14 +309,14 @@ export class MassesSim {
     return traceLight(x, n, this.masses(), this.speedOfLight(), length, steps);
   }
 
-  /** The body behind the one with the largest ring for the eye: how far beside the line it is and how large the ring around the star in front would be, radians. */
-  lens(): { front: Star; back: Star; beside: number; ring: number; disc: number } | null {
+  /** The pair that comes closest to a ring for the eye: how far the one behind is beside the line to the one in front, and how large the ring would be, radians. */
+  lens(among: readonly Star[] = this.bodies): { front: Star; back: Star; beside: number; ring: number; disc: number } | null {
     let best: ReturnType<MassesSim['lens']> = null;
-    for (const front of this.bodies) {
+    for (const front of among) {
       const to = sub(front.mass.x, this.eye);
       const dL = norm(to);
       if (!(front.mass.m > 0) || dL <= front.mass.radius) continue;
-      for (const back of this.bodies) {
+      for (const back of among) {
         const away = sub(back.mass.x, this.eye);
         const dS = norm(away);
         const cos = dot(to, away) / (dL * dS);
@@ -304,7 +331,13 @@ export class MassesSim {
   }
 
   // ------------------------------------------------------------------ checks
+  private divide(): void {
+    this.parts = 1;
+    this.parts = Math.max(1, ...this.pairs().map((_, k) => Math.ceil(this.turn(k) / MAX_TURN)));
+  }
+
   private restartChecks(): void {
+    this.divide();
     const m = this.masses();
     this.start = { E: totalEnergy(m), P: totalMomentum(m), L: totalAngularMomentum(m), size: this.size() };
     this.roughness = 0;
@@ -318,11 +351,11 @@ export class MassesSim {
     return 2 * kinetic + Math.abs(totalEnergy(this.masses())) + 1e-12;
   }
 
-  /** Energy against its value at the last change, relative to kinetic + potential energy. The method is of fourth order in the angle per step. */
+  /** Energy against its value at the last change, relative to kinetic + potential energy. The limit is the error of the method, and rounding. */
   energyCheck(): { value: number; drift: number; limit: number } {
     const E = totalEnergy(this.masses());
     this.start.size = Math.max(this.start.size, this.size());
-    return { value: E / GM_ONE, drift: (E - this.start.E) / this.start.size, limit: 0.2 * this.roughness ** 4 + this.kinks + 1e-11 };
+    return { value: E / GM_ONE, drift: (E - this.start.E) / this.start.size, limit: Math.min(MAX_LIMIT, this.roughness + this.kinks) + 1e-11 };
   }
 
   /** Momentum and angular momentum: kept exactly by the method, so only rounding is left. */
@@ -361,7 +394,7 @@ export class MassesSim {
     this.merged = 0;
     this.nextId = 1;
     this.lost = [];
-    this.bodies = s.bodies.map((b) => this.make(b));
+    this.bodies = s.bodies.map((b) => this.make(tidy(b)!));
     this.restartChecks();
     this.revision++;
   }
@@ -380,7 +413,11 @@ export class MassesSim {
 
   status(): { met: boolean; text: string } {
     if (this.challenge !== 'ring') return { met: false, text: '' };
-    const l = this.lens();
+    // its own two stars, as they were put there: here the player moves
+    const own = MASSES_CHALLENGES.ring!.bodies.map((b, k) => ({ spec: tidy(b)!, now: this.body(k + 1) }));
+    if (own.some(({ now }) => !now || now.swallowed.length > 0)) return { met: false, text: 'One of the two stars is gone. Start the challenge again' };
+    if (own.some(({ spec, now }) => !same(spec, now!.spec))) return { met: false, text: 'The two stars have to stay as they were: move yourself. Undo, or start the challenge again' };
+    const l = this.lens(own.map(({ now }) => now!));
     const deg = (a: number): string => `${fmt((a * 180) / Math.PI, 2)}°`;
     if (!l) return { met: false, text: 'No star is in front of another one' };
     const text = `The star behind is ${deg(l.beside)} beside the line, the ring would be ${deg(l.ring)} wide`;
@@ -405,16 +442,22 @@ export class MassesSim {
     return structuredClone({ v: 1, c: this.c, merge: this.merge, bodies: this.specs().map((s) => s.spec), challenge: this.challenge } as const) as MassesSetup;
   }
 
-  /** Load a setup. Bodies with an unchanged start go on from where they are (Undo). Refuses what is not a setup and changes nothing then. */
+  /** Load a setup. A body with the same place and velocity at the start goes on from where it is, also with another mass, size or light (Undo). Refuses what is not a setup and changes nothing then. */
   deserialize(state: unknown): ActionResult {
     const s = state as Partial<MassesSetup> | null;
     const bad = { ok: false, reason: 'This save is not a set of masses.' } as const;
     if (!s || typeof s !== 'object' || s.v !== 1 || !Number.isFinite(s.c) || typeof s.merge !== 'boolean' || !Array.isArray(s.bodies) || s.bodies.length > MAX_BODIES) return bad;
     const specs = s.bodies.map((b) => (isSpec(b) ? tidy(b) : null));
     if (specs.some((b) => b === null)) return bad;
-    const live = [...this.bodies];
-    const away = [...this.lost];
-    const same = (a: BodySpec, b: BodySpec): boolean => JSON.stringify(a) === JSON.stringify(b);
+    const old: (Star | { id: number; spec: BodySpec })[] = [...this.bodies, ...this.lost];
+    // those that are the same in everything first, so that nobody takes their place
+    const found = (specs as BodySpec[]).map((): (typeof old)[number] | undefined => undefined);
+    for (const fits of [same, sameStart]) {
+      (specs as BodySpec[]).forEach((spec, i) => {
+        const k = found[i] ? -1 : old.findIndex((b) => fits(b.spec, spec));
+        if (k >= 0) found[i] = old.splice(k, 1)[0];
+      });
+    }
     this.setC(s.c!);
     this.merge = s.merge;
     this.challenge = typeof s.challenge === 'string' && Object.hasOwn(MASSES_CHALLENGES, s.challenge) ? s.challenge : null;
@@ -422,14 +465,16 @@ export class MassesSim {
     this.lost = [];
     // new numbers in the order of the setup, so that a save and its copy agree
     this.nextId = 1;
-    for (const spec of specs as BodySpec[]) {
+    const number = new Map<number, number>();
+    for (const [i, spec] of (specs as BodySpec[]).entries()) {
       const id = this.nextId++;
-      const k = live.findIndex((b) => same(b.spec, spec));
-      const j = away.findIndex((b) => same(b.spec, spec));
-      if (k >= 0) this.bodies.push({ ...live.splice(k, 1)[0]!, id });
-      else if (j >= 0) this.lost.push({ ...away.splice(j, 1)[0]!, id });
-      else this.bodies.push(this.make(spec, id));
+      const b = found[i];
+      if (b) number.set(b.id, id);
+      if (!b) this.bodies.push(this.make(spec, id));
+      else if ('mass' in b) this.bodies.push({ ...this.remake(b, spec, false), id });
+      else this.lost.push({ id, spec });
     }
+    for (const b of this.bodies) b.swallowed = b.swallowed.flatMap((id) => number.get(id) ?? []);
     this.restartChecks();
     this.revision++;
     return { ok: true };
@@ -439,7 +484,7 @@ export class MassesSim {
     const order = this.specs().map((s) => s.id);
     const bodies = this.bodies.map(({ spec, path, ...rest }): SavedStar => {
       void spec; // it is in the setup
-      return { ...structuredClone(rest), of: order.indexOf(rest.id), path: Float64Array.from(path) };
+      return { ...structuredClone(rest), of: order.indexOf(rest.id), swallowed: rest.swallowed.map((id) => order.indexOf(id)), path: Float64Array.from(path) };
     });
     return { stepIndex: this.stepIndex, bodies, gone: this.lost.length, start: structuredClone(this.start), roughness: this.roughness, kinks: this.kinks, merged: this.merged };
   }
@@ -452,17 +497,20 @@ export class MassesSim {
     const s = r.start;
     if (!s || !Number.isFinite(s.E) || !isVec(s.P) || !isVec(s.L) || !(s.size > 0) || !Number.isFinite(s.size)) return false;
     if (!Array.isArray(r.bodies) || !r.bodies.every((b) => isSaved(b, specs.length)) || r.bodies.length + (r.gone ?? NaN) !== specs.length) return false;
-    if (new Set(r.bodies.map((b) => b.of)).size !== r.bodies.length) return false;
+    // each body of the setup at most once: on its own, or inside another one
+    const all = r.bodies.flatMap((b) => [b.of, ...b.swallowed]);
+    if (new Set(all).size !== all.length) return false;
     this.stepIndex = r.stepIndex!;
     this.merged = r.merged!;
     this.roughness = r.roughness!;
     this.kinks = r.kinks!;
     this.start = structuredClone(s);
     this.lost = specs.filter((_, k) => !r.bodies!.some((b) => b.of === k));
-    this.bodies = r.bodies.map(({ of, path, id, ...rest }) => {
+    this.bodies = r.bodies.map(({ of, path, id, swallowed, ...rest }) => {
       void id; // numbers follow the setup
-      return { ...structuredClone(rest), id: specs[of]!.id, spec: specs[of]!.spec, path: [...path] };
+      return { ...structuredClone(rest), id: specs[of]!.id, spec: specs[of]!.spec, path: [...path], swallowed: swallowed.map((k) => specs[k]!.id) };
     });
+    this.divide();
     this.revision++;
     return true;
   }
@@ -477,11 +525,15 @@ const isSpec = (b: unknown): b is BodySpec => {
 
 function isSaved(b: unknown, of: number): b is SavedStar {
   const s = b as Partial<SavedStar> | null;
-  if (!s || typeof s !== 'object' || !Number.isSafeInteger(s.of) || s.of! < 0 || s.of! >= of) return false;
+  const index = (k: unknown): boolean => Number.isSafeInteger(k) && (k as number) >= 0 && (k as number) < of;
+  if (!s || typeof s !== 'object' || !index(s.of) || !Array.isArray(s.swallowed) || !s.swallowed.every(index)) return false;
   const m = s.mass;
   if (!m || !isVec(m.x) || !isVec(m.v) || !Number.isFinite(m.m) || m.m < 0 || !(m.radius > 0) || !Number.isFinite(m.radius)) return false;
   return Number.isFinite(s.kelvin) && Number.isFinite(s.tau) && s.path instanceof Float64Array && s.path.length % 3 === 0 && s.path.length <= 3 * PATH_POINTS && s.path.every(Number.isFinite);
 }
+
+const same = (a: BodySpec, b: BodySpec): boolean => JSON.stringify(a) === JSON.stringify(b);
+const sameStart = (a: BodySpec, b: BodySpec): boolean => JSON.stringify([a.x, a.v]) === JSON.stringify([b.x, b.v]);
 
 /** Inside the limits; null if it is not a body. */
 function tidy(b: BodySpec): BodySpec | null {

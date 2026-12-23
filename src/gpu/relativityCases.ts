@@ -2,7 +2,7 @@ import type { Vec3 } from '../physics/core/vec3';
 import { cross, normalize, scale, add } from '../physics/core/vec3';
 
 /**
- * Inputs of the CPU-vs-GPU cross-checks of the relativity shaders (`lightPath.ts`, `render/warp.ts`), shared by the harness page and the specs.
+ * Inputs of the CPU-vs-GPU cross-checks of the relativity shaders (`lightPath.ts`, `render/warp.ts`, `weakLens.ts`), shared by the harness page and the specs.
  * Every number is rounded to float32 here, so both sides see the same inputs.
  */
 
@@ -155,3 +155,67 @@ export interface WarpResult {
 }
 
 export type WarpCheck = WarpResult[][];
+
+// ---------------------------------------------------------------- lens
+
+export const LENS_MAX = 8;
+
+export interface LensRay {
+  /** Line of sight: a unit vector as far as float32 allows. */
+  n: Vec3;
+  /** Distance to which `lensShift` goes. */
+  D: number;
+}
+
+export interface LensCase {
+  /** 1 to LENS_MAX masses: place relative to the eye, and 2·G·M/c². */
+  masses: { at: Vec3; w: number }[];
+  rays: LensRay[];
+}
+
+/** Impact distances aimed at. */
+const LENS_B = [0.05, 0.1, 0.5, 2];
+
+export function lensCases(): LensCase[] {
+  const random = rng(17);
+  const cases: LensCase[] = [];
+  for (let count = 1; count <= LENS_MAX; count++) {
+    const masses = Array.from({ length: count }, (_, k) => ({
+      at: f3(scale(randomDir(random), k === 0 ? 20 : 1 + 19 * random())),
+      // the second is a ship: it bends nothing
+      w: k === 1 ? 0 : f(0.4 * random() + 0.001),
+    }));
+    const rays: LensRay[] = [];
+    for (let i = 0; i < 300; i++) {
+      const q = masses[i % count]!.at;
+      const far = Math.hypot(...q);
+      const to = normalize(q);
+      const side = normalize(cross(to, randomDir(random)));
+      // by turns: the mass ahead near the line, behind the eye near the line, beside the eye, anywhere
+      const kind = Math.floor(i / count) % 4;
+      const b = LENS_B[Math.floor(i / (4 * count)) % LENS_B.length]!;
+      const tilt = Math.asin(Math.min(1, b / far));
+      let n: Vec3;
+      if (kind === 0 || kind === 1) n = scale(add(scale(to, Math.cos(tilt)), scale(side, Math.sin(tilt))), kind === 0 ? 1 : -1);
+      else if (kind === 2) n = add(side, scale(to, [0, 1e-6, -1e-6, 1e-2][i % 4]!));
+      else n = randomDir(random);
+      n = f3(normalize(n));
+      const s = q[0] * n[0] + q[1] * n[1] + q[2] * n[2];
+      const along = Math.abs(s) > 0.1 ? Math.abs(s) : far;
+      // the source in front of the lens, at it, behind it, far behind, and where d = D·s/d, at which the formula changes its form
+      const D = [0, 0.5 * along, along, 1.001 * along, 2 * along, 40, s > 0.1 ? (far * far) / s : 3 * along][i % 7]!;
+      rays.push({ n, D: f(D) });
+    }
+    cases.push({ masses, rays });
+  }
+  // a mass exactly on the line, ahead and behind, on an axis so that nothing is rounded: it adds nothing
+  cases.push({ masses: [{ at: [0, 0, -20], w: f(0.3) }, { at: [0, 0, 5], w: f(0.3) }], rays: Array.from({ length: 300 }, (_, i) => ({ n: [0, 0, -1] as Vec3, D: i % 50 })) });
+  return cases;
+}
+
+export interface LensResult {
+  bend: Vec3;
+  shift: Vec3;
+}
+
+export type LensCheck = LensResult[][];
