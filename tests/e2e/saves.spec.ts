@@ -24,6 +24,24 @@ const clockText = async (page: Page): Promise<string> => {
   await page.waitForTimeout(250);
   return (await page.locator('.timebar .clock').textContent()) ?? '';
 };
+/** The objects of the Vectors scene in the database, which every tab reads when it is loaded. */
+const keptIds = (page: Page): Promise<string[]> =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const opening = indexedDB.open('fieldwork');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const r = db.transaction('scenes').objectStore('scenes').get('vectors/sandbox');
+          r.onerror = () => reject(r.error);
+          r.onsuccess = () => {
+            db.close();
+            resolve(((r.result as { state: { objects: { id: string }[] } } | undefined)?.state.objects ?? []).map((o) => o.id));
+          };
+        };
+      }),
+  );
 const pause = (page: Page): Promise<unknown> => fw(page, (f) => (f.clock.paused.value = true));
 const toast = (page: Page, text: string | RegExp) => expect(page.locator('.toast', { hasText: text }).first()).toBeVisible();
 
@@ -114,7 +132,10 @@ test('the scene, its clock and the camera are back after leaving the mode and af
     await expect.poll(() => clockText(page)).toBe(want.clock);
     expect(await values(page)).toEqual(want.values);
     expect(await fw(page, (f) => f.clock.paused.value), 'still paused').toBe(true);
-    expect(changed(await picture(page), want.picture), 'share of the view that differs').toBe(0);
+    const got = await picture(page);
+    dump('left-before', want.picture);
+    dump('left-after', got);
+    expect(changed(got, want.picture), 'share of the view that differs').toBe(0);
   };
   await fw(page, (f) => f.home());
   await waitState(page, 'home');
@@ -125,6 +146,7 @@ test('the scene, its clock and the camera are back after leaving the mode and af
   await same();
   await page.reload();
   await waitState(page, 'mode');
+  await fw(page, (f) => f.quality('high')); // a reload starts in 'auto' again, which changes the resolution while the machine is busy
   await same();
   expect(problems).toEqual([]);
 });
@@ -325,7 +347,8 @@ test('a second tab that only stood open does not overwrite what was made in the 
   await enterVectors(idle);
   await fw(page, (f) => f.preset('trap'));
   const mine = await setup(page);
-  await page.waitForTimeout(1500);
+  // closing it here gives the page no time to write, as a closed browser would: so wait until it has kept the edit by itself
+  await expect.poll(() => keptIds(idle), { timeout: 10_000 }).toEqual(mine.objects.map((o) => o.id));
   await page.close();
   await idle.waitForTimeout(1500); // it runs on, long enough to be read again
   await idle.reload();

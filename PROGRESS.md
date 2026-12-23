@@ -23,7 +23,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 4 (Relativity) is being built.** Design, approved by the user on 2026-12-23: `docs/plans/2026-12-23-relativity-design.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
+**Milestone 4 (Relativity) is built and on `main`; the user has not tried it yet** (choices to check: item 7 of "Needs your review"). Design, approved by the user on 2026-12-23: `docs/plans/2026-12-23-relativity-design.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 in `docs/progress-log.md`); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
@@ -164,6 +164,10 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   the twin challenge counts the metres to the gate; near houses are drawn from smaller pieces (2.9 ms per frame, as before); the train comes sooner. Hole: "you" on the curved map too; the photon challenge no longer shows
   its answer; "A clock falls" shows both clocks. Masses: degrees with a power of ten no longer break the formula; the ring counts once the view stands still for 0.7 s; "Merged" belongs to what is there. A line in the
   picture says why it is black (flying away from the light, or only the hole in view). Tests for these in `flightSim`, `massesSim`, `slider`, `layout.spec`, `relativity.spec`.
+- Full pass before the merge (2026-12-23): `npm test` 1027/1027, end-to-end 157 passed (7 more only make Learn pictures and are skipped), GPU cross-checks 97/97, build succeeds.
+  Three end-to-end tests failed while both halves ran at once (load average 24); the cause was in each test, not in the app: one compared pictures in 'auto' quality after a reload, one closed a tab after a fixed 1.5 s
+  instead of waiting until the edit was kept, one expected the second tab not to open the scene just kept by the first. Corrected; the tab test was checked against an app without the protection it is about, and fails there.
+  Run the halves of the end-to-end suite one after the other, not at once.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -204,7 +208,8 @@ Decisions taken while you were away that you should check.
    - A falling eye takes shorter steps near the hole, so that the last moments can be watched.
    - Many masses: light slowed to 250 km/s and stars drawn far too large, else nothing would be seen; the info panel says so. First order in Φ/c²: no gravitational waves, no turning ellipses.
      Bodies that touch merge (can be switched off). Ten bodies at most.
-   - Challenges: 4 s younger than the twin at home; both lamps at the same moment; light around the hole 1.5 times; a clock in orbit at 80 %; the Einstein ring.
+   - Challenges: 4 s younger than the twin at home; both lamps at the same moment; light around the hole 1.5 times (the map hides the circle of light until then); a clock in orbit at 80 %; the Einstein ring (the view has to stand still for 0.7 s).
+   - The spacetime diagram grows with the flight, up to 6 times, then follows you and leaves the flashes behind (T sends new ones).
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -302,6 +307,8 @@ Decisions taken while you were away that you should check.
 - All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show).
 - Matrices: fps 60 on high and ultra since the WebGPU port (user; 43 on ultra before); the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
 
+- Two tabs with the same scene (seen while reading `Keeper.read`, never observed): if one tab is copying its state from the GPU at the very moment the other one keeps its own, the older one is still written. The next save of the
+  tab in use (10 s at most while it runs, or closing it) puts it right.
 - Learn: the order demo's second goal needs the first solved again in the same visit; demos start fresh each time a page opens.
 
 ## Decisions and why
@@ -326,7 +333,7 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 4 (Relativity): contract `docs/contracts/milestone4-physics.md`, then tests, solvers, the three scenes (order in the design). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
+1. Milestone 4 (Relativity): the user tries it, reports the fps and gives feedback; fix what comes up, then close the milestone (its log moves to `docs/progress-log.md`). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
    MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
    following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.

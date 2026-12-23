@@ -186,7 +186,7 @@ test('masses: a planet starts on a circle, a star gets the speed of the drag, mo
 });
 
 test('a link opens with the view of the preset it began with', async ({ page, context }) => {
-  for (const [scene, preset] of [['masses', 'pair'], ['hole', 'fall']] as const) {
+  for (const [scene, preset, another] of [['masses', 'pair', 'ring'], ['hole', 'fall', 'look']] as const) {
     await enter(page, scene);
     await call(page, 'preset', preset);
     await frames(page);
@@ -195,6 +195,8 @@ test('a link opens with the view of the preset it began with', async ({ page, co
     const state = await setup<object>(page);
     const other = await context.newPage();
     await enter(other, scene);
+    await call(other, 'preset', another); // it may have opened with the scene of the first tab, if that was kept already
+    await frames(other);
     expect(await look(other)).not.toBe(want);
     await other.evaluate((s) => (window as unknown as Win).__fieldwork.deserialize(s), state);
     await frames(other);
