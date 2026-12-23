@@ -85,6 +85,8 @@ export const HOLE_ORDER = ['look', 'fall', 'orbit', 'clocks', 'drop', 'light', '
 
 /** Light must go round this often (turns). */
 export const LIGHT_TURNS = 1.5;
+/** A flash counts as sent sideways within 10° of a right angle to the radius: |sin α| above this. */
+export const SIDEWAYS = Math.cos((10 * Math.PI) / 180);
 /** Rate of the ship's clock, how close, and how round the orbit has to be. */
 export const RATE_GOAL = 0.8;
 export const RATE_WITHIN = 0.005;

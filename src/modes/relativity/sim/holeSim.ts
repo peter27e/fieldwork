@@ -1,6 +1,6 @@
 import { fmt } from '../../../physics/core/format';
 import type { Region } from '../../../physics/core/region';
-import { cross, norm, normalize, scale, type Vec3 } from '../../../physics/core/vec3';
+import { addScaled, cross, norm, normalize, scale, type Vec3 } from '../../../physics/core/vec3';
 import {
   advanceBody, advanceLight, bodyEnergy, bodyMomentum, CENTRE, hoverThrust, launch, lightEnergy, lightMomentum, shootLight, type FallingBody, type LightRay,
 } from '../../../physics/relativity/fall';
@@ -11,7 +11,7 @@ import { C_SI, SUN_LENGTH_M, SUN_TIME_S } from '../../../physics/relativity/unit
 import type { ActionResult } from './flightSim';
 export type { ActionResult };
 import {
-  EYE_PHI, HOLE_CHALLENGES, HOLE_DT, HOLE_SETTINGS, inPlane, LIGHT_TURNS, MAX_ITEMS, MAX_MASS, MAX_PUSH, MAX_R, MAX_SPEED, MIN_MASS, MIN_R, RATE_GOAL, RATE_WITHIN, ROUND_WITHIN, SGR_A,
+  EYE_PHI, HOLE_CHALLENGES, HOLE_DT, HOLE_SETTINGS, inPlane, LIGHT_TURNS, MAX_ITEMS, MAX_MASS, MAX_PUSH, MAX_R, MAX_SPEED, MIN_MASS, MIN_R, RATE_GOAL, RATE_WITHIN, ROUND_WITHIN, SGR_A, SIDEWAYS,
   type EyeSpec, type ItemSpec,
 } from './holeModel';
 
@@ -158,10 +158,14 @@ export class HoleSim {
     return this.held || this.ended ? 1 : Math.min(1, (this.radius() / 12) ** 1.5);
   }
 
-  /** Put the eye somewhere and hold it there. */
+  /** Put the eye somewhere and hold it there; what is not given stays as it is now. */
   setEye(e: Partial<Pick<EyeSpec, 'r' | 'lift'>>): void {
-    const r = Number.isFinite(e.r) ? Math.min(MAX_R, Math.max(MIN_R, e.r!)) : this.eye.r;
-    const lift = Number.isFinite(e.lift) ? Math.min(1.5, Math.max(-1.5, e.lift!)) : this.eye.lift;
+    const { x } = this.body;
+    // as long as it has not moved, its start says where it is, without rounding
+    const moved = norm(addScaled(x, this.placeOf(this.eye), -1)) > 1e-9;
+    const now = moved ? { r: norm(x), lift: Math.asin(Math.min(1, Math.max(-1, x[1] / norm(x)))) } : this.eye;
+    const r = Math.min(MAX_R, Math.max(MIN_R, Number.isFinite(e.r) ? e.r! : now.r));
+    const lift = Math.min(1.5, Math.max(-1.5, Number.isFinite(e.lift) ? e.lift! : now.lift));
     this.eye = { r, lift, start: 'held' };
     this.startEye(this.body.tau);
     this.revision++;
@@ -219,7 +223,7 @@ export class HoleSim {
 
   private moveEye(dT: number): void {
     const { body } = this;
-    const push = norm(this.steer);
+    const push = this.steer.every(Number.isFinite) ? norm(this.steer) : 0;
     if (push > 0 && this.held && !this.ended) this.held = false;
     if (this.ended) return;
     if (this.held) {
@@ -400,7 +404,8 @@ export class HoleSim {
     const n = i.closest.length;
     if (!i.body || n < 2) return null;
     const ends = turningPoints(i.E, i.L);
-    if (!ends) return null;
+    // on a circle there is no closest point, only rounding
+    if (!ends || ends[1] - ends[0] < 1e-4 * (ends[0] + ends[1])) return null;
     return { measured: Math.abs(i.closest[n - 1]! - i.closest[n - 2]!) - TWO_PI, exact: periapsisAdvance(...ends) };
   }
 
@@ -418,7 +423,7 @@ export class HoleSim {
     this.stepIndex = 0;
     this.T = 0;
     this.nextId = 1;
-    this.items = s.items.map((i) => this.make(i));
+    this.items = s.items.map((i) => this.make(tidy(i)!));
     this.startEye();
     this.revision++;
   }
@@ -439,7 +444,10 @@ export class HoleSim {
     if (this.challenge === 'photonOrbit') {
       const rays = this.items.filter((i) => i.light);
       if (rays.length === 0) return { met: false, text: 'Send a flash of light' };
-      const best = rays.reduce((a, b) => (Math.abs(b.swept) > Math.abs(a.swept) ? b : a));
+      // light from far away can also go round the hole; only a flash sent sideways has to start at the right radius
+      const sideways = (i: Item): boolean => Math.abs(Math.sin(i.spec.angle)) > SIDEWAYS;
+      const best = rays.reduce((a, b) => (Number(sideways(b)) - Number(sideways(a)) || Math.abs(b.swept) - Math.abs(a.swept)) > 0 ? b : a);
+      if (!sideways(best)) return { met: false, text: 'Send it sideways: at 90° to the direction away from the hole' };
       const turns = Math.abs(best.swept) / TWO_PI;
       const lost = best.state === 'centre' ? ' · fell in' : best.state === 'far' ? ' · escaped' : '';
       return { met: turns >= LIGHT_TURNS, text: `Best flash: from r = ${fmt(best.spec.r, 4)}, ${turns.toFixed(2)} of ${LIGHT_TURNS} turns${lost}` };
@@ -448,7 +456,8 @@ export class HoleSim {
       const ships = this.items.filter((i) => i.body);
       if (ships.length === 0) return { met: false, text: 'Throw a clock into orbit' };
       const off = (i: Item): number => (i.lapRate === null ? Infinity : Math.abs(i.lapRate - RATE_GOAL));
-      const best = ships.reduce((a, b) => (off(b) < off(a) ? b : a));
+      const round = (i: Item): boolean => i.lapRate !== null && i.lapRound <= ROUND_WITHIN;
+      const best = ships.reduce((a, b) => (round(a) === round(b) ? off(b) < off(a) : round(b)) ? b : a);
       if (best.lapRate === null) return { met: false, text: best.state === 'moving' ? `First turn: ${Math.min(99, (100 * Math.abs(best.swept)) / TWO_PI).toFixed(0)} %` : 'It fell in. Start it faster or further out' };
       const text = `Its clock ran at ${(100 * best.lapRate).toFixed(1)} % over the last turn (goal ${100 * RATE_GOAL} %)`;
       if (best.lapRound > ROUND_WITHIN) return { met: false, text: `${text} · the orbit is not round enough` };
@@ -514,6 +523,7 @@ export class HoleSim {
     if (![e.E, e.drift].every(Number.isFinite) || !(e.horizonTau === null || Number.isFinite(e.horizonTau))) return false;
     if (typeof e.held !== 'boolean' || typeof e.ended !== 'boolean' || (e.held && norm(e.body.x) <= 2)) return false;
     if (!Array.isArray(r.items) || r.items.length !== this.items.length || !r.items.every((i, k) => isItem(i, this.items[k]!.spec.kind))) return false;
+    if (new Set(r.items.map((i) => i.id)).size !== r.items.length) return false;
     this.stepIndex = r.stepIndex!;
     this.T = r.T!;
     this.held = e.held;
@@ -531,7 +541,7 @@ export class HoleSim {
 
 /** A start that is possible, inside the limits; null if there is none at this place. */
 function tidy(s: ItemSpec): ItemSpec | null {
-  if (!(s.r > 2) || (s.kind === 'held' && s.r < MIN_R)) return null;
+  if (!isSpec(s) || !(s.r > 2) || (s.kind === 'held' && s.r < MIN_R)) return null;
   const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
   return { kind: s.kind, r: Math.min(MAX_R, s.r), phi: turn(s.phi), speed: s.kind === 'light' ? 1 : s.kind === 'held' ? 0 : Math.min(MAX_SPEED, Math.max(0, s.speed)), angle: turn(s.angle) };
 }

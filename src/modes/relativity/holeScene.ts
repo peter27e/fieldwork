@@ -266,6 +266,11 @@ export class HoleScene extends SceneBase implements ModeScene {
     this.bump();
   }
 
+  /** The one thing there is, so that its values show without a click. */
+  private only(): number | null {
+    return this.sim.items.length === 1 ? this.sim.items[0]!.id : null;
+  }
+
   private item(): Item | null {
     return this.sim.item(this.selected);
   }
@@ -556,7 +561,7 @@ export class HoleScene extends SceneBase implements ModeScene {
 
   private begin({ show, look }: HoleSetting): void {
     this.display = { ...NORMAL };
-    this.selected = this.sim.items.length === 1 ? this.sim.items[0]!.id : null;
+    this.selected = this.only();
     this.current = 'look';
     this.ghost = null;
     this.look.setHome({ yaw: (look?.yaw ?? 0) * DEG, pitch: 0, fov: look?.fov ?? FOV });
@@ -606,7 +611,7 @@ export class HoleScene extends SceneBase implements ModeScene {
       this.sim.reset();
       this.ctx.toast(RUN_UNREADABLE);
     }
-    if (!this.item()) this.selected = null;
+    if (!this.item()) this.selected = this.only();
     this.show(this.display.show);
   }
 }

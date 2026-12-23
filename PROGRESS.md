@@ -129,6 +129,11 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   for the kink in the pull where two bodies start to overlap (found by trying "beam" with stars at rest: drift 5.8e-5 against a limit of 3e-8). Ultra at 1440 × 900 @2x: 6 to 17 ms per frame.
 - Learn chapter "Relativity" (written by a Sonnet agent, read and looked at in the main session): eight pages, each with a flat demo.
 - `HoleSim`: eye held, falling or in orbit; clocks, thrown bodies, flashes; light forwards in time (`shootLight`, `advanceLight`) and `turningPoints` are new in the contract.
+- Tests of the black hole scene (Sonnet, `tests/unit/holeSim.test.ts`, `holeSight.test.ts`; end-to-end in `tests/e2e/relativity.spec.ts`, `relativity-leaks.spec.ts`)
+  found real errors, all fixed in the code: the search for the light of a clock could run forever with the eye deep inside; a clock seen near the horizon had a
+  wrong rate; NaN could get in through `add`/`change`; both challenges could be passed the wrong way; after a reload the thrown thing was not selected.
+  The time of the light is now split into a part that is regular at the horizon and a closed function of r (`Timed` in `photon.ts`), and the search runs in
+  1 − e^(−gap/4), in which the approach to the horizon is a straight line: `HoleSight.see` went from about 90 ms to 1 ms per clock for an eye inside.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

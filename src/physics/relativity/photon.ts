@@ -26,19 +26,40 @@ const orbit: Deriv = (_t, s, d) => {
 };
 
 /**
- * The orbit and the time T the light needs, for energy E at infinity and angular momentum h: dT/dφ = ε/(h·u²), where ε is the light's energy for the
- * rain at that place (1 at the eye). It follows from E = ε − V·p_r and ṙ = p_r − V·ε = h·u′: ε = (E + Vṙ)/(1 − V²) = (ṙ² + h²u²)/(E − Vṙ).
- * Where the signs of E and ṙ differ the first form loses its digits (0/0 at the horizon), where they agree the second one does.
+ * Energy of the light for the rain at u, for energy E at infinity, angular momentum h and ṙ = h·u′. From E = ε − V·p_r and ṙ = p_r − V·ε:
+ * ε = (E + Vṙ)/(1 − V²) = (ṙ² + h²u²)/(E − Vṙ). Where the signs of E and ṙ differ the first form loses its digits (0/0 at the horizon), where they agree the second one does.
  */
-const timedOrbit = (E: number, h: number): Deriv => (_t, s, d) => {
-  const u = s[0]!;
-  const rdot = h * s[1]!;
+function rainEnergy(E: number, h: number, u: number, rdot: number): number {
   const V = Math.sqrt(2 * u);
-  const energy = E * rdot < 0 ? (rdot * rdot + h * h * u * u) / (E - V * rdot) : (E + V * rdot) / (1 - V * V);
-  d[0] = s[1]!;
-  d[1] = u * (3 * u - 1);
-  d[2] = energy / (h * u * u);
-};
+  return E * rdot < 0 ? (rdot * rdot + h * h * u * u) / (E - V * rdot) : (E + V * rdot) / (1 - V * V);
+}
+
+/**
+ * The orbit with the time T the light needs. At the horizon dT/dφ grows without limit for light on its way out, and next to it only rounding would be left of
+ * 1 − 2u. So T is split into the retarded time t − r* (light on its way out: E and ṙ of the same sign) or the advanced time t + r* (on its way in), whose slope
+ * h/(E ± ṙ) is harmless there, and a function of r in closed form that carries the logarithm. Each step uses the split that suits its start.
+ */
+class Timed {
+  private out = true;
+  constructor(private readonly E: number, private readonly h: number) {}
+
+  readonly slope: Deriv = (_t, s, d) => {
+    const rdot = this.h * s[1]!;
+    d[0] = s[1]!;
+    d[1] = s[0]! * (3 * s[0]! - 1);
+    d[2] = this.h / (this.out ? this.E + rdot : this.E - rdot);
+  };
+
+  choose(w: number): void {
+    this.out = this.E * w >= 0;
+  }
+
+  /** What the closed part adds between the radii 1/u (nearer the eye) and 1/v. */
+  closed(u: number, v: number): number {
+    const c = this.out ? -1 : 1;
+    return -c * (alongRadius(1 / u, c) - alongRadius(1 / v, c));
+  }
+}
 
 /** One adaptive stretch of u″ = 3u² − u; the error counts relative to √(u² + u′²), so it is an error in angle even for nearly radial paths. */
 class Path {
@@ -73,7 +94,8 @@ class Path {
       if (this.s.length > 2) e = Math.max(e, Math.abs(this.err[2]!) / Math.max(Math.abs(this.next[2]!), 1));
       e /= this.tol * Math.max(h, 1e-3);
       const factor = Number.isFinite(e) ? 0.9 * Math.max(e, 1e-8) ** -0.2 : 0.2;
-      if (e <= 1) {
+      // a step this short cannot get any better, whatever the estimate says
+      if (e <= 1 || h < 1e-14) {
         this.h = h * Math.min(4, factor);
         return h;
       }
@@ -290,6 +312,18 @@ function slopeTo(m: SeenMap, target: number, psi: number): number {
   return Math.tan(sum >= loX && sum <= hiX ? sum : loX + ((hiX - loX) * (at(lo) - target)) / (at(lo) - at(hi)));
 }
 
+/** As `slopeTo` without a table: halving over all slopes, with coarse paths. Good to about 1e-4 of the slope, as a start for the exact search. */
+function roughSlope(r: number, target: number, psi: number, V: number): number {
+  let lo = V > 1 ? Math.atan(Math.sqrt(V * V - 1)) : -0.5 * Math.PI;
+  let hi = 0.5 * Math.PI;
+  for (let i = 0; i < 18; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (follow(1 / r, -Math.tan(mid) / r, psi)[0] >= target) lo = mid;
+    else hi = mid;
+  }
+  return Math.tan(0.5 * (lo + hi));
+}
+
 /** Plane of eye, point and centre: unit vectors outwards at the eye and sideways towards p, and the angle between x and p. */
 function planeOf(x: Vec3, p: Vec3): { out: Vec3; side: Vec3; psi: number; rp: number } {
   const out = normalize(x);
@@ -321,65 +355,103 @@ export interface SeenLight {
 
 /**
  * As `seenDirection`, followed exactly instead of read from the table, with the time the light takes. Two answers for a point inside the
- * horizon seen from further in: light sent outwards and light sent inwards both end up at the eye, sent at different times.
+ * horizon seen from further in: light sent outwards and light sent inwards both end up at the eye, sent at different times. None where no path is found.
+ * The table gives the first guess. For a few points per place of the eye it is quicker to go without (null).
  */
-export function seenLight(m: SeenMap, x: Vec3, p: Vec3): SeenLight[] {
+export function seenLight(m: SeenMap | null, x: Vec3, p: Vec3): SeenLight[] {
   const { out, side, psi, rp } = planeOf(x, p);
-  if (!visible(m.r, rp)) return [];
-  const V = rainSpeed(m.r);
+  const r = m?.r ?? norm(x);
+  if (!visible(r, rp)) return [];
+  const V = rainSpeed(r);
   const target = 1 / rp;
-  const branches = m.r < 2 && rp < 2 ? [false, true] : [false];
+  const branches = r < 2 && rp < 2 ? [false, true] : [false];
   if (psi < 1e-9) {
     return branches.map((inner) => {
-      const c = inner || rp < m.r ? -1 : 1;
+      const c = inner || rp < r ? -1 : 1;
       // H = |k| + k·V is the same at both ends, with k = ∓|k|·(outwards)
       const Vp = rainSpeed(rp);
-      const energy = rp === m.r ? 1 : (1 + c * V) / (1 + c * Vp);
-      return { n: scale(out, c), delay: radialDelay(m.r, rp, c), sent: scale(out, -c * energy) };
+      const energy = rp === r ? 1 : (1 + c * V) / (1 + c * Vp);
+      return { n: scale(out, c), delay: radialDelay(r, rp, c), sent: scale(out, -c * energy) };
     });
   }
-  const u0 = 1 / m.r;
-  /** The state at the angle psi for the slope q. */
-  const reach = (q: number, f?: Deriv): Float64Array => {
-    const path = new Path(u0, -u0 * q, 1e-10, f);
-    while (path.phi < psi * (1 - 1e-15)) {
+  const u0 = 1 / r;
+  /** The state at the angle psi for the slope q, and the time on the way there. Ordinary paths take 20 to 200 steps. */
+  const reach = (q: number, timed?: Timed): Float64Array => {
+    const path = new Path(u0, -u0 * q, 1e-10, timed?.slope);
+    let closed = 0;
+    for (let i = 0; i < 5000 && path.phi < psi * (1 - 1e-15); i++) {
+      timed?.choose(path.s[1]!);
       const h = path.propose(psi - path.phi);
       if (!(path.proposed > 0) || path.proposed > DEEP) return path.peek(h);
+      if (timed) closed += timed.closed(path.s[0]!, path.proposed);
       path.take(h);
     }
+    if (timed) path.s[2]! += closed;
     return path.s;
   };
-  let q0 = slopeTo(m, target, psi);
-  let miss = reach(q0)[0]! - target;
-  let q1 = q0 * (1 + 1e-6) + 1e-6;
-  for (let i = 0; i < 12 && Math.abs(miss) > 1e-11; i++) {
-    const miss1 = reach(q1)[0]! - target;
-    const next = miss1 === miss ? q1 : q1 - (miss1 * (q1 - q0)) / (miss1 - miss);
-    [q0, miss] = [q1, miss1];
-    q1 = next;
-  }
+  // Inside the horizon only slopes from √(V² − 1) on are light at all. If even that one passes p further out, no light gets from there to here.
+  if (V > 1 && reach(Math.sqrt(V * V - 1))[0]! < target) return [];
+  const q0 = solveSlope((q) => reach(q)[0]! - target, m ? slopeTo(m, target, psi) : roughSlope(r, target, psi, V), V);
+  if (q0 === null) return [];
   return branches.map((inner) => {
     const [c, s] = directionOf(q0, V, inner);
-    const h = m.r * s;
-    const f = timedOrbit(1 + V * c, h);
-    const end = reach(q0, f);
-    // At p: energy from the slope of T (see timedOrbit), p_r = ṙ + V·ε with ṙ = h·u′, and sideways against the way back.
-    const slope = new Float64Array(3);
-    f(0, end, slope);
+    const h = r * s;
+    const E = 1 + V * c;
+    const end = reach(q0, new Timed(E, h));
+    // At p: p_r = ṙ + V·ε with ṙ = h·u′, and sideways against the way back.
     const u = end[0]!;
-    const energy = slope[2]! * h * u * u;
-    const radial = h * end[1]! + Math.sqrt(2 * u) * energy;
+    const radial = h * end[1]! + Math.sqrt(2 * u) * rainEnergy(E, h, u, h * end[1]!);
     const outP = addScaled(scale(out, Math.cos(psi)), side, Math.sin(psi));
     const sideP = addScaled(scale(side, Math.cos(psi)), out, -Math.sin(psi));
     return { n: addScaled(scale(out, c), side, s), delay: end[2]!, sent: addScaled(scale(outP, radial), sideP, -h * u) };
   });
 }
 
-/** T for light along the radius from rp to r, seen in direction ±outwards: dr/dT = ∓1 − √(2/r). With s = √r: ∫ dr/(1 ± √(2/r)) in closed form. */
-function radialDelay(r: number, rp: number, c: number): number {
-  const F = (rho: number): number => {
-    const s = Math.sqrt(rho);
-    return c > 0 ? rho - 2 * Math.SQRT2 * s + 4 * Math.log(s + Math.SQRT2) : rho + 2 * Math.SQRT2 * s + 4 * Math.log(Math.abs(s - Math.SQRT2));
+/** The search aims for a miss of HIT (in u). From deep inside, where u starts large, the paths themselves are not that exact: there it takes the best it can get, up to NEAR_HIT. */
+const HIT = 1e-11;
+const NEAR_HIT = 1e-8;
+
+/** Zero of `miss`, which falls with the slope q. The secant from a good guess; where that fails (paths that almost fall in), a bracket over all slopes that can be. */
+function solveSlope(miss: (q: number) => number, guess: number, V: number): number | null {
+  let [q0, f0] = [guess, miss(guess)];
+  let best: number | null = null;
+  let least = NEAR_HIT;
+  const note = (q: number, f: number): boolean => {
+    const better = Math.abs(f) < least;
+    if (better) [best, least] = [q, Math.abs(f)];
+    return better;
   };
-  return Math.abs(F(rp) - F(r));
+  note(q0, f0);
+  let q1 = q0 * (1 + 1e-6) + 1e-6;
+  let worse = 0;
+  for (let i = 0; i < 12 && least > HIT && worse < 2; i++) {
+    const f1 = miss(q1);
+    const had = best !== null;
+    if (!note(q1, f1) && had) worse++;
+    const next = f1 === f0 ? q1 : q1 - (f1 * (q1 - q0)) / (f1 - f0);
+    [q0, f0] = [q1, f1];
+    q1 = next;
+  }
+  if (best !== null) return best;
+  let lo = V > 1 ? Math.atan(Math.sqrt(V * V - 1)) : -0.5 * Math.PI;
+  let hi = 0.5 * Math.PI;
+  for (let i = 0; i < 60 && least > HIT; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (mid === lo || mid === hi) break;
+    const q = Math.tan(mid);
+    const f = miss(q);
+    note(q, f);
+    if (f > 0) lo = mid;
+    else hi = mid;
+  }
+  return best;
 }
+
+/** Time T of light along the radius, up to a constant: ∫ dr/(1 ± √(2/r)) in closed form, with s = √r. c > 0: light on its way in, c < 0: on its way out. */
+function alongRadius(r: number, c: number): number {
+  const s = Math.sqrt(r);
+  return c > 0 ? r - 2 * Math.SQRT2 * s + 4 * Math.log(s + Math.SQRT2) : r + 2 * Math.SQRT2 * s + 4 * Math.log(Math.abs(s - Math.SQRT2));
+}
+
+/** T for light along the radius from rp to r, seen in direction ±outwards: dr/dT = ∓1 − √(2/r). */
+const radialDelay = (r: number, rp: number, c: number): number => Math.abs(alongRadius(rp, c) - alongRadius(r, c));

@@ -83,8 +83,9 @@ export class ModeUI {
   private formula = h('div.formula.panel.ui-region');
   private formulaBody = h('div.fbody');
   private termNote = h('div.term-note');
-  private info = h('div.info.panel.ui-region');
-  private guide = h('div.guide.panel.ui-region');
+  // hidden from the start: what stands in the scene makes room for them (`.spacetime` in styles.css), also while flying in
+  private info = h('div.info.panel.ui-region', { style: 'display: none' });
+  private guide = h('div.guide.panel.ui-region', { style: 'display: none' });
   private probeEl = h('div.probe.panel');
   private ghost: HTMLElement | null = null;
 

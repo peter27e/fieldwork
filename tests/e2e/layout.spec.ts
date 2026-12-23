@@ -9,6 +9,9 @@ const PRESETS = {
   'quantum/waves': ['slits', 'tunnel', 'bowl', 'corral', 'crossing', 'free'],
   'quantum/atoms': ['beat', 'ground', 'shells', 'clover', 'rydberg'],
   'quantum/spin': ['resonance', 'precession', 'sterngerlach'],
+  'relativity/flight': ['warp', 'gallery', 'twins', 'flashes'],
+  'relativity/hole': ['look', 'clocks', 'rosette'],
+  'relativity/masses': ['ring', 'beam', 'clocks'],
 };
 /** Common laptop and desktop windows, and one narrow one where the bar no longer fits beside the formula. */
 const WIDTHS = [1100, 1280, 1366, 1440, 1536, 1680, 1920];
@@ -28,7 +31,7 @@ const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info'
 const overlap = (a: Box | null, b: Box | null): boolean =>
   !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
-for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin'] as const) {
+for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses'] as const) {
   test(`${mode}: the playback bar, the formula panel and the right column never cover each other`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });

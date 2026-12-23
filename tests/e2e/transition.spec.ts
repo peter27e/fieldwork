@@ -21,7 +21,7 @@ const labels = (page: Page) =>
     });
   });
 
-for (const id of ['vectors', 'matrices', 'quantum']) {
+for (const id of ['vectors', 'matrices', 'quantum', 'relativity']) {
   test(`${id}: labels are only visible through the portal while flying in and out`, async ({ page }) => {
     const problems = watchConsole(page);
     await page.clock.install(); // the flight takes 1.35 s; a stopped clock lets us look at exact moments of it
@@ -41,7 +41,8 @@ for (const id of ['vectors', 'matrices', 'quantum']) {
     await page.clock.fastForward(250);
     expect(await fw(page, (f) => f.state())).toBe('flying-in');
     await page.screenshot({ path: `shots/fly-${id}-in-1.png` });
-    expect((await labels(page)).filter(outside).length, 'the scene has labels outside the portal').toBeGreaterThan(0);
+    // the course that Relativity opens with has none, so there only the flight itself is tried
+    if (id !== 'relativity') expect((await labels(page)).filter(outside).length, 'the scene has labels outside the portal').toBeGreaterThan(0);
     expect(await leaking()).toEqual([]);
     for (const [i, ms] of [350, 150, 200].entries()) {
       await page.clock.fastForward(ms);
@@ -63,7 +64,7 @@ for (const id of ['vectors', 'matrices', 'quantum']) {
   });
 }
 
-for (const id of ['vectors', 'matrices', 'quantum']) {
+for (const id of ['vectors', 'matrices', 'quantum', 'relativity']) {
   test(`${id}: the portal shows the scene itself, so landing changes nothing in the picture`, async ({ page }) => {
     await page.clock.install();
     await open(page);

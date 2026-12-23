@@ -153,7 +153,8 @@ export interface SeenLight {
    *  frequency γ|sent| − P·sent; the eye gets γ(1 + β·n). Their ratio is D. */
   sent: Vec3;
 }
-export function seenLight(m: SeenMap, x: Vec3, p: Vec3): SeenLight[];
+/** `m` gives the first guess; null: found by halving, quicker for a few points per place of the eye. Empty where no path is found. */
+export function seenLight(m: SeenMap | null, x: Vec3, p: Vec3): SeenLight[];
 ```
 
 ## Bodies (`src/physics/relativity/fall.ts`)
