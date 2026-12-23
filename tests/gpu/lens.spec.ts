@@ -23,6 +23,7 @@ import { dot, norm, normalize, sub, type Vec3 } from '../../src/physics/core/vec
  *        rest = d − D·s/d:                          er = ed + D·es/d + (D|s|/d)(u + 5u + ed/d) + u·|rest|
  *        rest > 0:  f = D²/(d²(d_D + rest)):        rel f = 2ed/d + (edD + er)/(d_D + rest) + 9u
  *        else:      f = (d_D − rest)/b²:            rel f = (edD + er)/(d_D − rest) + u + eb2/b² + 5u
+ * most: Σ 2w/b, each term with the relative error eb2/(2b²) of b, 9u of the root, 5u of the division and 2u.
  * Where the rounding can change the sign that chooses the form (|s| ≤ es, |rest| ≤ er), the two forms are equal in exact arithmetic and the larger bound counts.
  */
 const cases = lensCases();
@@ -103,6 +104,30 @@ for (const what of ['bend', 'shift'] as const) {
     expect(failures.slice(0, 8), `${failures.length} over their bounds`).toEqual([]);
   });
 }
+
+test('the reach of the bending agrees, and no light is shifted further', () => {
+  let nearest = 0;
+  cases.slice(0, -1).forEach((c, i) => c.rays.forEach(({ n, D }, j) => {
+    const nu = normalize(n);
+    const got = run.result.lens[i]![j]!;
+    let want = 0;
+    let limit = 0;
+    for (const { at: q, w } of c.masses) {
+      const s = dot(q, nu);
+      const b = norm(sub(q, [nu[0] * s, nu[1] * s, nu[2] * s] as Vec3));
+      const ea = 3 * U * norm(q) + 7 * U * b;
+      want += (2 * w) / b;
+      limit += ((2 * w) / b) * ((2 * b * ea + ea * ea) / (2 * b * b) + 18 * U);
+    }
+    expect(Math.abs(got.most - want), `case ${i} ray ${j}`).toBeLessThanOrEqual(limit + c.masses.length * U * want);
+    // the mass's light-bending never exceeds the reach that lets the sky of the masses skip bodies (massesSky.ts)
+    const shift = norm(shiftAt([0, 0, 0], nu, D, c.masses.map(({ at, w }) => ({ x: at, v: [0, 0, 0] as Vec3, m: w / 2, radius: 0 })), 1));
+    expect(shift).toBeLessThanOrEqual(D * want * (1 + 1e-12));
+    if (D > 0) nearest = Math.max(nearest, shift / (D * want));
+  }));
+  console.log(`reach: the largest shift is ${nearest.toFixed(2)} of it`);
+  expect(nearest).toBeGreaterThan(0.5);
+});
 
 test('a mass exactly on the line, or without mass, adds nothing', () => {
   const last = run.result.lens[cases.length - 1]!;

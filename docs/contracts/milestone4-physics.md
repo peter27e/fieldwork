@@ -157,6 +157,32 @@ export interface SeenLight {
 export function seenLight(m: SeenMap | null, x: Vec3, p: Vec3): SeenLight[];
 ```
 
+## Table of paths (`src/physics/relativity/lightTable.ts`)
+For a picture with millions of lines of sight from one place. A path lies in a plane and, for an eye at radius r, depends on one number: the angle ψ = atan2(v_t, v_r) between the
+outward direction and the start of the way back, v = n + √(2/r)·x̂. Straight light arrives from the angle φ = ψ, bent light from φ = ψ + bend(ψ). The edge of the shadow lies at
+ψ_c = atan2(u₀, −w_c), w_c = (1 − 3u₀)·√((1 + 6u₀)/27), u₀ = 1/r; light from the sky has ψ < ψ_c. There the bend grows like −ln|ψ − ψ_c|, so the columns are evenly spaced in
+s = ln(d/(D − d)), with d = |ψ − ψ_c| and D the width of that side: close to the edge and close to the radial directions they lie as dense as needed.
+```ts
+export class LightTable {
+  /** Columns per side of the edge (default 320). */
+  constructor(columns?: number);
+  /** Follow all paths for an eye at r > 0. `strength`: part of the bending that is drawn (0: straight lines, 1: physics). True if anything had to be computed. */
+  set(r: number, strength?: number): boolean;
+  /** Layout for the GPU, float32: see the file. */
+  readonly bend: Float32Array; readonly nodes: Float32Array;
+}
+/** Where a line of sight enters the table: fate, start of the way back (v_r, v_t), ψ, its distances d to the edge of the shadow and e to the radial direction. */
+export function aim(t: LightTable, out: Vec3, n: Vec3): Aim;
+/** The angle φ the light arrives from, and u = 1/r at the angles `meet` + k·π (k < 4) on the way. */
+export function read(t: LightTable, a: Aim, meet?: number): { phi: number; hits: { angle: number; u: number }[] };
+/** The first angle in (0, π] at which the path's plane meets the plane through the centre with this normal. */
+export function meeting(out: Vec3, side: Vec3, normal: Vec3): number;
+/** All three together: direction of the sky and the crossings of a ring (inner ≤ r ≤ outer, inner ≥ 4) for an eye at `out`·r, as the shader does it, but in float64. */
+export function lookUp(t: LightTable, out: Vec3, n: Vec3, ring?: { normal: Vec3; inner: number; outer: number }): { seen: boolean; sky: Vec3; crossings: Vec3[] };
+```
+Error of `lookUp` against `traceSight`: at most 1e-5 rad for the sky (a pixel at the strongest zoom, 12° over 1864 pixels, is 1.1e-4 rad) and 1e-5 relative for the radius of a crossing,
+for light that misses the edge by more than 1e-5·b. Crossings are found up to φ = 4π. The shader reading it is `src/gpu/lightTable.ts`.
+
 ## Bodies (`src/physics/relativity/fall.ts`)
 The momentum per mass p in the rain's frame (a flat Cartesian vector) makes it a Hamiltonian system in T: H = γ + p·V(x), γ = √(1 + |p|²).
 dx/dT = p/γ + V, dp/dT = √2·r^(−3/2)·(p − (3/2)(p·x̂)x̂), dτ/dT = 1/γ. Proper acceleration a (axes of the pure boost from the rain's frame) adds (a + p·(p·a)/(γ+1))/γ to dp/dT.

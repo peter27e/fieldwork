@@ -3,7 +3,7 @@
  * away. So a star behind another one shows as two arcs, or as a ring when the three are in line.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, Loop, abs, asin, atan, clamp, cos, dFdx, dFdy, dot, float, fract, fwidth, int, length, max, min, normalize, positionGeometry, screenUV, select, sqrt, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, asin, atan, clamp, cos, dFdx, dFdy, dot, float, fract, fwidth, int, length, max, min, normalize, positionGeometry, screenUV, select, sqrt, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { lensBend, lensShift } from '../../gpu/weakLens';
 import { blackbodyColor } from '../../physics/core/blackbody';
 import { dot as dotOf, norm, normSq, normalize as unit, scale, sub, type Vec3 } from '../../physics/core/vec3';
@@ -67,32 +67,45 @@ export class MassesSky {
       const n = normalize((u.forward as AnyNode).add((u.right as AnyNode).mul(q.x)).add((u.up as AnyNode).mul(q.y))).toVar();
       const light = vec3(0).toVar();
       const through = float(1).toVar();
+      const bent = lensBend(n, masses).toVar();
       (Loop as AnyNode)({ start: int(0), end: u.bodies, type: 'int', condition: '<', name: 'j' }, ({ j }: AnyNode) => {
         const { xyz: at, w: R } = body.element(j).toVar();
         const D = length(at).toVar();
-        // from the way of the light at that distance to the middle of the body
-        const to = at.sub(n.mul(D)).sub(lensShift(n, D, masses)).toVar();
-        const across = to.sub(n.mul(dot(to, n))).toVar();
-        const b = length(across).toVar();
-        const cover = clamp(R.sub(b).div(max(fwidth(b), 1e-6)).add(0.5), 0, 1).mul(through).toVar();
-        const deep = sqrt(max(R.mul(R).sub(b.mul(b)), 0)).div(R).toVar();
-        const normal = across.div(R).add(n.mul(deep)).negate();
-        const c = color.element(j).toVar();
-        // a star is darker at its edge, where the light comes from higher, cooler layers; planets are lit by their star
-        const bright = select(c.w.greaterThan(0.5), deep.mul(0.6).add(0.4), max(dot(normal, lit.element(j).xyz), 0).mul(0.95).add(0.05));
-        light.addAssign(c.rgb.mul(bright).mul(cover));
-        through.subAssign(cover);
+        // from the way of the light at that distance to the middle of the body: first the straight way
+        const across: AnyNode = at.sub(n.mul(dot(at, n))).toVar();
+        const b: AnyNode = length(across).toVar();
+        // Bodies the light cannot reach, however it is bent, are done. The jump of b at this border is at most D·w: with the factor 1.5 it lies so far from the body that this does
+        // not blur the body's edge (b − R more than half of fwidth b), unless D·w is below half a pixel, where it does not show.
+        If(b.sub(R).lessThan(D.mul(bent.w).mul(1.5)), () => {
+          const shift = lensShift(n, D, masses).toVar();
+          across.subAssign(shift.sub(n.mul(dot(shift, n))));
+          b.assign(length(across));
+        });
+        // what lies behind the eye is not seen, unless the eye is inside the body
+        const ahead = select(dot(at, n).greaterThan(0).or(D.lessThan(R)), float(1), float(0));
+        const cover = clamp(R.sub(b).div(max(fwidth(b), 1e-6)).add(0.5), 0, 1).mul(ahead).mul(through).toVar();
+        If(cover.greaterThan(0), () => {
+          const deep = sqrt(max(R.mul(R).sub(b.mul(b)), 0)).div(R).toVar();
+          const normal = across.div(R).add(n.mul(deep)).negate();
+          const c = color.element(j).toVar();
+          // a star is darker at its edge, where the light comes from higher, cooler layers; planets are lit by their star
+          const bright = select(c.w.greaterThan(0.5), deep.mul(0.6).add(0.4), max(dot(normal, lit.element(j).xyz), 0).mul(0.95).add(0.05));
+          light.addAssign(c.rgb.mul(bright).mul(cover));
+          through.subAssign(cover);
+        });
       });
-      const sky = normalize(n.add(lensBend(n, masses))).toVar();
+      const sky = normalize(n.add(bent.xyz)).toVar();
       const foot = max(length(fwidth(sky)).mul(0.5), 1e-5).toVar();
       const stars = starSky(this.table, sky, u.shift, foot, float(SKY_SOFT)).toVar();
-      const lat = asin(clamp(sky.y, -1, 1)).toVar();
-      const away = (x: AnyNode): AnyNode => abs(fract(x.div(GRID).sub(0.5)).sub(0.5)).mul(GRID);
-      // distance to the nearest line in pixels: each family by how fast its own angle changes on the screen, which a lens stretches differently in each direction
-      const east = normalize(vec3(sky.z.negate(), 0, sky.x)).toVar();
-      const across = abs(dot(dFdx(sky), east)).add(abs(dot(dFdy(sky), east)));
-      const line = min(away(lat).div(max(fwidth(lat), 1e-7)), away(atan(sky.z, sky.x)).mul(cos(lat)).div(max(across, 1e-7)));
-      stars.addAssign(vec3(0.16, 0.24, 0.36).mul(clamp(float(1.3).sub(line), 0, 1)).mul(u.grid));
+      If(u.grid.greaterThan(0), () => {
+        const lat = asin(clamp(sky.y, -1, 1)).toVar();
+        const away = (x: AnyNode): AnyNode => abs(fract(x.div(GRID).sub(0.5)).sub(0.5)).mul(GRID);
+        // distance to the nearest line in pixels: each family by how fast its own angle changes on the screen, which a lens stretches differently in each direction
+        const east = normalize(vec3(sky.z.negate(), 0, sky.x)).toVar();
+        const across = abs(dot(dFdx(sky), east)).add(abs(dot(dFdy(sky), east)));
+        const line = min(away(lat).div(max(fwidth(lat), 1e-7)), away(atan(sky.z, sky.x)).mul(cos(lat)).div(max(across, 1e-7)));
+        stars.addAssign(vec3(0.16, 0.24, 0.36).mul(clamp(float(1.3).sub(line), 0, 1)).mul(u.grid));
+      });
       light.addAssign(stars.mul(through));
       return vec4(min(light, 4), 1);
     })() as AnyNode;

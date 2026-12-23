@@ -342,6 +342,21 @@ test('hole: the shadow in the picture has the size of the exact formula', async 
   expect(problems).toEqual([]);
 });
 
+test('masses: a star behind the eye is not in the picture, one ahead is', async ({ page }) => {
+  await enter(page, 'masses');
+  await call(page, 'preset', 'ring');
+  const star = (await fw(page, (f) => f.serialize() as { bodies: { radius: number; x: [number, number, number] }[] })).bodies[0]!;
+  expect(star.x).toEqual([0, 0, 0]);
+  // From 5 AU the star's radius is a tenth of the picture's half height; half of it is well inside the disc, whatever the bending adds.
+  const inside = (s: Shot): number => onCircle(s, ((star.radius / 5 / Math.tan((21 * Math.PI) / 180)) * s.height) / 4, () => true);
+  await page.evaluate(() => (window as unknown as Win).__fieldwork.camera([0, 0, 5], [0, 0, 0]));
+  expect(inside(await bare(page))).toBeGreaterThan(180);
+  await page.evaluate(() => (window as unknown as Win).__fieldwork.camera([0, 0, 5], [0, 0, 30]));
+  await page.waitForTimeout(800);
+  // only the sky there, which is dark but for a star here and there
+  expect(inside(await bare(page))).toBeLessThan(60);
+});
+
 test('masses: in line with both stars, the challenge is met and the ring has the exact radius', async ({ page }) => {
   const problems = await enter(page, 'masses');
   await call(page, 'challenge', 'ring');

@@ -2,7 +2,7 @@ import type { Vec3 } from '../physics/core/vec3';
 import { cross, normalize, scale, add } from '../physics/core/vec3';
 
 /**
- * Inputs of the CPU-vs-GPU cross-checks of the relativity shaders (`lightPath.ts`, `render/warp.ts`, `weakLens.ts`), shared by the harness page and the specs.
+ * Inputs of the CPU-vs-GPU cross-checks of the relativity shaders (`lightTable.ts`, `render/warp.ts`, `weakLens.ts`), shared by the harness page and the specs.
  * Every number is rounded to float32 here, so both sides see the same inputs.
  */
 
@@ -31,8 +31,8 @@ function randomDir(r: () => number): Vec3 {
 // ---------------------------------------------------------------- light
 
 export const EYE_RADII = [0.3, 1, 1.9, 2.05, 2.5, 3, 4, 6, 10, 25, 60];
-/** Radii of the disk handed to the shader: everything outside the horizon that is not practically at infinity. */
-export const DISK_INNER = 2;
+/** Radii of the disk handed to the shader: from the smallest the table is made for to practically infinity. */
+export const DISK_INNER = 4;
 export const DISK_OUTER = 1e4;
 export const SHADOW = 3 * Math.sqrt(3);
 
@@ -72,7 +72,7 @@ export function lightRays(): LightRayCase[] {
         const shift = Math.atan2(b * V, r);
         for (const theta of [shift + Math.asin(s), shift + Math.PI - Math.asin(s)]) {
           if (!(theta > 0 && theta < Math.PI && 1 + V * Math.cos(theta) > 0)) continue;
-          for (let k = 0; k < 4; k++) rays.push({ kind: 'edge', out, r, n: dir(theta, 0.4 + 1.7 * k), normal, off });
+          for (let k = 0; k < 20; k++) rays.push({ kind: 'edge', out, r, n: dir(theta, 0.4 + 1.7 * k), normal, off });
         }
       }
     }
@@ -83,15 +83,16 @@ export function lightRays(): LightRayCase[] {
   return rays;
 }
 
-/** Angles and points for the check of the device's sin, cos and atan2 (the shader takes the first two beyond [−π, π]). */
+/** Angles for the check of the device's sin, cos and atan2, and small numbers for its asin. */
 export const TRIG_ANGLES: number[] = Array.from({ length: 4096 }, (_, i) => f((i / 4095) * 14 - 1));
+export const ASIN_OF: number[] = TRIG_ANGLES.map((_, i) => f((i % 2 ? -1 : 1) * 10 ** (-9 + (8.6 * i) / 4095)));
 
 export interface LightRayResult {
   seen: number;
   E: number;
   L: Vec3;
   sky: Vec3;
-  /** Calls of `cross`, and the first four of them. */
+  /** Calls of `cross`, at most four. */
   count: number;
   crossings: { r: number; position: Vec3 }[];
 }
@@ -100,8 +101,8 @@ export interface LightCheck {
   /** strength 1 and strength 0, in the order of `lightRays()`. */
   bent: LightRayResult[];
   straight: LightRayResult[];
-  /** cos, sin of TRIG_ANGLES and atan2(sin, cos) of them (as the GPU computed both). */
-  trig: { cos: number[]; sin: number[]; atan: number[] };
+  /** cos, sin of TRIG_ANGLES, atan2(sin, cos) of them (as the GPU computed both), and asin of ASIN_OF. */
+  trig: { cos: number[]; sin: number[]; atan: number[]; asin: number[] };
 }
 
 // ---------------------------------------------------------------- warp
@@ -215,6 +216,8 @@ export function lensCases(): LensCase[] {
 
 export interface LensResult {
   bend: Vec3;
+  /** How far the light can be bent at all. */
+  most: number;
   shift: Vec3;
 }
 

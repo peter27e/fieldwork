@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { If, abs, clamp, dot, exp, float, floor, int, log2, max, mix, normalize, pow, sqrt, texture, uint, vec2, vec3 } from 'three/tsl';
+import { If, abs, atan, clamp, dot, exp, float, floor, inverseSqrt, log2, max, mix, normalize, pow, select, tan, texture, uint, vec2, vec3 } from 'three/tsl';
 import { blackbodyColor, blackbodyXYZ } from '../physics/core/blackbody';
 import { hashU32 } from '../gpu/gpgpu';
 
@@ -50,36 +50,37 @@ export function glowOf(table: THREE.Texture, kelvin: AnyNode, gamma: AnyNode, ga
 /** Bits `from` … `from + n − 1` of a uint as a number in [0, 1). */
 const part = (h: AnyNode, from: number, n: number): AnyNode => float(h.shiftRight(uint(from)).bitAnd(uint(2 ** n - 1))).mul(2 ** -n);
 
+/** Stars keep this part of a cell's side away from its edges. */
+const MARGIN = 0.26;
+
 /**
- * One generation of stars: cells of side 1/K on the unit sphere's shell, a star in a part of them. Most cells are left after one hash and nearly all others after
- * the distance, so what is costly (colour, falloff) is done only for the few stars that reach the pixel.
+ * One generation of stars: M × M cells on each of the six faces of a cube around the eye, a star in a part of them. A star never reaches over the edge of its cell, so a pixel
+ * has to look into one cell only. Most cells are left after one hash and nearly all others after the distance: what is costly (colour, falloff) is done for few pixels.
+ * `at`: |largest part of dir|, and the other two over it. `grid`: their angles, −1 to 1 over a face, which makes the cells nearly equal in size.
  */
-function layer(table: THREE.Texture, dir: AnyNode, shift: AnyNode, gamma: AnyNode, foot: AnyNode, K: number, share: number, size: number, bright: number, seed: number): AnyNode {
-  const p = dir.mul(K).toVar();
-  const base = floor(p.sub(0.5)).toVar();
+function layer(table: THREE.Texture, at: { major: AnyNode; rest: AnyNode; grid: AnyNode; face: AnyNode }, shift: AnyNode, gamma: AnyNode, foot: AnyNode, M: number, share: number, size: number, bright: number, seed: number): AnyNode {
   const sum = vec3(0).toVar();
-  // Stars are drawn as small discs. Where the picture is coarser than a disc, the disc grows and gets fainter by the same amount.
-  const width = clamp(foot, size, 0.16 / K).toVar();
-  const reach = width.mul(width).mul(7).toVar(); // e⁻⁷ is below what the screen can show
-  // a star reaches less than half a cell, so the eight cells around p hold every star that matters
-  for (let k = 0; k < 8; k++) {
-    const cell = base.add(vec3(k & 1, (k >> 1) & 1, k >> 2)).toVar();
-    const id: AnyNode = uint(int(cell.x).add(512)).add(uint(int(cell.y).add(512)).shiftLeft(uint(10))).add(uint(int(cell.z).add(512)).shiftLeft(uint(20)));
-    const h1 = hashU32(id.add(uint(seed))).toVar();
-    If(part(h1, 0, 10).lessThan(share), () => {
-      const h2 = hashU32(h1).toVar();
-      const q = cell.add(vec3(part(h2, 0, 10), part(h2, 10, 10), part(h2, 20, 10))).toVar();
-      const rho = sqrt(dot(q, q)).toVar();
-      const d = dir.sub(q.div(rho)).toVar();
-      const d2 = dot(d, d).toVar();
-      If(abs(rho.sub(K)).lessThan(0.5).and(d2.lessThan(reach)), () => {
-        const kelvin = mix(float(2800), float(15000), pow(part(h1, 10, 11), 3));
-        const power = pow(part(h1, 21, 11), 5).mul(bright).add(bright * 0.03);
-        const blob = exp(d2.div(width.mul(width)).negate()).mul(size * size).div(width.mul(width));
-        sum.addAssign(glowOf(table, kelvin.mul(shift), gamma).mul(power).mul(blob));
-      });
+  // Stars are drawn as small discs. Where the picture is coarser than a disc, the disc grows as far as its cell allows, and gets fainter by the same amount.
+  // A cell is π/2M wide, across the middle of a cube's edge 0.7 of that; e⁻⁷ is below what the screen can show.
+  const most = (0.707 * MARGIN * Math.PI) / 2 / M / Math.sqrt(7);
+  const width = clamp(foot, size, most).toVar();
+  const cell: AnyNode = clamp(floor(at.grid.add(1).mul(M / 2)), 0, M - 1).toVar();
+  const id: AnyNode = uint(cell.x.add(cell.y.mul(M)).add(at.face.mul(M * M)));
+  const h1 = hashU32(id.add(uint(seed << 20))).toVar();
+  If(part(h1, 0, 10).lessThan(share), () => {
+    const h2 = hashU32(h1).toVar();
+    const inner = vec2(part(h2, 0, 16), part(h2, 16, 16)).mul(1 - 2 * MARGIN).add(MARGIN);
+    const star: AnyNode = (tan as AnyNode)(cell.add(inner).mul(2 / M).sub(1).mul(Math.PI / 4)).toVar();
+    const d = vec3(1, star).mul(inverseSqrt(dot(star, star).add(1))).sub(vec3(1, at.rest).mul(at.major)).toVar();
+    const d2 = dot(d, d).toVar();
+    If(d2.lessThan(width.mul(width).mul(7)), () => {
+      const kelvin = mix(float(2800), float(15000), pow(part(h1, 10, 11), 3));
+      const power = pow(part(h1, 21, 11), 5).mul(bright).add(bright * 0.03);
+      const spread = max(width, foot);
+      const blob = exp(d2.div(width.mul(width)).negate()).mul(size * size).div(spread.mul(spread));
+      sum.addAssign(glowOf(table, kelvin.mul(shift), gamma).mul(power).mul(blob));
     });
-  }
+  });
   return sum;
 }
 
@@ -88,7 +89,16 @@ function layer(table: THREE.Texture, dir: AnyNode, shift: AnyNode, gamma: AnyNod
  * a pixel on the sky (radians). Brightness goes with luminance^gamma, so faint and bright stars show side by side.
  */
 export function starSky(table: THREE.Texture, dir: AnyNode, shift: AnyNode, foot: AnyNode, gamma: AnyNode = float(0.5)): AnyNode {
-  const stars = layer(table, dir, shift, gamma, foot, 14, 0.35, 0.0028, 2.6, 11).add(layer(table, dir, shift, gamma, foot, 46, 0.3, 0.0016, 0.9, 77));
+  const size: AnyNode = abs(dir).toVar();
+  const x = size.x.greaterThanEqual(size.y).and(size.x.greaterThanEqual(size.z)).toVar();
+  const y = size.y.greaterThanEqual(size.z).toVar();
+  const main = select(x, dir.x, select(y, dir.y, dir.z)).toVar();
+  const rest = select(x, dir.yz, select(y, dir.zx, dir.xy)).div(main).toVar();
+  const at = {
+    major: abs(main), rest, grid: (atan as AnyNode)(rest).mul(4 / Math.PI).toVar(),
+    face: select(x, float(0), select(y, float(2), float(4))).add(select(main.lessThan(0), float(1), float(0))).toVar(),
+  };
+  const stars = layer(table, at, shift, gamma, foot, 20, 0.35, 0.0028, 2.6, 11).add(layer(table, at, shift, gamma, foot, 52, 0.48, 0.0016, 0.9, 77));
   // a band of light like the Milky Way, uneven along its length
   const across = dot(dir, normalize(vec3(0.35, 0.86, -0.37)));
   const wave = dir.x.mul(7).add(dir.z.mul(5)).sin().mul(dir.y.mul(9).sub(dir.x.mul(4)).sin()).mul(0.5).add(0.5);

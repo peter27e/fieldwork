@@ -23,7 +23,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 4 (Relativity) is built and on `main`; the user has not tried it yet** (choices to check: item 7 of "Needs your review"). Design, approved by the user on 2026-12-23: `docs/plans/2026-12-23-relativity-design.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
+**Milestone 4 (Relativity) is built; the user tried it on 2026-12-24 ("looks good") and found two scenes too slow on ultra**, which are now two to five times as fast (log of that day). Open: the user's new fps reading, then the milestone can close (choices to check: item 7 of "Needs your review"). Design, approved by the user on 2026-12-23: `docs/plans/2026-12-23-relativity-design.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
 2026-12-22 in `docs/progress-log.md`); the user benchmarks Linux later with the trial page on `wip/webgpu-trial`.
@@ -94,9 +94,9 @@ more feedback welcome.
 - The player's own motion: `src/physics/relativity/pilot.ts` (engine, own time, any direction) and `fall.ts` (near a black hole, through the horizon, with thrust) take a push per step, as a
   first-person host has it. `MassesSim.depth` gives the potential at a point, its gradient the pull; ships in it have mass 0.
 - The black hole fills the whole view: a picture per pixel on a screen of its own (`holeEye.ts`). A hole that stands in a world with other things needs its light bent in front of what is
-  behind it: `src/gpu/weakLens.ts` does that far away (first order), close to the hole `lightPath.ts` has to be asked per pixel. Not built.
+  behind it: `src/gpu/weakLens.ts` does that far away (first order), close to the hole `LightPaths` (`src/gpu/lightTable.ts`) has to be asked per pixel; its table holds for one distance of the eye. Not built.
 - Scales: light at 20 m/s (flight), GM/c² as the unit (hole, any mass), light at 250 km/s and stars drawn 60 times too large (masses). A world that shows two of them needs signs for both.
-- Cost: on ultra at 1440 × 900 @2x (M3, measured 2026-12-23) the hole takes 5 to 11 ms per frame, the warp run 3 ms, masses 6 to 17 ms. Both are per-pixel; in a small part of the view they cost that part.
+- Cost: on ultra at 1440 × 812 @2x (M3, Safari's engine, 2026-12-24) the hole takes 4 to 6 ms per frame, the warp run 2 ms, masses 6 to 11 ms (up to five stars). Hole and masses are per-pixel; in a small part of the view they cost that part.
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -122,7 +122,7 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - What the tests found: `interval` lost a digit, `addVelocities` refused light, and `advanceBody` did not check the error of the body's own time (0.4 % off for a long smooth thrust). All
   three fixed in the solvers. One test was corrected, not a solver: the colour-matching fit used widths rounded from the constants printed in the paper (item 6 below).
 - The black hole per pixel on the GPU (`src/gpu/lightPath.ts`, sky in `src/render/starlight.ts`) takes 4 to 8 ms per frame at 2880 × 1800 on the user's Mac. The sky was the slow part (25 ms
-  before): now a star's colour is only computed for the pixels it reaches. No table of paths is needed.
+  before): now a star's colour is only computed for the pixels it reaches. No table of paths is needed. (Wrong for Safari, see 2026-12-24.)
 
 ### 2026-12-23, Relativity: the flight scene
 - `src/modes/relativity/`: `FlightSim` (no view), `FlightView`, `SpacetimePanel` (2D diagram above the scene), `LookControls` (first person). Six courses, two challenges.
@@ -168,6 +168,20 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   Three end-to-end tests failed while both halves ran at once (load average 24); the cause was in each test, not in the app: one compared pictures in 'auto' quality after a reload, one closed a tab after a fixed 1.5 s
   instead of waiting until the edit was kept, one expected the second tab not to open the scene just kept by the first. Corrected; the tab test was checked against an app without the protection it is about, and fails there.
   Run the halves of the end-to-end suite one after the other, not at once.
+
+### 2026-12-24, the user's reading of Relativity; black hole and many masses made faster
+- The user on ultra: near light speed 60 fps, black hole 20 to 30, many masses about 50; otherwise "looks good".
+- Why the times of 2026-12-23 did not show it: they were taken in Chromium. Safari's engine needs up to three times as long for the same shaders on the same Mac. **Measure in WebKit too** (a window with a `WKWebView`
+  and WebGPU, frames drawn back to back with two in flight, time per finished frame, with nothing else using the GPU). Milliseconds per frame there, ultra, 1440 × 812 @2x, before → after:
+  hole from afar 27.8 → 4.8, close to the disk 29.4 → 4.8, at r = 4 13.4 → 3.7, the fall 24.4 → 6.1; masses: ring 13.4 → 5.8, pair 19.1 → 7.7, five stars 31.2 → 10.8; warp run 2.4 → 2.2.
+  Ten stars, the most the scene allows, 95 → 29 (taken while another page was drawing, so both are too high): still more than a 60 Hz frame on ultra.
+- Light around the hole: all paths of a picture depend on the eye's distance and one angle, so they are followed once on the CPU in float64 (`src/physics/relativity/lightTable.ts`, 640 paths, only when the distance or the
+  drawn bending changes) and each pixel looks its own up (`src/gpu/lightTable.ts`) instead of taking 10 to 60 steps. Table against `traceSight`: at most 1e-5 rad and 1e-5 of the radius on the disk; shader against the same
+  lookup in float64: at most 0.14 of the derived rounding bound. Old and new pictures of six places, the fall included, differ in about 0.02 % of the pixels or fewer. `lightPath.ts` and its error model are gone.
+- Starry sky (`starlight.ts`): stars sit in cells on the faces of a cube and never reach over the edge of their cell, so a pixel looks into one cell per layer instead of eight. Other stars than before, the same look.
+- Many masses: a body is only searched along the bent way of the light where the bending can reach it (`lensBend` gives the reach in w; tested: no light is shifted further); the grid costs nothing while it is off.
+- Found on the way and fixed: a star **behind** the eye was also drawn in front of it, mirrored (on `main` since 2026-12-23). Test in `relativity.spec.ts`, seen to fail before.
+- Full pass: `npm test` 1043/1043 in 83 files, GPU cross-checks 96/96, end-to-end 158 passed (the 7 that only make Learn pictures were not run), build succeeds.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -251,7 +265,7 @@ Decisions taken while you were away that you should check.
   `glyphs.ts`, `colors.ts`. Shared with Relativity: `src/modes/multiScene.ts` (a mode with several scenes), `src/modes/sceneBase.ts` (camera, pointer of one scene).
 - `src/physics/relativity/`: `lorentz` (boosts, aberration, Doppler, events), `pilot` (constant thrust, own time), `schwarzschild` (closed formulas), `photon` (light to the eye, the shadow, where and when a thing is seen),
   `fall` (bodies and light forwards in time, through the horizon), `weakField` (n bodies, clocks, bent light to first order), `units`. `src/physics/core/blackbody.ts`: colour of a hot body. Contract: `docs/contracts/milestone4-physics.md`.
-  Shaders: `src/render/warp.ts` (any mesh as a fast observer sees it), `src/render/starlight.ts` (blackbody colours, starry sky), `src/gpu/lightPath.ts` (light around the hole), `src/gpu/weakLens.ts` (lens of many masses).
+  Shaders: `src/render/warp.ts` (any mesh as a fast observer sees it), `src/render/starlight.ts` (blackbody colours, starry sky), `src/gpu/lightTable.ts` (light around the hole, read from the table of `src/physics/relativity/lightTable.ts`), `src/gpu/weakLens.ts` (lens of many masses).
 - `src/modes/relativity/`: `relativityMode.ts`; scenes `flight*` (with `spacetimePanel.ts`, `lookControls.ts`), `hole*` (`holeEye.ts` what the eye sees, `holeMap.ts` the map), `masses*` (`massesSky.ts` the lensed picture);
   sims in `sim/` (`flightSim`, `holeSim` + `holeSight`, `massesSim`, each with its `*Model`: presets, challenges, limits).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
@@ -333,7 +347,7 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 4 (Relativity): the user tries it, reports the fps and gives feedback; fix what comes up, then close the milestone (its log moves to `docs/progress-log.md`). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
+1. Milestone 4 (Relativity): the user reads the fps of the black hole and of many masses again (ultra, Safari); then close the milestone (its log moves to `docs/progress-log.md`). Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question
    MA1 (border rule) at game start.
 2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads),
    following the agent workflow in `CLAUDE.md`, then remove the old `.claude/worktrees/agent-*` worktrees and branches.

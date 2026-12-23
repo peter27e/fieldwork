@@ -1,59 +1,131 @@
 import { test, expect } from '@playwright/test';
 import { loadHarness, relevantProblems, type HarnessRun } from './harness';
 import { U } from './errorModel';
-import { MAX_STEPS, TRIG, crossingBound, follow, skyBound, undecidable, type Path } from './lightModel';
 import {
-  DISK_INNER, DISK_OUTER, EYE_RADII, SHADOW, TRIG_ANGLES, lightRays, type LightRayCase, type LightRayResult,
+  ASIN_OF, DISK_INNER, DISK_OUTER, EYE_RADII, SHADOW, TRIG_ANGLES, lightRays, type LightRayCase, type LightRayResult,
 } from '../../src/gpu/relativityCases';
+import { LightTable, ROW, S_MIN, aim, meeting, read, type Aim } from '../../src/physics/relativity/lightTable';
 import { traceSight } from '../../src/physics/relativity/photon';
-import { cross, dot, norm, normalize, scale, sub, type Vec3 } from '../../src/physics/core/vec3';
+import { addScaled, cross, dot, norm, normalize, scale, sub, type Vec3 } from '../../src/physics/core/vec3';
 
 /**
- * `src/gpu/lightPath.ts` (float32) against `traceSight` (float64, adaptive). The two errors are judged apart with a float64 copy of the
- * shader's algorithm (lightModel.ts): copy − traceSight is the method's (RK4, the step rule, the cubic between steps), shader − copy is
- * rounding. Each is held to its first-order bound for that very path, derived in lightModel.ts.
+ * `src/gpu/lightTable.ts` in float32 against the same lookup in float64 (`aim` and `read`), with the same table. How exact the table itself is (1e-5) is the business of
+ * tests/physics/relativity/lightTable.test.ts; here only rounding is judged, to first order (u = 2⁻²⁴; +, −, × u; a division 5u; a root 9u; see errorModel.ts):
+ *
+ *   V = √(2/r) to 11u; n·out to 6u (three products, two sums, both vectors are unit only to 1.5u)              E = 1 + V·n·out, v_r = n·out + V
+ *   v_t = |n − out·(n·out)|: 9u from the vector, 12u·v_t from the root                                         and the direction `side` to 9u/v_t + 6u
+ *   ψ = atan2(v_t, v_r): (|v_r|·δv_t + v_t·δv_r)/|v|² and the function itself
+ *   d = |ψ_c − ψ|: δψ and the rounding of ψ_c and of the difference; for an eye far inside from X = (E − q)(E + q)·sin ψ_c/(|v|·(v_r − r·slope·v_t)), q = r·v_t/√27
+ *   s = ln(d/e) − S_MIN and the column from it: 34u (division, logarithm next to 1, S_MIN) + 9u·|ln(d/e)|, which has the effect of changing d by that part of itself
+ * What these do to the result is asked of the float64 lookup itself: it is read again with d, e and the meeting angle moved by their errors, up and down. The rest is direct:
+ * a sum of four with the weights of the cubic (Σ|w| ≤ 1.25, each to 6u) is good to 14u of the largest, one step of RK4 over h ≤ 0.1 to 8u of |u| + h|w| + h²|u″|.
  */
+
+/** Sin, cos, atan2 (absolute) and asin (relative) of the device. WGSL allows far more (2⁻¹¹ absolute, 4096 ULP); the first test asserts this. */
+const TRIG = 8 * U;
+/** Bounds above this say nothing (and the first-order estimate no longer holds); such results are counted, not judged. */
+const VACUOUS = 0.3;
+/** Of the table against the exact paths (contract): it also separates two rows or columns, where rounding may choose the other one. */
+const TABLE = 1e-5;
 
 const rays = lightRays();
 const angle = (a: Vec3, b: Vec3): number => Math.atan2(norm(cross(a, b)), dot(a, b));
-/** Bounds above this say nothing (and the first-order estimate no longer holds); such results are counted, not judged. */
-const VACUOUS = 0.3;
 
+interface Hit { u: number; bound: number; position: Vec3; place: number }
 interface Judged {
   ray: LightRayCase;
-  path: Path;
-  /** With as many steps as it takes. */
-  full: Path;
+  a: Aim;
   exact: ReturnType<typeof traceSight>;
   gpu: LightRayResult;
-  straight: LightRayResult;
   /** False where float32 cannot decide whether the light comes from the sky. */
   decided: boolean;
+  V: number;
+  sky: Vec3;
+  /** Of the direction on the sky (rad). */
+  bound: number;
+  hits: Hit[];
+  /** The path ends so close to a crossing that rounding decides whether it is one. */
+  grazing: boolean;
+}
+
+function judge(t: LightTable, rounded: LightRayCase, gpu: LightRayResult): Judged {
+  // Rounded to float32 a unit vector is off by 1u in length: rounding of the input, counted in the bounds. The reference gets exact unit vectors.
+  const ray = { ...rounded, n: normalize(rounded.n), out: normalize(rounded.out) };
+  const { r, out, n, normal } = ray;
+  const a = aim(t, out, n);
+  const V = Math.sqrt(2 / r);
+  const q = (r * a.vt) / Math.sqrt(27);
+  const eE = U * (17 * V + Math.abs(a.E) + 2);
+  const eVr = U * (6 + 11 * V + Math.abs(a.vr));
+  const eVt = U * (9 + 12 * a.vt);
+  const eq = (r / Math.sqrt(27)) * eVt + 8 * U * q;
+  const v = Math.hypot(a.vr, a.vt);
+  const turn = (Math.abs(a.vr) * eVt + a.vt * eVr) / (v * v) + TRIG;
+  let ed = turn + 2 * U * t.edge;
+  if (r < 2.5 && Math.abs(t.edge - a.psi) < 0.5) {
+    const den = a.vr - r * t.slope * a.vt;
+    const X = Math.sin(a.d);
+    const eDen = eVr + r * Math.abs(t.slope) * (eVt + 4 * U * a.vt) + U * Math.abs(den);
+    ed = (X * (((eE + eq) / Math.max(1e-300, Math.abs(a.E - q))) + (eE + eq) / Math.abs(a.E + q) + (a.vt * eVt + Math.abs(a.vr) * eVr) / (v * v) + eDen / Math.abs(den) + 24 * U)) / Math.cos(a.d) + TRIG * a.d;
+  }
+  const L = Math.log(a.d / a.e);
+  ed += a.d * U * (34 + 9 * Math.abs(L) + 3 * Math.abs(L - S_MIN));
+  // the shader keeps v_t and e at 1e-6 or more
+  const ee = turn + (a.e < 2e-6 ? 1e-6 : 0);
+  const eSide = (9 * U) / a.vt + 6 * U + (a.vt < 2e-6 ? 1 : 0);
+
+  const over = dot(out, normal);
+  const beside = dot(a.side, normal);
+  const flat = Math.hypot(over, beside);
+  const meet = meeting(out, a.side, normal);
+  const eMeet = (6 * U * Math.abs(beside) + (Math.min(1, eSide) + 4 * U) * Math.abs(over)) / (flat * flat) + TRIG;
+  const here = read(t, a, meet);
+  const moved = [{ d: a.d + ed }, { d: Math.max(a.d - ed, 1e-3 * a.d) }, { e: a.e + ee }, { e: Math.max(a.e - ee, 1e-3 * a.e) }].map((m) => read(t, { ...a, ...m }, meet));
+  const early = read(t, a, Math.max(1e-9, meet - eMeet));
+  const late = read(t, a, meet + eMeet);
+  const largest = Math.abs(here.phi - a.psi) + 1;
+  const ePhi = Math.max(...moved.slice(0, 2).map((m) => Math.abs(m.phi - here.phi))) + Math.max(...moved.slice(2).map((m) => Math.abs(m.phi - here.phi))) + turn + U * (14 * largest + 3 * here.phi);
+  const at = (phi: number): Vec3 => addScaled(scale(out, Math.cos(phi)), a.side, Math.sin(phi));
+  const sideways = (phi: number): number => Math.min(1, eSide) * Math.abs(Math.sin(phi)) + 2 * TRIG + 6 * U;
+  const s3 = 3 * t.strength;
+  const hits: Hit[] = here.hits.map(({ angle: phi, u }, k) => {
+    const change = (list: typeof moved): number => Math.max(0, ...list.map((m) => (m.hits[k] ? Math.abs(m.hits[k]!.u - u) : 1)));
+    const h = phi - Math.floor(phi / ROW) * ROW;
+    // in the first row the start itself is used: its slope is −u₀·v_r/v_t
+    const start = phi < ROW ? (h / r) * (eVr / a.vt + (Math.abs(a.vr) * eVt) / (a.vt * a.vt) + 12 * U * Math.abs(a.vr / a.vt)) : 0;
+    // |w| here, from the crossing moved by the error of its angle
+    const w = Math.max(Math.abs((late.hits[k]?.u ?? u) - u), Math.abs((early.hits[k]?.u ?? u) - u)) / eMeet;
+    const step = h < eMeet + 4 * U * phi || ROW - h < eMeet + 4 * U * phi ? 2 * TABLE * u : 0;
+    const bound = change(moved.slice(0, 2)) + change(moved.slice(2)) + w * (eMeet + 2 * (k + 1) * U * phi) + start + step + 22 * U * (Math.abs(u) + h * w + h * h * Math.abs(u) * (s3 * Math.abs(u) + 1)) + 5 * U * u;
+    return { u, bound, position: scale(at(phi), 1 / u), place: bound / u + eMeet + sideways(phi) + 7 * U };
+  });
+  const rim = here.hits.length ? here.hits.length * Math.PI + meet : meet;
+  return {
+    ray, a, gpu, V,
+    exact: traceSight(scale(out, r), n, normal, 1e-11),
+    decided: Math.abs(a.E) > eE && (a.E < 0 || (Math.abs(q - Math.abs(a.E)) > eE + eq && (q > a.E || Math.abs(a.vr) > eVr))),
+    sky: at(here.phi),
+    bound: ePhi + sideways(here.phi),
+    hits,
+    grazing: a.seen && [rim, rim - Math.PI].some((x) => Math.abs(x - here.phi) < ePhi + eMeet + 1e-6),
+  };
 }
 
 let run: HarnessRun;
-let judged: Judged[];
+let bent: Judged[];
+let straight: Judged[];
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
   run = await loadHarness(page, 'light');
   await page.close();
-  judged = rays.map((rounded, k) => {
-    // Rounded to float32 a unit vector is off by 1u in length. That is rounding of the input: the reference gets exact unit vectors. (Inside the horizon it matters:
-    // 1/b² = w² + u² − 2u³ and E²/h² agree only for unit vectors, and there the first is a small difference of large numbers.)
-    const ray = { ...rounded, n: normalize(rounded.n), out: normalize(rounded.out) };
-    const path = follow(ray);
-    const b2 = (ray.r * path.vt) ** 2 / path.E ** 2;
-    return {
-      ray,
-      path,
-      full: path.end === 'steps' ? follow(ray, 1, 1, 4000) : path,
-      exact: traceSight(scale(ray.out, ray.r), ray.n, ray.normal, 1e-11),
-      gpu: run.result.light.bent[k]!,
-      straight: run.result.light.straight[k]!,
-      // E ≤ 0, and every wide direction for an eye below r = 3, is 'hole' whichever way the comparison falls
-      decided: path.E <= 0 || Math.abs(b2 / 27 - 1) > undecidable(path),
-    };
-  });
+  const table = new LightTable();
+  const all = (strength: number, results: LightRayResult[]): Judged[] =>
+    rays.map((ray, k) => {
+      table.set(ray.r, strength);
+      return judge(table, ray, results[k]!);
+    });
+  bent = all(1, run.result.light.bent);
+  straight = all(0, run.result.light.straight);
 });
 
 const label = (j: Judged): string =>
@@ -65,105 +137,69 @@ function report(what: string, rows: { error: number; bound: number; at: Judged }
   return bad.slice(0, 5).map((x) => `${what}: ${x.error.toExponential(5)} > ${x.bound.toExponential(5)} at ${label(x.at)} (${bad.length} of ${rows.length})`);
 }
 
-test('sin, cos and atan2 of the device are as exact as the bounds assume, beyond [−π, π] too', () => {
-  const { cos, sin, atan } = run.result.light.trig;
+test('sin, cos, atan2 and asin of the device are as exact as the bounds assume', () => {
+  const { cos, sin, atan, asin } = run.result.light.trig;
   let worst = 0;
+  let small = 0;
   TRIG_ANGLES.forEach((x, k) => {
     const c = cos[k]!;
     const s = sin[k]!;
     worst = Math.max(worst, Math.abs(c - Math.cos(x)), Math.abs(s - Math.sin(x)), Math.abs(atan[k]! - Math.atan2(s, c)));
+    small = Math.max(small, Math.abs(asin[k]! / Math.asin(ASIN_OF[k]!) - 1));
   });
-  console.log(`trig: ${(worst / U).toFixed(2)} u`);
+  console.log(`trig: ${(worst / U).toFixed(2)} u absolute, asin ${(small / U).toFixed(2)} u relative`);
   expect(worst).toBeLessThan(TRIG);
+  expect(small).toBeLessThan(TRIG);
 });
 
-test('the copy has the order of the method: halving the steps divides its error by 16', () => {
-  // Rays well away from the shadow's edge; the ratio of the errors of RK4 and of the Hermite cubic is 2⁴ for small steps.
-  const ratios: number[] = [];
-  for (const j of judged) {
-    if (j.ray.kind !== 'sphere' || j.path.end !== 'sky' || j.exact.fate !== 'sky') continue;
-    const b2 = (j.ray.r * j.path.vt) ** 2 / j.path.E ** 2;
-    if (Math.abs(b2 / 27 - 1) < 0.1) continue;
-    // the shader's own step and half of it: at a quarter the errors (some 1e-9 rad) reach the floor of the comparison
-    const coarse = angle(j.path.sky, j.exact.sky!);
-    const fine = angle(follow(j.ray, 1, 2).sky, j.exact.sky!);
-    if (fine > 1e-9) ratios.push(coarse / fine);
-  }
-  ratios.sort((a, b) => a - b);
-  const median = ratios[ratios.length >> 1]!;
-  console.log(`order: median ratio ${median.toFixed(1)} over ${ratios.length} rays`);
-  // between fourth order (16) with a factor 2 of slack for the terms of the next order, which change sign from ray to ray
-  expect(median).toBeGreaterThan(8);
-  expect(median).toBeLessThan(32);
-});
-
-test('seen, E and L agree', () => {
+test('seen, E and L agree with the exact path', () => {
   let left = 0;
   const wrong: string[] = [];
-  for (const j of judged) {
-    const { ray, path, exact, gpu } = j;
-    // V = √(2/r) to 11u, n·out to 3u, their product and the sum one each; L = (n × out)·r: two products and a difference, then r
-    expect(Math.abs(gpu.E - exact.E), label(j)).toBeLessThanOrEqual(U * (14 * path.V + Math.abs(exact.E) + 2));
-    // exact.L = −x × n with |x| = r·|out|, and |out| is 1 to u
+  for (const j of bent) {
+    const { ray, exact, gpu, V } = j;
+    expect(Math.abs(gpu.E - exact.E), label(j)).toBeLessThanOrEqual(U * (17 * V + Math.abs(exact.E) + 2));
+    // exact.L = −x × n; two products and a difference, then r, and the lengths of both vectors
     expect(norm(sub(gpu.L, exact.L)), label(j)).toBeLessThanOrEqual(8 * U * ray.r);
-    if (!j.decided) {
-      left++;
-      continue;
-    }
-    if (gpu.seen !== (exact.fate === 'sky' ? 1 : 0)) wrong.push(`${label(j)}: shader ${gpu.seen}, traceSight ${exact.fate}`);
+    if (!j.decided) left++;
+    else if (gpu.seen !== (exact.fate === 'sky' ? 1 : 0)) wrong.push(`${label(j)}: shader ${gpu.seen}, traceSight ${exact.fate}`);
   }
-  console.log(`seen: ${judged.length} rays, ${left} undecidable in float32`);
+  console.log(`seen: ${bent.length} rays, ${left} undecidable in float32`);
+  expect(left).toBeLessThan(0.03 * bent.length);
   expect(wrong).toEqual([]);
 });
 
-test('every ray that is seen reaches the sky within the shader’s steps', () => {
-  const short = judged.filter((j) => j.decided && j.path.seen === 1 && j.path.end !== 'sky');
-  const worst = short.map((j) => `${label(j)}: needs ${j.full.steps.length} of ${MAX_STEPS} steps, sky off by ${angle(j.gpu.sky, j.exact.sky!).toFixed(3)} rad`);
-  console.log(`ran out of steps: ${short.length}\n${worst.slice(0, 40).join('\n')}`);
-  expect(short.length).toBe(0);
-});
-
-test('the direction on the sky agrees: method and rounding, each within its bound', () => {
-  const method: { error: number; bound: number; at: Judged }[] = [];
-  const rounding: typeof method = [];
-  const groups = new Map<string, { method: number; rounding: number; total: number; n: number; vacuous: number }>();
-  for (const j of judged) {
-    if (!j.decided || j.path.end !== 'sky' || j.exact.fate !== 'sky' || j.path.seen !== 1) continue;
+test('the direction on the sky agrees with the float64 lookup within the rounding, and with the exact path', () => {
+  const rows: { error: number; bound: number; at: Judged }[] = [];
+  const exact: typeof rows = [];
+  const groups = new Map<string, { rounding: number; total: number; n: number; vacuous: number }>();
+  for (const j of bent) {
+    if (!j.decided || !j.a.seen) continue;
     const key = `r = ${j.ray.r.toFixed(2)} ${j.ray.kind}`;
-    const g = groups.get(key) ?? { method: 0, rounding: 0, total: 0, n: 0, vacuous: 0 };
+    const g = groups.get(key) ?? { rounding: 0, total: 0, n: 0, vacuous: 0 };
     groups.set(key, g);
-    const b = skyBound(j.path);
-    if (b.method + b.rounding > VACUOUS) {
+    if (j.bound > VACUOUS) {
       g.vacuous++;
       continue;
     }
-    const m = angle(j.path.sky, j.exact.sky!);
-    const r = angle(j.gpu.sky, j.path.sky);
+    const error = angle(j.gpu.sky, j.sky);
+    const total = angle(j.gpu.sky, j.exact.sky!);
     g.n++;
-    g.method = Math.max(g.method, m);
-    g.rounding = Math.max(g.rounding, r);
-    g.total = Math.max(g.total, angle(j.gpu.sky, j.exact.sky!));
-    method.push({ error: m, bound: b.method + 1e-9, at: j }); // 1e-9: traceSight's own tolerance, amplified up to a hundredfold
-    rounding.push({ error: r, bound: b.rounding, at: j });
+    g.rounding = Math.max(g.rounding, error);
+    g.total = Math.max(g.total, total);
+    rows.push({ error, bound: j.bound, at: j });
+    exact.push({ error: total, bound: j.bound + TABLE, at: j });
   }
-  for (const [key, g] of groups) {
-    console.log(`sky ${key}: method ${g.method.toExponential(1)}, rounding ${g.rounding.toExponential(1)}, shader − exact ${g.total.toExponential(1)} rad (${g.n} rays, ${g.vacuous} with vacuous bounds)`);
-  }
-  expect([...report('method', method), ...report('rounding', rounding)]).toEqual([]);
-  // And what it means for the picture: a pixel is 62°/900 = 1.2e-3 rad there. Away from the shadow's edge the direction is right to half of that from every place.
-  for (const [key, g] of groups) if (!key.includes('edge')) expect(g.total, key).toBeLessThan(6e-4);
+  for (const [key, g] of groups) console.log(`sky ${key}: rounding ${g.rounding.toExponential(1)}, shader − exact ${g.total.toExponential(1)} rad (${g.n} rays, ${g.vacuous} with vacuous bounds)`);
+  console.log(`largest error ${Math.max(...rows.map((x) => x.error / x.bound)).toFixed(2)} of its bound`);
+  expect([...report('rounding', rows), ...report('exact', exact)]).toEqual([]);
+  // And what it means for the picture: a pixel is 62°/900 = 1.2e-3 rad there. Away from the shadow's edge the direction is right to a tenth of that from every place.
+  for (const [key, g] of groups) if (!key.includes('edge')) expect(g.total, key).toBeLessThan(1.2e-4);
 });
 
-/** Crossings that rounding or the method could move across the disk's rim (or the end of the path) are not judged. */
-const marginal = (u: number, slack: number): boolean => u < 1 / DISK_OUTER + slack || u > 1 / DISK_INNER - slack;
-
 test('nothing is reported for light with E ≤ 0, which cannot have left the disk', () => {
-  // Outside the horizon all light has E > 0, so a way back with E ≤ 0 never gets there: traceSight returns 'hole' without crossings.
-  const wrong = judged.filter((j) => j.decided && j.exact.E <= 0 && j.gpu.count > 0);
-  const radii = [...new Set(wrong.map((j) => j.ray.r.toFixed(2)))];
-  console.log(`E ≤ 0: ${wrong.length} of ${judged.filter((j) => j.exact.E <= 0).length} rays call cross(), eyes at r = ${radii.join(', ')}`);
-  if (wrong[0]) console.log(`first: ${label(wrong[0])}, E = ${wrong[0].exact.E.toFixed(3)}, disk radius ${wrong[0].gpu.crossings[0]!.r.toFixed(3)}`);
-  expect(wrong.length).toBe(0);
+  const inside = bent.filter((j) => j.decided && j.exact.E <= 0);
+  expect(inside.length).toBeGreaterThan(50);
+  expect(inside.filter((j) => j.gpu.count > 0).map(label)).toEqual([]);
 });
 
 test('the disk crossings agree, second and third images included', () => {
@@ -171,47 +207,33 @@ test('the disk crossings agree, second and third images included', () => {
   const place: typeof radius = [];
   const lists: string[] = [];
   const count = [0, 0, 0, 0];
-  const worst = new Map<number, { method: number; rounding: number; total: number }>();
+  const worst = new Map<number, number>();
   let skipped = 0;
-  for (const j of judged) {
-    // E ≤ 0 is the business of the test above; a path that runs out of steps that of the one before, here its first crossings are still judged
-    if (!j.decided || j.exact.E <= 0) continue;
-    const exact = j.exact.crossings.map((p) => ({ u: 1 / norm(p), position: p })).filter((c) => c.u > 1 / DISK_OUTER);
-    const bounds = j.path.crossings.slice(0, 4).map((c) => crossingBound(j.path, c));
-    for (let k = 0; k < Math.min(4, j.path.crossings.length, exact.length, j.gpu.crossings.length); k++) {
-      const c = j.path.crossings[k]!;
+  const outside = (h: Hit): boolean => h.u >= 1 / DISK_OUTER && h.u <= 1 / DISK_INNER;
+  for (const j of bent) {
+    if (!j.decided) continue;
+    // crossings that rounding could move across the rim of the disk, or past the end of the path, are not judged
+    if (j.grazing || j.hits.some((h) => h.bound / h.u > VACUOUS || Math.min(Math.abs(h.u - 1 / DISK_OUTER), Math.abs(h.u - 1 / DISK_INNER)) <= h.bound)) {
+      skipped++;
+      continue;
+    }
+    // `order`: the how manieth time the path meets the plane, those too close to the hole included
+    const want = j.hits.map((h, order) => ({ ...h, order })).filter(outside);
+    if (j.gpu.count !== want.length) {
+      lists.push(`${label(j)}: shader ${j.gpu.count} crossings, lookup ${want.length} at r = [${want.map((x) => (1 / x.u).toFixed(3))}]`);
+      continue;
+    }
+    want.forEach((h, k) => {
       const g = j.gpu.crossings[k]!;
-      const e = exact[k]!;
-      const b = bounds[k]!;
-      const total = b.u.method + b.u.rounding;
-      if (total / c.u > VACUOUS || marginal(e.u, total)) {
-        skipped++;
-        break;
-      }
-      count[k]!++;
-      const method = Math.abs(c.u - e.u);
-      // r = 1/u: the division and the product with the direction add 5u and 2u
-      const rounding = Math.abs(1 / g.r - c.u);
-      radius.push({ error: method, bound: b.u.method + 1e-9, at: j });
-      radius.push({ error: rounding, bound: b.u.rounding + 7 * U * c.u, at: j });
-      // position = r·direction: the radius' relative error and the direction's angle
-      place.push({ error: norm(sub(g.position, e.position)) * e.u, bound: (total / e.u) * (1 + VACUOUS) + b.angle + 7 * U + 1e-9, at: j });
-      const w = worst.get(j.ray.r) ?? { method: 0, rounding: 0, total: 0 };
-      worst.set(j.ray.r, { method: Math.max(w.method, method / e.u), rounding: Math.max(w.rounding, rounding / e.u), total: Math.max(w.total, Math.abs(g.r * e.u - 1)) });
-    }
-    // as many crossings on both sides, unless one of them is marginal or the steps ran out
-    const n = Math.min(4, exact.length);
-    const rim = exact.slice(0, 4).some((c, k) => marginal(c.u, bounds[k] ? bounds[k]!.u.method + bounds[k]!.u.rounding : 1e-4))
-      || bounds.some((b, k) => marginal(j.path.crossings[k]!.u, b.u.method + b.u.rounding));
-    if (j.gpu.count !== n && !rim && !(j.path.end === 'steps' && j.gpu.count < n)) {
-      lists.push(`${label(j)}: shader ${j.gpu.count} crossings, traceSight ${n} at r = [${exact.map((x) => (1 / x.u).toFixed(3))}]`);
-    }
+      count[h.order]!++;
+      radius.push({ error: Math.abs(1 / g.r - h.u), bound: h.bound, at: j });
+      place.push({ error: norm(sub(g.position, h.position)) * h.u, bound: h.place, at: j });
+      worst.set(j.ray.r, Math.max(worst.get(j.ray.r) ?? 0, Math.abs(g.r * h.u - 1)));
+    });
   }
-  for (const r of EYE_RADII) {
-    const w = worst.get(Math.fround(r));
-    if (w) console.log(`disk r = ${r}: relative radius, method ${w.method.toExponential(1)}, rounding ${w.rounding.toExponential(1)}, shader − exact ${w.total.toExponential(1)}`);
-  }
-  console.log(`disk: ${count.join(', ')} first to fourth crossings judged, ${skipped} marginal; ${lists.length} lists differ\n${lists.slice(0, 20).join('\n')}`);
+  for (const [r, w] of worst) console.log(`disk r = ${r.toFixed(2)}: relative radius, rounding ${w.toExponential(1)}`);
+  console.log(`disk: ${count.join(', ')} first to fourth images judged, ${skipped} marginal; ${lists.length} lists differ\n${lists.slice(0, 20).join('\n')}`);
+  expect(skipped).toBeLessThan(0.05 * bent.length);
   expect(count[1], 'second images are among them').toBeGreaterThan(50);
   expect(count[2], 'third images are among them').toBeGreaterThan(5);
   expect([...report('radius', radius), ...report('position', place)]).toEqual([]);
@@ -219,22 +241,16 @@ test('the disk crossings agree, second and third images included', () => {
 });
 
 test('with strength 0 the light goes straight along n + √(2/r)·out, and what is seen stays physical', () => {
-  // The shader starts the orbit u″ = −u with the slope of dx/dλ = n + V·out: a straight line in space from the eye along that vector.
+  // The table starts the orbit u″ = −u with the slope of dx/dλ = n + V·out: a straight line in space from the eye along that vector.
   const rows: { error: number; bound: number; at: Judged }[] = [];
-  let worst = 0;
-  for (const j of judged) {
-    expect(j.straight.seen, label(j)).toBe(j.gpu.seen);
-    expect(j.straight.E, label(j)).toBe(j.gpu.E);
-    if (!j.decided || j.path.seen !== 1) continue;
-    const straight = follow(j.ray, 0);
-    expect(straight.end, `a straight line that is seen reaches the sky: ${label(j)}`).toBe('sky');
-    const d: Vec3 = [0, 1, 2].map((k) => j.ray.n[k]! + straight.V * j.ray.out[k]!) as Vec3;
-    const b = skyBound(straight);
-    const error = angle(j.straight.sky, d);
-    worst = Math.max(worst, error);
-    rows.push({ error, bound: b.method + b.rounding, at: j });
-  }
-  console.log(`straight: ${rows.length} rays, worst ${worst.toExponential(2)} rad`);
+  straight.forEach((j, k) => {
+    expect(j.gpu.seen, label(j)).toBe(bent[k]!.gpu.seen);
+    expect(j.gpu.E, label(j)).toBe(bent[k]!.gpu.E);
+    if (!j.decided || !j.a.seen) return;
+    const d: Vec3 = [0, 1, 2].map((i) => j.ray.n[i]! + j.V * j.ray.out[i]!) as Vec3;
+    rows.push({ error: angle(j.gpu.sky, d), bound: j.bound + 1e-6, at: j }); // 1e-6: the table's own float32 numbers and Taylor steps, at a bend of 0
+  });
+  console.log(`straight: ${rows.length} rays, worst ${Math.max(...rows.map((x) => x.error)).toExponential(2)} rad`);
   expect(report('straight', rows)).toEqual([]);
 });
 

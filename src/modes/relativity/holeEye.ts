@@ -1,10 +1,10 @@
 /**
- * What the eye near the black hole sees: for every pixel the way of its light is followed back, around the hole, to the disk or to the stars. The picture is the
+ * What the eye near the black hole sees: for every pixel the way of its light back, around the hole, to the disk or to the stars (`LightPaths`). The picture is the
  * light's own: direction, colour and brightness follow from the eye's place and motion. Clocks are dots of light at the place where their light comes from.
  */
 import * as THREE from 'three/webgpu';
 import { Fn, atan, dot, exp, float, fwidth, length, max, min, mix, normalize, positionGeometry, pow, screenUV, select, sin, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { lightPath } from '../../gpu/lightPath';
+import { LightPaths } from '../../gpu/lightTable';
 import { blackbodyColor, blackbodyXYZ } from '../../physics/core/blackbody';
 import { cross, dot as dotOf, norm, normalize as unit, scale, type Vec3 } from '../../physics/core/vec3';
 import { aberrate } from '../../physics/relativity/lorentz';
@@ -63,6 +63,7 @@ function softDot(): THREE.DataTexture {
 export class HoleEye {
   readonly scene = new THREE.Scene();
   private readonly warp = new Warp();
+  private readonly paths = new LightPaths();
   private readonly table = blackbodyTexture();
   private readonly dot = softDot();
   private readonly quad: THREE.Mesh;
@@ -78,7 +79,6 @@ export class HoleEye {
     forward: uniform(new THREE.Vector3(0, 0, -1)),
     time: uniform(0),
     disk: uniform(1),
-    bending: uniform(1),
     colour: uniform(1),
     brightness: uniform(1),
   };
@@ -121,10 +121,10 @@ export class HoleEye {
       const through = float(1).toVar();
       const out: AnyNode = u.out;
       const r: AnyNode = u.r;
-      // E and L_y as in lightPath: the disk needs them while the path is built
+      // E and L_y of the light: the disk needs them while the path is built
       const E = sqrt(float(2).div(r)).mul(dot(n, out)).add(1).toVar();
       const turn = n.z.mul(out.x).sub(n.x.mul(out.z)).mul(r).toVar();
-      const path = lightPath({ out, r, n, strength: u.bending }, {
+      const path = this.paths.sight({ out, n }, {
         normal: vec3(0, 1, 0), inner: float(DISK_INNER), outer: float(DISK_OUTER).mul(u.disk),
         cross: ({ r: rc, position }) => {
           const omega = pow(rc, -1.5).toVar();
@@ -157,10 +157,10 @@ export class HoleEye {
     const out = unit(x);
     u.out.value.set(...out);
     u.r.value = norm(x);
+    this.paths.set(norm(x), d.bending);
     this.warp.set(sim.beta(), true);
     u.time.value = (sim.stepIndex * HOLE_DT) % 1e5;
     u.disk.value = sim.disk ? 1 : 0;
-    u.bending.value = d.bending;
     u.colour.value = d.colour ? 1 : 0;
     u.brightness.value = d.brightness ? 1 : 0;
     const axes = eyeAxes(x);
@@ -223,6 +223,7 @@ export class HoleEye {
     this.quad.geometry.dispose();
     (this.quad.material as THREE.Material).dispose();
     this.table.dispose();
+    this.paths.dispose();
   }
 }
 
