@@ -96,7 +96,7 @@ more feedback welcome.
 - The black hole fills the whole view: a picture per pixel on a screen of its own (`holeEye.ts`). A hole that stands in a world with other things needs its light bent in front of what is
   behind it: `src/gpu/weakLens.ts` does that far away (first order), close to the hole `lightPath.ts` has to be asked per pixel. Not built.
 - Scales: light at 20 m/s (flight), GM/c² as the unit (hole, any mass), light at 250 km/s and stars drawn 60 times too large (masses). A world that shows two of them needs signs for both.
-- Cost: hole on ultra at 1440 × 900 @2x under 17 ms, masses 6 to 17 ms per frame. Both are per-pixel; in a small part of the view they cost that part.
+- Cost: on ultra at 1440 × 900 @2x (M3, measured 2026-12-23) the hole takes 5 to 11 ms per frame, the warp run 3 ms, masses 6 to 17 ms. Both are per-pixel; in a small part of the view they cost that part.
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -192,7 +192,7 @@ Decisions taken while you were away that you should check.
 6. Relativity, physics tests: `tests/physics/core/blackbody.test.ts` compared with widths of 16.0, 26.7 … nm; the paper (Wyman, Sloan, Shirley 2013, Table 1) prints their inverses 0.0624,
    0.0374 … 1/nm, and the rounded widths differ by up to 7·10⁻⁶. The test now holds the printed numbers; no tolerance changed.
 7. Relativity (milestone 4), choices made while you were away. Constants at the top of `flightModel.ts`, `holeModel.ts`, `massesModel.ts` in `src/modes/relativity/sim/`:
-   - Warp run: light travels 20 m/s, the ship cruises at 0.95 c. "Warp strength" 0 to 2, 1 is real; other values are marked as not real. The engine stops at γ = 100, nature does not.
+   - Warp run: light travels 20 m/s, the ship cruises at 0.95 c. "Warp strength" 0 to 3, 1 is real; other values are marked as not real. The engine stops at γ = 100, nature does not.
    - The glow of bodies and of the disk is moved into the visible range (a real disk around this hole would shine in the ultraviolet or infrared); shifts are exact relative to that.
    - Black hole: does not turn (Schwarzschild). Default mass: Sagittarius A*. Only the first, brightest picture of each clock is drawn, as a dot, without its size.
    - A falling eye takes shorter steps near the hole, so that the last moments can be watched.
