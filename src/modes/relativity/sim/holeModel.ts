@@ -50,6 +50,8 @@ export interface HoleSetting {
   disk: boolean;
   /** What the big picture shows: what the eye sees, or space as a surface. */
   show: 'eye' | 'space';
+  /** Direction of the first look, degrees to the right of the hole, and the field of view. */
+  look?: { yaw: number; fov: number };
 }
 
 const DEG = Math.PI / 180;
@@ -59,22 +61,22 @@ const flash = (r: number, deg: number, angle: number): ItemSpec => ({ kind: 'lig
 /** The eye sits at this angle around the hole. */
 export const EYE_PHI = -90 * DEG;
 
-/** Parallel light from the right, at these distances from the line through the hole. */
+/** Parallel light from the left, at these distances from the line through the hole. */
 const BEAM = [-10, -7.5, -5.6, -5.25, -3, 3, 5.25, 5.6, 7.5, 10];
 
 export const HOLE_SETTINGS: Record<string, HoleSetting> = {
   look: { title: 'The black hole', eye: { r: 28, lift: 7 * DEG, start: 'held' }, items: [], disk: true, show: 'eye' },
-  clocks: { title: 'Three clocks', eye: { r: 22, lift: 30 * DEG, start: 'held' }, items: [held(2.4, 200), held(4, -60), held(10, 20)], disk: false, show: 'eye' },
-  drop: { title: 'A clock falls', eye: { r: 16, lift: 20 * DEG, start: 'held' }, items: [held(8, -30), thrown(8, -120, 0, 0)], disk: false, show: 'eye' },
-  fall: { title: 'Fall in', eye: { r: 12, lift: 25 * DEG, start: 'falling' }, items: [], disk: true, show: 'eye' },
+  clocks: { title: 'Three clocks', eye: { r: 22, lift: 30 * DEG, start: 'held' }, items: [held(2.4, 200), held(4, -60), held(10, 175)], disk: false, show: 'eye' },
+  drop: { title: 'A clock falls', eye: { r: 16, lift: 20 * DEG, start: 'held' }, items: [held(8, -150), thrown(8, -80, 0, 0)], disk: false, show: 'eye' },
+  fall: { title: 'Fall in', eye: { r: 12, lift: 25 * DEG, start: 'falling' }, items: [], disk: true, show: 'eye', look: { yaw: 42, fov: 84 } },
   orbit: { title: 'In orbit', eye: { r: 10, lift: 12 * DEG, start: 'orbit' }, items: [], disk: true, show: 'eye' },
-  rosette: { title: 'An orbit that turns', eye: { r: 34, lift: 50 * DEG, start: 'held' }, items: [thrown(8, 0, 0.4552)], disk: false, show: 'space' },
+  rosette: { title: 'An orbit that turns', eye: { r: 34, lift: 50 * DEG, start: 'held' }, items: [thrown(7.5, 90, 0.4555)], disk: false, show: 'space' },
   light: {
     title: 'Light bends', eye: { r: 34, lift: 50 * DEG, start: 'held' }, disk: false, show: 'space',
     items: BEAM.map((y) => {
       const r = Math.hypot(22, y);
-      const phi = Math.atan2(y, 22);
-      return { kind: 'light' as const, r, phi, speed: 1, angle: Math.PI - phi };
+      const phi = Math.atan2(y, -22);
+      return { kind: 'light' as const, r, phi, speed: 1, angle: -phi };
     }),
   },
 };
@@ -101,7 +103,7 @@ export const HOLE_CHALLENGES: Record<string, HoleSetting & { goal: string }> = {
     title: 'A slow clock in orbit',
     goal: `Put a ship on a circular orbit on which its clock runs at ${RATE_GOAL * 100} % of the rate far away. It counts after one full turn.`,
     eye: { r: 28, lift: 50 * DEG, start: 'held' },
-    items: [thrown(14, 0, Number(circularSpeed(14).toFixed(3)))],
+    items: [thrown(14, 90, Number(circularSpeed(14).toFixed(3)))],
     disk: false,
     show: 'space',
   },

@@ -122,7 +122,9 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - GPU cross-checks `tests/gpu/light.spec.ts` and `warp.spec.ts` (Sonnet agent) against float64, method and rounding judged apart. They found three errors of `lightPath`, now fixed:
   too few steps next to the shadow's edge, false pictures of the disk for light with E ≤ 0, and paths from inside the horizon that lost 1/b² (the slope now comes from E and L there).
   Away from the edge every direction is right to less than half a pixel, from r = 0.3 to 60.
-- `HoleSim` (black hole, no view yet): eye held, falling or in orbit; clocks, thrown bodies, flashes; light forwards in time (`shootLight`, `advanceLight`) and `turningPoints` are new in the contract.
+- The black hole scene: `HoleEye` (every pixel's light followed back, disk, stars, clocks where their light comes from: `sim/holeSight.ts`) and `HoleMap` (space as a flat or curved map, throw clocks
+  and light with the mouse). Seven presets, two challenges. Looked at: all presets, the whole fall to the centre, throwing by mouse; 60 fps in auto at 1440 × 900 @2x.
+- `HoleSim`: eye held, falling or in orbit; clocks, thrown bodies, flashes; light forwards in time (`shootLight`, `advanceLight`) and `turningPoints` are new in the contract.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

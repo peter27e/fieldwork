@@ -9,6 +9,7 @@ import { restBeta } from '../../../physics/relativity/photon';
 import { circularSpeed, periapsisAdvance, staticRate, turningPoints } from '../../../physics/relativity/schwarzschild';
 import { C_SI, SUN_LENGTH_M, SUN_TIME_S } from '../../../physics/relativity/units';
 import type { ActionResult } from './flightSim';
+export type { ActionResult };
 import {
   EYE_PHI, HOLE_CHALLENGES, HOLE_DT, HOLE_SETTINGS, inPlane, LIGHT_TURNS, MAX_ITEMS, MAX_MASS, MAX_PUSH, MAX_R, MAX_SPEED, MIN_MASS, MIN_R, RATE_GOAL, RATE_WITHIN, ROUND_WITHIN, SGR_A,
   type EyeSpec, type ItemSpec,
