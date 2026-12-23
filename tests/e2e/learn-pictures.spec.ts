@@ -89,9 +89,12 @@ test('Relativity', async ({ page }) => {
     await fw(page, (f) => f.quality('high'));
     await fw(page, (f) => (f.clock.paused.value = true));
     await fw(page, (f) => f.ui.collapse(true));
+    if (scene === 'hole') await page.keyboard.press('p'); // no read-out on the map, which fills the window
     await page.mouse.move(5, 5);
     for (const [id, steps] of list) {
       await preset(page, id);
+      // nearer than the preset, on the same line of sight: a Learn picture is small
+      if (scene === 'masses') await fw(page, (f) => f.camera([0.28, 0, 5.6], [0.28, 0, 0]));
       await stepBy(page, steps);
       await settle(page);
       await page.waitForTimeout(500);

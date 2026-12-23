@@ -139,7 +139,7 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - The many-masses scene (APPROXIMATION): `MassesSim` (AU, suns, years; light slowed to 250 km/s; Forest–Ruth steps; bodies that touch merge), `MassesSky` (each pixel's light bent by all masses to
   first order, `src/gpu/weakLens.ts`: double images, Einstein rings), `MassesView` (paths, light rays, clock rates in the plane). Six presets, the Einstein ring challenge. The energy limit has a derived term
   for the kink in the pull where two bodies start to overlap (found by trying "beam" with stars at rest: drift 5.8e-5 against a limit of 3e-8). Ultra at 1440 × 900 @2x: 6 to 17 ms per frame.
-- Learn chapter "Relativity" (written by a Sonnet agent, read and looked at in the main session): eight pages, each with a flat demo.
+- Learn chapter "Relativity" (written by a Sonnet agent, read and looked at in the main session): eight pages, each with a flat demo, six with a picture from the scenes.
 - `HoleSim`: eye held, falling or in orbit; clocks, thrown bodies, flashes; light forwards in time (`shootLight`, `advanceLight`) and `turningPoints` are new in the contract.
 - Tests of the black hole scene (Sonnet, `tests/unit/holeSim.test.ts`, `holeSight.test.ts`; end-to-end in `tests/e2e/relativity.spec.ts`, `relativity-leaks.spec.ts`)
   found real errors, all fixed in the code: the search for the light of a clock could run forever with the eye deep inside; a clock seen near the horizon had a

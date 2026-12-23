@@ -3,7 +3,15 @@ import { CRITICAL_IMPACT, periapsisAdvance } from '../../../physics/relativity/s
 import { AU_M, C_SI, GM_SUN, SUN_LENGTH_M } from '../../../physics/relativity/units';
 import { bend } from '../../../physics/relativity/weakField';
 import type { LearnChapter } from '../../../ui/learnTypes';
+import gallery from './gallery.jpg';
+import light from './light.jpg';
+import look from './look.jpg';
+import ring from './ring.jpg';
+import rosette from './rosette.jpg';
+import warp from './warp.jpg';
 import { gravityClockDemo, lensDemo, lightBendDemo, lightClockDemo, nowDemo, rosetteDemo, starsDemo, twinsDemo } from './learnDemos';
+
+const size = { width: 1120, height: 630 };
 
 const ARCSEC = (180 / Math.PI) * 3600;
 
@@ -41,6 +49,7 @@ $$t = \gamma\,\frac{H}{c},\qquad \gamma = \frac{1}{\sqrt{1-\beta^2}},\qquad \bet
 
 The factor $\gamma$ (gamma) says how much longer a tick takes. At everyday speeds it is so close to 1 that nobody notices.`,
       demo: lightClockDemo,
+      picture: { src: warp, alt: 'A street at almost the speed of light: the houses bend around the traveller, blue ahead and orange beside', ...size },
       quiz: [
         {
           question: 'Why does the moving clock tick more slowly?',
@@ -160,6 +169,7 @@ A glowing body of temperature $T$ then looks exactly like one of temperature $D\
 
 **Bodies look turned.** A fast cube is measured shorter along its motion, by the factor $1/\gamma$. But light from its far back edge had to start earlier, when the cube was further back, so you also see some of its back. For a small cube passing far off, the two together look exactly like a cube **turned** by an angle $\alpha$ with $\sin\alpha = \beta$. You do not see it squashed. (Terrell and Penrose, 1959.)`,
       demo: starsDemo,
+      picture: { src: gallery, alt: 'A ball that still looks round and cubes that look turned, red behind and white ahead', ...size },
       quiz: [
         {
           question: 'You fly at half the speed of light. A star that is exactly sideways for someone at rest appears to you',
@@ -205,6 +215,7 @@ of the rate of a clock far away. Where the stream reaches the speed of light, at
 
 The river is a way of describing the mathematics, not a substance that could be measured. The clock rates it gives are those of the theory. Weaker, they act on Earth too: a clock upstairs runs a tiny bit faster than one downstairs, and very exact clocks show it.`,
       demo: gravityClockDemo,
+      picture: { src: look, alt: 'A black hole with a glowing disk, whose far side shows above and below the dark middle', ...size },
       quiz: [
         {
           question: 'Two clocks, one held close to a black hole and one far away. Which is true?',
@@ -242,6 +253,7 @@ Just at that value the light circles at $r = 3\,GM/c^2$, the **photon circle**. 
 
 Follow these paths backwards from your eye and you see why a black hole shows a dark disc, its **shadow**, much wider than the horizon: from all those directions no light of the sky comes.`,
       demo: lightBendDemo,
+      picture: { src: light, alt: 'Yellow paths of light on a map that dips into a black hole: some turn away, some go round, some fall in', ...size },
       quiz: [
         {
           question: 'The horizon is at r = 2 (in GM/c²). How large does the shadow appear from far away?',
@@ -277,6 +289,7 @@ Close to a black hole the effect is huge. A body can whirl around several times 
 
 There is also a **last stable circle**, at $r = 6\,GM/c^2$. Further in, a circle is still possible but not stable: the smallest push, and the body leaves it. Gas in a disc around a black hole spirals slowly inwards until about there, and then plunges.`,
       demo: rosetteDemo,
+      picture: { src: rosette, alt: 'An orbit around a black hole that does not close: each round is turned against the last one', ...size },
       quiz: [
         {
           question: 'Why does Mercury’s ellipse turn more than that of the planets further out?',
@@ -310,6 +323,7 @@ $$\theta_\text{E} = \sqrt{\frac{4\,G\,M}{c^2}\cdot\frac{D_\text{S}-D_\text{L}}{D
 
 $D_\text{L}$ is the distance to the lens, $D_\text{S}$ to the source. Astronomers see such rings and double images of distant galaxies, and use them to weigh what lies in between, matter that gives no light included.`,
       demo: lensDemo,
+      picture: { src: ring, alt: 'A yellow star with two blue arcs around it, the picture of a star behind it', ...size },
       quiz: [
         {
           question: 'Why can the solutions for two black holes not simply be added?',
