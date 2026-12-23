@@ -1,6 +1,8 @@
-import type * as THREE from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 import { fmt } from '../../physics/core/format';
-import { norm, type Vec3 } from '../../physics/core/vec3';
+import { norm, normalize, scale, type Vec3 } from '../../physics/core/vec3';
+import { aberrate } from '../../physics/relativity/lorentz';
+import { traceSight } from '../../physics/relativity/photon';
 import { circularRate, circularSpeed, staticRate } from '../../physics/relativity/schwarzschild';
 import { applyPose, poseOf } from '../../render/cameraPose';
 import type {
@@ -16,9 +18,10 @@ import { ARROW, HoleMap, NEAREST } from './holeMap';
 import { LookControls } from './lookControls';
 import { fmtDistance, fmtDuration } from './quantities';
 import {
-  HOLE_CHALLENGES, HOLE_CHALLENGE_ORDER, HOLE_DT, HOLE_ORDER, HOLE_SETTINGS, HOLE_STEPS_PER_SECOND, MAX_MASS, MAX_PUSH, MAX_R, MAX_SPEED, MIN_MASS, MIN_R, SGR_A, type HoleSetting, type ItemSpec,
+  DISK_INNER, DISK_OUTER, HOLE_CHALLENGES, HOLE_CHALLENGE_ORDER, HOLE_DT, HOLE_ORDER, HOLE_SETTINGS, HOLE_STEPS_PER_SECOND, MAX_MASS, MAX_PUSH, MAX_R, MAX_SPEED, MIN_MASS, MIN_R, SGR_A, type HoleSetting, type ItemSpec,
 } from './sim/holeModel';
 import { HOLE_REGION, HoleSim, type ActionResult, type Item } from './sim/holeSim';
+import { ViewNote } from './viewNote';
 
 const OPENING = 'look';
 const DEG = Math.PI / 180;
@@ -41,6 +44,8 @@ export class HoleScene extends SceneBase implements ModeScene {
   private readonly look: LookControls;
   private readonly eye: HoleEye;
   private readonly map: HoleMap;
+  private readonly note: ViewNote;
+  private asked = 0;
   private display: Display = { ...NORMAL };
   private current: Tool = 'look';
   private selected: number | null = null;
@@ -60,6 +65,7 @@ export class HoleScene extends SceneBase implements ModeScene {
     this.look = new LookControls(this.ctx, { yaw: 0, pitch: 0, fov: FOV });
     this.eye = new HoleEye(this.ctx.overlay);
     this.map = new HoleMap(this.ctx.overlay, this.sim.region);
+    this.note = new ViewNote(this.ctx.overlay);
     this.scene.add(this.map.root);
     const up = (e: KeyboardEvent): void => void this.keys.delete(e.key.toLowerCase());
     const blur = (): void => this.keys.clear();
@@ -74,6 +80,7 @@ export class HoleScene extends SceneBase implements ModeScene {
     this.look.dispose();
     this.eye.dispose();
     this.map.dispose();
+    this.note.dispose();
   }
 
   private bump(): void {
@@ -121,6 +128,28 @@ export class HoleScene extends SceneBase implements ModeScene {
     return [0, 1, 2].map((i) => own[0] * axes[0][i]! + own[1] * axes[1][i]! + own[2] * axes[2][i]!) as Vec3;
   }
 
+  /** Nothing but the hole in view: five directions, the middle and near the corners. */
+  private dark(): boolean {
+    const { sim } = this;
+    if (sim.ended) return false;
+    const { camera } = this.look;
+    const tan = 0.8 * Math.tan((camera.fov * Math.PI) / 360);
+    const axes = eyeAxes(sim.body.x);
+    const back = scale(sim.beta(), -1);
+    const v = new THREE.Vector3();
+    return [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].every(([a, b]) => {
+      const f = v.set(a! * tan * camera.aspect, b! * tan, -1).transformDirection(camera.matrixWorld).toArray();
+      const own = [0, 1, 2].map((i) => f[0] * axes[0][i]! + f[1] * axes[1][i]! + f[2] * axes[2][i]!) as Vec3;
+      const s = traceSight(sim.body.x, aberrate(normalize(own), back), [0, 1, 0], 1e-4);
+      return s.fate === 'hole' && !(sim.disk && s.crossings.some((x) => norm(x) > DISK_INNER && norm(x) < DISK_OUTER));
+    });
+  }
+
+  /** The challenge asks for the circle of light: the map does not show it until it is found. */
+  private secret(): boolean {
+    return this.sim.challenge === 'photonOrbit' && !this.sim.passed.has('photonOrbit');
+  }
+
   reset(): void {
     this.sim.reset();
     this.dirty = true;
@@ -133,11 +162,17 @@ export class HoleScene extends SceneBase implements ModeScene {
       this.look.camera.updateMatrixWorld();
       this.eye.sync(sim, display, this.look.camera);
       this.eye.updateLabels(this.look.camera);
+      const now = performance.now();
+      if (now - this.asked > 200) {
+        this.asked = now;
+        this.note.set(this.dark() ? 'Every path of light you look along leads into the hole. The sky is behind you: drag to turn around.' : null);
+      }
       this.ctx.post.render(this.eye.scene, this.look.camera);
     } else {
+      this.note.set(null);
       this.orbit.update();
       this.camera.updateMatrixWorld();
-      this.map.sync(sim, { curved: display.curved, selected: this.selected, ghost: this.ghost, hot: this.hot });
+      this.map.sync(sim, { curved: display.curved, selected: this.selected, ghost: this.ghost, hot: this.hot, secret: this.secret() });
       this.map.updateLabels(this.camera);
       this.ctx.post.render(this.scene, this.camera);
     }
@@ -521,7 +556,7 @@ export class HoleScene extends SceneBase implements ModeScene {
   legends(): LegendSpec[] {
     const things = [{ color: CLOCK_COLOR, label: 'clock held in place' }, { color: BODY_COLOR, label: 'thrown clock' }, { color: LIGHT_COLOR, label: 'light' }];
     if (this.display.show === 'space') {
-      return [{ id: 'map', title: 'Map', kind: 'swatches', swatches: [{ color: HORIZON_COLOR, label: 'horizon, r = 2' }, { color: PHOTON_COLOR, label: 'light can circle, r = 3' }, { color: ISCO_COLOR, label: 'last stable orbit, r = 6' }, ...things, ...(this.sim.disk ? [{ color: '#6b4420', label: 'glowing disk' }] : [])] }];
+      return [{ id: 'map', title: 'Map', kind: 'swatches', swatches: [{ color: HORIZON_COLOR, label: 'horizon, r = 2' }, ...(this.secret() ? [] : [{ color: PHOTON_COLOR, label: 'light can circle, r = 3' }]), { color: ISCO_COLOR, label: 'last stable orbit, r = 6' }, ...things, ...(this.sim.disk ? [{ color: '#6b4420', label: 'glowing disk' }] : [])] }];
     }
     return [{ id: 'glow', title: 'Glow: temperature as seen, D·T', kind: 'swatches', swatches: [{ color: '#ff8a3a', label: '2500 K' }, { color: '#ffd1a3', label: '4500 K' }, { color: '#fff3ee', label: '6500 K' }, { color: '#a9c1ff', label: 'above 15 000 K' }] }];
   }

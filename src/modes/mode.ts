@@ -27,7 +27,8 @@ export interface ParamSpec {
   max: number;
   step?: number;
   scale?: 'linear' | 'log';
-  digits?: number;
+  /** Significant digits, 3 if left out. */
+  digits?: number | ((value: number) => number);
   get(): number;
   set(v: number): void;
   /** For constants of nature: the value in our universe, in displayed units. */
@@ -234,7 +235,8 @@ export interface ModeContext {
   overlay: HTMLElement;
   /** Record an undo step after the user changed something. */
   commit(label: string): void;
-  toast(message: string): void;
+  /** A short message. One of the same `kind` takes the place of the last one. */
+  toast(message: string, kind?: string): void;
   /** Tell the "how to use" guide what the user just did. */
   did(action: GuideAction): void;
   /** True while the clock runs backwards. */

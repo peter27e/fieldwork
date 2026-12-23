@@ -67,7 +67,7 @@ const BEAM = [-10, -7.5, -5.6, -5.25, -3, 3, 5.25, 5.6, 7.5, 10];
 export const HOLE_SETTINGS: Record<string, HoleSetting> = {
   look: { title: 'The black hole', eye: { r: 28, lift: 7 * DEG, start: 'held' }, items: [], disk: true, show: 'eye' },
   clocks: { title: 'Three clocks', eye: { r: 22, lift: 30 * DEG, start: 'held' }, items: [held(2.4, 200), held(4, -60), held(10, 175)], disk: false, show: 'eye' },
-  drop: { title: 'A clock falls', eye: { r: 16, lift: 20 * DEG, start: 'held' }, items: [held(8, -150), thrown(8, -80, 0, 0)], disk: false, show: 'eye' },
+  drop: { title: 'A clock falls', eye: { r: 24, lift: 20 * DEG, start: 'held' }, items: [held(6.4, 10), thrown(8, -50, 0, 0)], disk: false, show: 'eye' },
   fall: { title: 'Fall in', eye: { r: 12, lift: 25 * DEG, start: 'falling' }, items: [], disk: true, show: 'eye', look: { yaw: 42, fov: 84 } },
   orbit: { title: 'In orbit', eye: { r: 10, lift: 12 * DEG, start: 'orbit' }, items: [], disk: true, show: 'eye' },
   rosette: { title: 'An orbit that turns', eye: { r: 34, lift: 50 * DEG, start: 'held' }, items: [thrown(7.5, 90, 0.4555)], disk: false, show: 'space' },

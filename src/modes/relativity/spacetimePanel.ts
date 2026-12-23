@@ -3,6 +3,7 @@ import { betaOf, boost } from '../../physics/relativity/lorentz';
 import { fmt } from '../../physics/core/format';
 import { h } from '../../ui/dom';
 import { FLASH_COLORS, HOME_COLOR, LIGHT_COLOR, PILOT_COLOR } from './colors';
+import { SAME } from './sim/flightModel';
 import type { FlightSim } from './sim/flightSim';
 
 export type Frame = 'home' | 'pilot';
@@ -32,6 +33,8 @@ export class SpacetimePanel {
   /** Middle of the picture and half its side, metres, in the drawn frame. */
   private mid: Point = [0, 0];
   private half = 60;
+  /** The flashes are too long ago to be in the picture. */
+  private lost = false;
   private readonly off: (() => void)[] = [];
 
   constructor(overlay: HTMLElement, private readonly sim: FlightSim, private readonly events: PanelEvents) {
@@ -156,8 +159,8 @@ export class SpacetimePanel {
       g.fillStyle = color;
       g.fillText(s, ...p);
     };
-    // the grid of the home frame, 20 m and 20 m of light time
-    const cell = this.half > 90 ? 40 : 20;
+    // the grid of the home frame: as many metres across as of light time
+    const cell = this.half > 200 ? 100 : this.half > 90 ? 40 : 20;
     const far = 2.2 * this.half * (frame === 'home' ? 1 : sim.gamma() * (1 + Math.abs(b)));
     const lines = Math.min(60, Math.ceil(far / cell));
     const x0 = Math.round(now[0] / cell);
@@ -225,11 +228,12 @@ export class SpacetimePanel {
     text(frame === 'home' ? 'x' : "x'", [SIDE - 6, SIDE - 6], '#9aa7b8', 'right');
     text(frame === 'home' ? 'c·t' : "c·t'", [6, 13], '#9aa7b8');
     text(`${cell} m per square`, [6, SIDE - 6], '#9aa7b8');
+    if (flashes && this.lost) text('the flashes are long ago · T: flash again', [SIDE / 2, SIDE - 24], '#e8edf4', 'center');
     this.title.textContent = frame === 'home' ? 'Spacetime · home frame' : 'Spacetime · your frame';
     const gap = sim.flashGap();
     const html = `<span>${fmt(Math.abs(sim.along()), 4)} c</span><span>γ ${fmt(sim.gamma(), 3)}</span>` + (gap === null
       ? `<span>you ${sim.pilot.tau.toFixed(1)} s</span><span>home ${sim.pilot.t.toFixed(1)} s</span>`
-      : `<span>A → B: ${fmt(gap, 3)} s for you</span>`);
+      : `<span>A → B: ${Math.abs(gap) < SAME ? '0' : fmt(gap, 3)} s for you</span>`);
     if (this.read.innerHTML !== html) this.read.innerHTML = html;
   }
 
@@ -237,9 +241,15 @@ export class SpacetimePanel {
   private fit(here: Point): void {
     const { sim } = this;
     if (sim.flashes) {
-      this.half = Math.max(45, ...sim.flashes.map((f) => 1.3 * Math.max(Math.abs(f.x), Math.abs(sim.c * f.t))));
-      this.mid = this.frame === 'home' ? [0, 0.55 * this.half] : [here[0], here[1] + 0.3 * this.half];
-      if (this.frame === 'home' && here[1] > 1.4 * this.half) this.mid = [0, here[1] - 0.85 * this.half];
+      // the flashes, the pilot and the ring at the end of the arrow all stay in the picture, which covers more and more; at 6 times the start it moves on without the flashes
+      const at = sim.flashes.map((f) => this.show([f.x, sim.c * f.t]));
+      const base = Math.max(45, ...sim.flashes.map((f) => 1.3 * Math.max(Math.abs(f.x), Math.abs(sim.c * f.t))));
+      const [xs, ws] = [0, 1].map((k) => [...at.map((p) => p[k]!), here[k]!]) as [number[], number[]];
+      const [left, right, low, high] = [Math.min(...xs), Math.max(...xs), Math.min(...ws), Math.max(...ws)];
+      const need = Math.max((right - left) / 1.7, (high - low) / 1.7, (here[1] - low) / 1.2);
+      this.half = Math.min(6 * base, Math.max(base, need));
+      this.lost = need > this.half;
+      this.mid = this.lost ? here : [(left + right) / 2, Math.max(low + 0.85 * this.half, here[1] - 0.35 * this.half)];
       return;
     }
     if (sim.course.beacon !== null && this.frame === 'home') {

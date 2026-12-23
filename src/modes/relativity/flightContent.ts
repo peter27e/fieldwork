@@ -99,6 +99,6 @@ export const FLIGHT_PRESET_TEXT: Record<string, string> = {
 };
 
 export const FLIGHT_CHALLENGE_HINT: Record<string, string> = {
-  twin: 'Time at home runs ahead only while you are fast. Push with W until half way, then S until you are past the gate and on the way back. Turn the thrust up if you need more. X brakes to rest.',
+  twin: 'Time at home runs ahead only while you are fast. Hold W until half way (50 m), then S: you turn round just behind the gate. Half way back, hold W again to stop at home, or press X. The line below counts the metres.',
   sameMoment: 'In the diagram, everything at the same moment for you lies on a line parallel to your red "now" axis. Tilt it until one line passes through both flashes. That works at β = c·Δt/Δx.',
 };

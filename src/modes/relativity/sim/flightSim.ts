@@ -4,7 +4,7 @@ import { addScaled, dot, norm, scale, sub, type Vec3 } from '../../../physics/co
 import { addVelocities, betaOf, boost, celerity, doppler, gammaOf, measuredAt, retardedTime, seenAt, simultaneousFrame, type SpacetimeEvent } from '../../../physics/relativity/lorentz';
 import { thrustStep, type Pilot } from '../../../physics/relativity/pilot';
 import {
-  COURSES, FLIGHT_CHALLENGES, FLIGHT_DT, HOME_RANGE, HOME_SPEED, MAX_BETA, MAX_C, MAX_GAMMA, MAX_THRUST, MIN_C, SAME_MOMENT, SLOW_C, TWIN_GAIN, type Body, type Course, type Flash,
+  COURSES, FLIGHT_CHALLENGES, FLIGHT_DT, HOME_RANGE, HOME_SPEED, MAX_BETA, MAX_C, MAX_GAMMA, MAX_THRUST, MIN_C, SAME, SAME_MOMENT, SLOW_C, TWIN_GAIN, type Body, type Course, type Flash,
 } from './flightModel';
 
 /** Local unit: metre. The course has no end; the size only says how far it can be seen. */
@@ -76,6 +76,8 @@ export class FlightSim {
   private tauStart = 0;
   private roughness = 0;
   private jumped = false;
+  /** Motions (γβ) that a slow light has cut, with the speed before, m/s. Not saved: it only helps while the slider is moved. */
+  private cut: { u: Vec3; v: Vec3 }[] = [];
   private turned = false;
 
   constructor(readonly region: Region, private readonly events: { passed(id: string): void } = { passed: () => {} }) {
@@ -187,18 +189,22 @@ export class FlightSim {
   }
 
   // ------------------------------------------------------------------ what the player does
-  /** Another speed of light. The speed in m/s stays, if it is still below c. */
+  /** Another speed of light. The speed in m/s stays, if it is still below c; if not, it comes back once light is fast enough again. */
   setC(c: number): void {
     if (!Number.isFinite(c)) return;
     const next = Math.min(MAX_C, Math.max(MIN_C, c));
     if (next === this.c) return;
+    const cut: typeof this.cut = [];
     const keep = (u: Vec3): Vec3 => {
-      const b = scale(betaOf(u), this.c / next);
-      const size = norm(b);
-      return celerity(size > MAX_BETA ? scale(b, MAX_BETA / size) : b);
+      const v = this.cut.find((s) => s.u.every((x, i) => x === u[i]))?.v ?? scale(betaOf(u), this.c);
+      const size = norm(v) / next;
+      const now = celerity(scale(v, (size > MAX_BETA ? MAX_BETA / size : 1) / next));
+      if (size > MAX_BETA) cut.push({ u: now, v });
+      return now;
     };
     this.pilot.u = keep(this.pilot.u);
     if (this.target) this.target = keep(this.target);
+    this.cut = cut;
     this.c = next;
     this.jumped = true;
     this.changed();
@@ -364,7 +370,7 @@ export class FlightSim {
       const text = `You ${s(this.pilot.tau)} · twin ${s(this.pilot.t)} · younger by ${s(gain)} of ${TWIN_GAIN} s`;
       if (this.c !== SLOW_C) return { met: false, text: `${text} · light must be at ${SLOW_C} m/s` };
       if (this.jumped) return { met: false, text: `${text} · speed or light was changed by hand: press R` };
-      if (!this.turned) return { met: false, text: `${text} · fly to the blue gate` };
+      if (!this.turned) return { met: false, text: `${text} · ${fmt(COURSES.twins!.beacon! - this.pilot.x[0], 3)} m to the blue gate` };
       const home = Math.abs(this.pilot.x[0]) <= HOME_RANGE;
       if (!home) return { met: false, text: `${text} · ${fmt(Math.abs(this.pilot.x[0]), 3)} m from home` };
       if (norm(this.beta()) > HOME_SPEED) return { met: false, text: `${text} · home: now stop (X)` };
@@ -372,7 +378,7 @@ export class FlightSim {
     }
     if (this.challenge === 'sameMoment') {
       const gap = this.flashGap()!;
-      const text = `For you B flashes ${s(Math.abs(gap))} ${gap >= 0 ? 'after' : 'before'} A`;
+      const text = Math.abs(gap) < SAME ? 'For you both flash at the same moment' : `For you B flashes ${s(Math.abs(gap))} ${gap >= 0 ? 'after' : 'before'} A`;
       if (this.engineOn()) return { met: false, text: `${text} · engine on` };
       return { met: Math.abs(gap) <= SAME_MOMENT, text };
     }

@@ -81,3 +81,28 @@ test('the bar and formula keep clear with the rail hidden and survive collapsing
     .poll(async () => { const b = await boxes(page); return overlap(b.formula, b.bar) || overlap(b.bar, b.column); }, { timeout: 2000 })
     .toBe(false);
 });
+
+for (const scene of ['relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
+  test(`${scene}: in a small window the top bar stays inside, and no panel on the left covers another`, async ({ page }) => {
+    await open(page, `#/${scene}`);
+    await waitState(page, 'mode');
+    for (const [width, height] of [[1100, 700], [1280, 720], [1366, 768], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() => page.evaluate(() => {
+          const seen = (e: Element): DOMRect | null => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+          const bad: string[] = [];
+          for (const e of document.querySelectorAll('.topbar button, .topbar select')) {
+            const r = seen(e);
+            if (r && (r.left < 0 || r.right > innerWidth || r.bottom > 50)) bad.push(`outside: ${e.textContent || e.getAttribute('title')}`);
+          }
+          const panels = ['.guide', '.formula', '.spacetime', '.timebar', '.side-column'].flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => (seen(e) ? [[s, seen(e)!] as const] : [])));
+          panels.forEach(([a, p], i) => panels.slice(i + 1).forEach(([b, q]) => {
+            if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(`${a} on ${b}`);
+          }));
+          return bad.join(', ');
+        }), { message: `${width} × ${height}`, timeout: 3000 })
+        .toBe('');
+    }
+  });
+}

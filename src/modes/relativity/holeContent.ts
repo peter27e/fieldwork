@@ -99,7 +99,7 @@ export const HOLE_PRESET_TEXT: Record<string, string> = {
   fall: 'Engine off: fall through the horizon and look back at the sky.',
   orbit: 'Once around at r = 10. Half the speed of light is not needed: 35 % is enough.',
   clocks: 'Three clocks held at different heights. Each is seen running at its own rate.',
-  drop: 'Two clocks, one held, one let go. The falling one seems to freeze.',
+  drop: 'Two clocks, one held, one let go. The falling one seems to freeze while it goes dark.',
   light: 'Parallel light from the left. Some of it goes around, some never comes out.',
   rosette: 'An orbit that does not close, as Newton’s would. Mercury does this too, much more slowly.',
 };

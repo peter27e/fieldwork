@@ -42,6 +42,9 @@ const iconBtn = (icon: string, title: string, onclick: () => void): HTMLButtonEl
 const formatSpeed = (s: number): string => (s >= 1 ? `×${s}` : `×1/${Math.round(1 / s)}`);
 
 /** All shared panels for an active mode. Rebuilt on attach; refreshed by tick(). */
+/** Size of the formulas (`.ftex` in styles.css). */
+const FORMULA_PX = 15;
+
 export class ModeUI {
   readonly root: HTMLElement;
   private mode: Mode | null = null;
@@ -205,10 +208,13 @@ export class ModeUI {
     quality.value = this.host.quality();
     quality.onchange = () => this.host.setQuality(quality.value as QualityPreset);
     this.fpsEl.title = 'Frames per second (smoothed) · render resolution scale when auto quality lowered it';
-    this.probeBtn = iconBtn(ICONS.probe, 'Probe read-out (P)', () => this.toggleProbe());
-    this.formulaBtn = iconBtn(ICONS.sigma, 'Formula panel (F)', () => this.toggleFormula());
-    this.infoBtn = iconBtn(ICONS.info, 'Explanation (I)', () => this.toggleInfo());
-    this.guideBtn = iconBtn(ICONS.guide, 'How to use (G)', () => this.toggleGuide());
+    // a key that the scene uses for something else is not named here
+    const taken = new Set(this.ownKeys().flatMap(([k]) => k.split(' ')));
+    const tip = (text: string, key: string): string => (taken.has(key) ? text : `${text} (${key})`);
+    this.probeBtn = iconBtn(ICONS.probe, tip('Probe read-out', 'P'), () => this.toggleProbe());
+    this.formulaBtn = iconBtn(ICONS.sigma, tip('Formula panel', 'F'), () => this.toggleFormula());
+    this.infoBtn = iconBtn(ICONS.info, tip('Explanation', 'I'), () => this.toggleInfo());
+    this.guideBtn = iconBtn(ICONS.guide, tip('How to use', 'G'), () => this.toggleGuide());
     this.guideBtn.classList.toggle('on', this.showGuide);
     this.probeBtn.classList.toggle('on', this.probeOn);
     this.formulaBtn.classList.toggle('on', this.showFormula);
@@ -223,7 +229,7 @@ export class ModeUI {
         {},
         this.undoBtn,
         this.redoBtn,
-        iconBtn(ICONS.link, 'Copy share link: the setup, from the beginning (L)', () => this.host.share()),
+        iconBtn(ICONS.link, tip('Copy share link: the setup, from the beginning', 'L'), () => this.host.share()),
         iconBtn(ICONS.save, 'Save to a file, exactly as it is now (⌘S)', () => this.host.save()),
         iconBtn(ICONS.load, 'Load a file (⌘O)', () => this.host.load()),
       ),
@@ -631,8 +637,19 @@ export class ModeUI {
       if (!force && this.lastTex.get(f.id) === src) continue;
       this.lastTex.set(f.id, src);
       const el = this.formulaBody.querySelector(`[data-formula="${f.id}"]`) as HTMLElement | null;
-      if (el) renderTex(el, src, true);
+      if (el) {
+        renderTex(el, src, true);
+        this.fitFormula(el);
+      }
     }
+  }
+
+  /** A formula that is wider than the panel is set smaller, down to 60 %; past that it scrolls. */
+  private fitFormula(el: HTMLElement): void {
+    el.style.fontSize = '';
+    const [have, need] = [el.clientWidth, el.scrollWidth];
+    // in steps, so that a number that changes does not change the size all the time
+    if (have > 0 && need > have + 1) el.style.fontSize = `${(FORMULA_PX * Math.max(12, Math.floor((20 * have) / need))) / 20}px`;
   }
 
   // ------------------------------------------------------------------ info
@@ -798,7 +815,10 @@ export class ModeUI {
     if (this.showFormula) {
       const room = end - bw - GAP - FORMULA_LEFT;
       const max = `${Math.round(Math.max(360, Math.min(600, room)))}px`;
-      if (this.formula.style.maxWidth !== max) this.formula.style.maxWidth = max;
+      if (this.formula.style.maxWidth !== max) {
+        this.formula.style.maxWidth = max;
+        for (const el of this.formulaBody.querySelectorAll<HTMLElement>('.ftex')) this.fitFormula(el);
+      }
       const f = this.formula.getBoundingClientRect();
       formulaRight = f.right;
     }
@@ -811,6 +831,16 @@ export class ModeUI {
     const bottom = this.stacked ? `${12 + this.timebar.offsetHeight + 8}px` : '';
     if (this.timebar.style.left !== pos) this.timebar.style.left = pos;
     if (this.formula.style.bottom !== bottom) this.formula.style.bottom = bottom;
+    if (this.showFormula) {
+      // what stands above it on the left keeps its room: a panel of the scene as high as it is, a card at least CARD
+      const CARD = 230;
+      const above = [...document.querySelectorAll('#scene-overlay > .panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.left < formulaRight);
+      const card = this.showGuide || this.showInfo ? 52 + CARD : 52;
+      const top = Math.max(card, ...above.map((r) => r.bottom + 8));
+      const head = this.formula.offsetHeight - this.formulaBody.offsetHeight;
+      const height = `${Math.round(Math.max(90, window.innerHeight - parseFloat(bottom || '12') - top - head))}px`;
+      if (this.formulaBody.style.maxHeight !== height) this.formulaBody.style.maxHeight = height;
+    }
   }
 
   private layoutInfo(): void {
@@ -907,6 +937,12 @@ export class ModeUI {
 
   // ------------------------------------------------------------------ shortcuts
   private shortcutsEl: HTMLElement | null = null;
+  /** Keys that belong to the open scene: [keys, what they do]. */
+  private ownKeys(): [string, string][] {
+    const tools = this.mode?.tools?.() ?? [];
+    return [...tools.flatMap((t): [string, string][] => [...t.label.matchAll(/^(.*) \((\w)\)$/g)].map((m) => [m[2]!, m[1]!])), ...(this.mode?.shortcuts?.() ?? [])];
+  }
+
   toggleShortcuts(force?: boolean): void {
     const show = force ?? !this.shortcutsEl;
     if (!show) {
@@ -917,7 +953,7 @@ export class ModeUI {
     if (this.shortcutsEl) return;
     // the scene's own keys first; what they take over does not work here
     const tools = this.mode?.tools?.() ?? [];
-    const own = [...tools.flatMap((t): [string, string][] => [...t.label.matchAll(/^(.*) \((\w)\)$/g)].map((m) => [m[2]!, m[1]!])), ...(this.mode?.shortcuts?.() ?? [])];
+    const own = this.ownKeys();
     const taken = new Set(own.flatMap(([k]) => k.split(' ')));
     const all: [string, string][] = [
       ['Space', 'Pause / play'],

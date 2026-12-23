@@ -200,7 +200,23 @@ describe('flight: what the player sets', () => {
     expect(sim.engineOn()).toBe(false);
   });
 
-  it('setC keeps the speed in m/s if it is below the new c, and limits it otherwise', () => {
+  it('a speed that a slow light has cut comes back with the faster light, unless it was changed in between', () => {
+    const { sim } = make();
+    sim.setC(20);
+    sim.jump(0.7); // 14 m/s
+    for (const c of [16, 11, 6, 5]) sim.setC(c);
+    expect(sim.speed()).toBeLessThan(5);
+    seconds(sim, 0.5); // coasting changes nothing
+    sim.setC(20);
+    expect(sim.speed()).toBeCloseTo(14, 9); // rounding of a few numbers near 14
+    sim.setC(5);
+    push(sim, [-1, 0, 0], 0.2);
+    const slow = sim.speed();
+    sim.setC(20);
+    expect(sim.speed()).toBeCloseTo(slow, 9);
+  });
+
+  it('setC keeps the speed in m/s if it is below the new c; a slower c cuts it, and it comes back with a faster one', () => {
     const { sim } = make();
     sim.jump(0.5); // 10 m/s
     sim.setC(40);
@@ -213,7 +229,7 @@ describe('flight: what the player sets', () => {
     expect(sim.c).toBe(MIN_C);
     sim.setC(1e12);
     expect(sim.c).toBe(MAX_C);
-    close(sim.speed(), MAX_BETA * MIN_C, 32 * EPS);
+    close(sim.speed(), 10, 32 * EPS);
   });
 
   it('thrust stays between 0 and the largest; NaN and infinity change nothing', () => {

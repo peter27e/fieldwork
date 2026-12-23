@@ -158,6 +158,12 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - New test `relativity-controls.spec.ts`: every slider, switch and choice of the three scenes, read from the panel, changes the picture (36 controls; the mass of the hole only the readings, as the scene says). It found:
   "Brightness shift" of the black hole did almost nothing, because the disk was drawn with luminance^0.2 (now ^0.8 with a soft upper end: the side that comes towards you is clearly brighter); and after Undo of a new
   speed or direction the star or clock was no longer selected, and a clock got a new number.
+- Try-out as a new user (Sonnet agent, changed nothing), every finding checked and fixed in the main session. Shared by all modes: numbers under a root in the formulas can be dragged; a slider without steps stops at round
+  numbers (r = 3 exactly, with the mouse); Home and End work on a slider instead of leaving the scene; a button's tip names a key only if the scene does not use it; the same message is not stacked, three at most; the panels
+  fit in windows down to 1100 × 700. Flight: γ formula with a negative speed and with enough digits near c; the diagram keeps flashes, you and the arrow in view; a speed cut by a slow light comes back with a faster one;
+  the twin challenge counts the metres to the gate; near houses are drawn from smaller pieces (2.9 ms per frame, as before); the train comes sooner. Hole: "you" on the curved map too; the photon challenge no longer shows
+  its answer; "A clock falls" shows both clocks. Masses: degrees with a power of ten no longer break the formula; the ring counts once the view stands still for 0.7 s; "Merged" belongs to what is there. A line in the
+  picture says why it is black (flying away from the light, or only the hole in view). Tests for these in `flightSim`, `massesSim`, `slider`, `layout.spec`, `relativity.spec`.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

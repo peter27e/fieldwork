@@ -318,6 +318,19 @@ describe('masses: the lens', () => {
 });
 
 describe('masses: numbers after Undo', () => {
+  it('the count of merged bodies belongs to what is there', () => {
+    const { sim } = make('crowd');
+    for (let i = 0; i < 40000 && sim.merged < 2; i++) sim.step();
+    expect(sim.merged).toBe(2);
+    const old = sim.serialize();
+    sim.deserialize(old); // nothing changes
+    expect(sim.merged).toBe(2);
+    sim.clear();
+    expect(sim.merged).toBe(0);
+    sim.deserialize(old); // they come back one by one
+    expect(sim.merged).toBe(0);
+  });
+
   it('says which body has which number now', () => {
     const { sim } = make('pair');
     sim.remove(1);
@@ -449,6 +462,18 @@ describe('masses: the ring challenge', () => {
       expect(passed, name).toEqual([]);
     }
   });
+  it('counts only once the view holds still', () => {
+    const { sim, passed } = start();
+    sim.eye = onLine(sim, 12);
+    sim.still = false;
+    sim.judge();
+    expect(passed).toEqual([]);
+    expect(sim.status()).toMatchObject({ met: false, text: expect.stringContaining('hold still') });
+    sim.still = true;
+    sim.judge();
+    expect(passed).toEqual(['ring']);
+  });
+
   it('is refused with a slower light, and says why', () => {
     const { sim, passed } = start();
     sim.eye = onLine(sim, 12);

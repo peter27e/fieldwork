@@ -12,7 +12,7 @@ import { FatLines } from '../../render/lines';
 import { localRay, placeRoot } from '../../render/regionRoot';
 import { BODY_COLOR, CLOCK_COLOR, HORIZON_COLOR, ISCO_COLOR, LIGHT_COLOR, PHOTON_COLOR, PILOT_COLOR, RULE_COLOR } from './colors';
 import { fmtDuration } from './quantities';
-import { DISK_INNER, DISK_OUTER, inPlane, MIN_R, type ItemSpec } from './sim/holeModel';
+import { DISK_INNER, DISK_OUTER, EYE_PHI, inPlane, MIN_R, type ItemSpec } from './sim/holeModel';
 import { PAST, type HoleSim, type Item } from './sim/holeSim';
 
 export interface MapDisplay {
@@ -22,6 +22,8 @@ export interface MapDisplay {
   /** Something about to be put there. */
   ghost: ItemSpec | null;
   hot: number | null;
+  /** Without the circle of light: a challenge asks for it. */
+  secret: boolean;
 }
 
 /** Radius up to which the surface is drawn; its height is 0 at SHORE. */
@@ -98,7 +100,7 @@ export class HoleMap {
     return [x[0], this.heightAt(norm(x)) + 0.03, x[2]];
   }
 
-  private build(): void {
+  private build(secret: boolean): void {
     const lines = new Segments();
     const dim = linear(RULE_COLOR).map((c) => 0.55 * c);
     for (const r of RINGS) lines.circle(r, this.heightAt(r), dim);
@@ -114,7 +116,7 @@ export class HoleMap {
     this.surface.set(lines.at, lines.color);
     const marks = new Segments();
     marks.circle(HORIZON, this.heightAt(HORIZON) + 0.02, linear(HORIZON_COLOR));
-    marks.circle(PHOTON_SPHERE, this.heightAt(PHOTON_SPHERE) + 0.02, linear(PHOTON_COLOR));
+    if (!secret) marks.circle(PHOTON_SPHERE, this.heightAt(PHOTON_SPHERE) + 0.02, linear(PHOTON_COLOR));
     marks.circle(ISCO, this.heightAt(ISCO) + 0.02, linear(ISCO_COLOR));
     this.marks.set(marks.at, marks.color);
     this.hole.position.y = this.heightAt(HORIZON);
@@ -129,9 +131,10 @@ export class HoleMap {
 
   sync(sim: HoleSim, d: MapDisplay): void {
     this.curved = d.curved;
-    if (this.built !== String(d.curved)) {
-      this.build();
-      this.built = String(d.curved);
+    const built = `${d.curved} ${d.secret}`;
+    if (this.built !== built) {
+      this.build(d.secret);
+      this.built = built;
     }
     this.disk.visible = sim.disk;
     const state = JSON.stringify([sim.stepIndex, sim.revision, d]);
@@ -178,12 +181,13 @@ export class HoleMap {
       const tip = this.arrow(arrows, d.ghost, color);
       if (d.ghost.kind === 'body') label('ghost', tip, d.ghost.speed > 0 ? `${d.ghost.speed.toFixed(3)} c` : 'from rest', -14);
     }
-    if (!d.curved) {
-      const x = sim.body.x;
-      heads.push(...x);
-      headColors.push(...linear(PILOT_COLOR));
-      label('you', x, 'you', 18);
-    }
+    // flat: where you are. The curved surface has no place above it: there, the point of the disk's plane at your distance
+    const flat = Math.hypot(sim.body.x[0], sim.body.x[2]);
+    const [east, south] = flat > 1e-6 * norm(sim.body.x) ? [sim.body.x[0] / flat, sim.body.x[2] / flat] : [Math.cos(EYE_PHI), -Math.sin(EYE_PHI)];
+    const you = d.curved ? this.lift([norm(sim.body.x) * east, 0, norm(sim.body.x) * south]) : sim.body.x;
+    heads.push(...you);
+    headColors.push(...linear(PILOT_COLOR));
+    label('you', you, 'you', 18);
     label('horizon', [0, this.heightAt(HORIZON), -HORIZON], 'horizon', -8);
     this.trails.set(trails.at, trails.color);
     this.arrows.set(arrows.at, arrows.color);

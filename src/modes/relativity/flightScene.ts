@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { fmt } from '../../physics/core/format';
-import type { Vec3 } from '../../physics/core/vec3';
+import { dot, type Vec3 } from '../../physics/core/vec3';
+import { gammaOf, warpBeta } from '../../physics/relativity/lorentz';
 import { C_SI } from '../../physics/relativity/units';
 import type {
   ChallengeSpec, ChallengeStatus, Diagnostic, FormulaSpec, GuideStep, InfoContent, LegendSpec, ModeContext, PaletteItem, ParamGroup, PresetSpec, ProbeReading, TimeInfo, ToolSpec,
@@ -17,10 +18,15 @@ import {
 } from './sim/flightModel';
 import { FLIGHT_REGION, FlightSim } from './sim/flightSim';
 import { SpacetimePanel, type Frame } from './spacetimePanel';
+import { ViewNote } from './viewNote';
 
 const OPENING = 'warp';
 const FOV = 62;
 const PUSH_KEYS = 'wasdeq';
+/** Light with less than this part of its frequency is hardly seen: the glow of 5000 K then looks like 1250 K. */
+const TOO_RED = 0.25;
+/** Digits that show how far from 1 a speed is. */
+const speedDigits = (beta: number): number => Math.max(3, Math.min(9, 1 + Math.ceil(-Math.log10(Math.max(1e-9, 1 - Math.abs(beta))))));
 
 const NORMAL: FlightDisplay = { view: 'seen', warpScale: 1, colour: true, brightness: true, clocks: true };
 
@@ -32,6 +38,7 @@ export class FlightScene implements ModeScene {
   private readonly look: LookControls;
   private readonly view: FlightView;
   private readonly panel: SpacetimePanel;
+  private readonly note: ViewNote;
   private readonly keys = new Set<string>();
   private readonly off: (() => void)[] = [];
   private display: FlightDisplay = { ...NORMAL };
@@ -45,6 +52,7 @@ export class FlightScene implements ModeScene {
     this.look = new LookControls(this.ctx, { yaw: 0, pitch: 0, fov: FOV });
     this.view = new FlightView({ overlay: this.ctx.overlay });
     this.scene.add(this.view.root);
+    this.note = new ViewNote(this.ctx.overlay);
     this.panel = new SpacetimePanel(this.ctx.overlay, this.sim, {
       speed: (b) => this.sim.jump(b),
       flash: (i, t, x) => {
@@ -72,6 +80,7 @@ export class FlightScene implements ModeScene {
   dispose(): void {
     for (const f of this.off) f();
     this.panel.dispose();
+    this.note.dispose();
     this.look.dispose();
     this.view.dispose();
   }
@@ -121,8 +130,18 @@ export class FlightScene implements ModeScene {
     this.panel.visible = this.diagram.on;
     if (this.diagram.on) this.panel.draw(this.diagram.frame);
     this.view.updateLabels(this.look.camera);
+    this.note.set(this.dark());
     this.drawn = sim.revision;
     this.ctx.post.render(this.scene, this.look.camera);
+  }
+
+  /** Why the picture is dark where you look: light from behind a fast ship arrives as infrared. */
+  private dark(): string | null {
+    const { sim, display } = this;
+    if (display.view !== 'seen' || !display.brightness) return null;
+    const beta = warpBeta(sim.beta(), display.warpScale);
+    const D = 1 / (gammaOf(beta) * (1 - dot(beta, this.look.forward())));
+    return D < TOO_RED ? `You fly away from what is there. Its light reaches you with ${(100 * D).toFixed(0)} % of its frequency: infrared, too dim to see. Turn around.` : null;
   }
 
   resize(width: number, height: number): void {
@@ -169,7 +188,7 @@ export class FlightScene implements ModeScene {
   private setView(v: FlightDisplay['view']): void {
     this.display.view = v;
     this.ctx.did('view');
-    this.ctx.toast(v === 'seen' ? 'Seen: what your eyes get, with the light on its way' : 'Measured: where everything is at this moment for you');
+    this.ctx.toast(v === 'seen' ? 'Seen: what your eyes get, with the light on its way' : 'Measured: where everything is at this moment for you', 'view');
     this.bump();
   }
 
@@ -215,7 +234,7 @@ export class FlightScene implements ModeScene {
         id: 'flight', title: 'Flight',
         note: 'W A S D and E Q push. The speed slider changes your speed at once.',
         params: [
-          { id: 'beta', label: 'Speed', symbol: '\\beta', unit: 'c', min: -0.99, max: 0.99, step: 0.001, digits: 3, get: () => sim.along(), set: (v) => sim.jump(v) },
+          { id: 'beta', label: 'Speed', symbol: '\\beta', unit: 'c', min: -0.99, max: 0.99, step: 0.001, digits: speedDigits, get: () => sim.along(), set: (v) => sim.jump(v) },
           { id: 'thrust', label: 'Thrust', symbol: 'a', unit: 'm/s²', min: 0, max: MAX_THRUST, step: 0.5, digits: 3, get: () => sim.thrust, set: (v) => sim.setThrust(v), hint: 'What you feel in the seat. 9.81 is your weight on Earth.' },
         ],
         actions: [
@@ -260,10 +279,15 @@ export class FlightScene implements ModeScene {
   formulas(): FormulaSpec[] {
     const { sim } = this;
     const terms = FLIGHT_TERMS;
+    const beta = (): string => {
+      const b = sim.along();
+      const tex = String.raw`\htmlData{param=beta}{${texNum(b, speedDigits(b))}}`;
+      return b < 0 ? `(${tex})` : tex;
+    };
     return [
       {
         id: 'gamma', title: 'How much your clock differs', terms,
-        tex: () => String.raw`\htmlData{term=gamma}{\gamma} = \frac{1}{\sqrt{1-\htmlData{param=beta}{${texNum(sim.along())}}^2}} \approx ${texNum(sim.gamma(), 4)},\qquad \mathrm d\htmlData{term=home}{t} = \htmlData{term=gamma}{\gamma}\,\mathrm d\htmlData{term=own}{\tau}`,
+        tex: () => String.raw`\htmlData{term=gamma}{\gamma} = \frac{1}{\sqrt{1-${beta()}^2}} \approx ${texNum(sim.gamma(), 4)},\qquad \mathrm d\htmlData{term=home}{t} = \htmlData{term=gamma}{\gamma}\,\mathrm d\htmlData{term=own}{\tau}`,
       },
       {
         id: 'see', title: 'Direction and colour of what you see', terms,

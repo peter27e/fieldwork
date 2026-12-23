@@ -19,6 +19,8 @@ import { parseRoute, routeHash, encodeState, decodeState } from './router';
 
 type AppState = 'home' | 'flying-in' | 'mode' | 'flying-out';
 
+/** More messages at once than this cover the scene; the oldest goes. */
+const MAX_TOASTS = 3;
 const hasScene = (mode: Mode, id: string): boolean => mode.scenes.some((s) => s.id === id);
 
 /** Owns the renderer, the loop, the active mode and the transitions between modes and home. */
@@ -233,7 +235,7 @@ export class App {
       quality: this.quality.state,
       overlay: this.overlay,
       commit: (label) => this.commit(label),
-      toast: (m) => this.toast(m),
+      toast: (m, kind) => this.toast(m, kind),
       did: (a) => this.ui.did(a),
       backwards: () => this.clock.reverse.peek(),
       uiBusy: () => this.uiBusy,
@@ -505,9 +507,12 @@ export class App {
     input.click();
   }
 
-  toast(message: string): void {
-    const t = h('div.toast.panel', {}, message);
+  toast(message: string, kind = message): void {
+    const t = h('div.toast.panel', { 'data-kind': kind }, message);
+    const others = [...this.toastHost.children] as HTMLElement[];
+    for (const o of others) if (o.dataset.kind === kind) o.remove();
     this.toastHost.append(t);
+    while (this.toastHost.children.length > MAX_TOASTS) this.toastHost.firstElementChild!.remove();
     // long enough to read it: about 18 characters a second, after a moment to notice it
     setTimeout(() => t.remove(), Math.min(7000, Math.max(2600, 1000 + 55 * message.length)));
   }

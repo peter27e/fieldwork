@@ -43,7 +43,7 @@ const cube = (n: number): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1,
 
 /** Two posts and a beam in a unit box: x along the course, z across. */
 function archGeometry(): THREE.BufferGeometry {
-  const part = (sy: number, sz: number, y: number, z: number, ny: number, nz: number): THREE.BufferGeometry => new THREE.BoxGeometry(1, sy, sz, 1, ny, nz).translate(0, y, z);
+  const part = (sy: number, sz: number, y: number, z: number, ny: number, nz: number): THREE.BufferGeometry => new THREE.BoxGeometry(1, sy, sz, 3, ny, nz).translate(0, y, z);
   const parts = [part(1, 0.05, 0.5, -0.475, 90, 1), part(1, 0.05, 0.5, 0.475, 90, 1), part(0.08, 0.9, 0.96, 0, 1, 130)];
   const position: number[] = [];
   const normal: number[] = [];
@@ -62,11 +62,20 @@ function archGeometry(): THREE.BufferGeometry {
   return out;
 }
 
-const GEOMETRY: Record<Body['kind'], () => THREE.BufferGeometry> = {
-  box: () => cube(16),
-  ball: () => new THREE.SphereGeometry(0.5, 48, 32),
+/**
+ * Straight edges bend, so a side needs many small pieces, most of all near the eye: a tower of 25 m that is 10 m away is cut every 0.4 m.
+ * Few bodies are near, so this costs no more than the same mesh for all.
+ */
+const GEOMETRY = {
+  box: () => cube(12),
+  boxNear: () => cube(60),
+  ball: () => new THREE.SphereGeometry(0.5, 32, 20),
+  ballNear: () => new THREE.SphereGeometry(0.5, 96, 64),
   arch: archGeometry,
 };
+type ShapeName = keyof typeof GEOMETRY;
+/** Up to this distance, metres, a body counts as near. */
+const NEAR = 32;
 
 /** All bodies of one shape. Their places are written every frame, relative to the eye. */
 class Shape {
@@ -77,7 +86,7 @@ class Shape {
   private look = new Float32Array(0);
   count = 0;
 
-  constructor(kind: Body['kind'], material: THREE.Material) {
+  constructor(kind: ShapeName, material: THREE.Material) {
     const g = GEOMETRY[kind]();
     this.geometry.setAttribute('position', g.getAttribute('position'));
     this.geometry.setAttribute('normal', g.getAttribute('normal'));
@@ -133,7 +142,7 @@ export class FlightView {
   readonly root = new THREE.Group();
   readonly warp = new Warp();
   private readonly table = blackbodyTexture();
-  private readonly shapes: Record<Body['kind'], Shape>;
+  private readonly shapes: Record<ShapeName, Shape>;
   private readonly bodyMaterial: THREE.NodeMaterial;
   private readonly floor: THREE.Mesh;
   private readonly sky: THREE.Mesh;
@@ -154,7 +163,7 @@ export class FlightView {
   constructor(host: { overlay: HTMLElement }) {
     this.labels = new LabelLayer(host.overlay);
     this.bodyMaterial = this.buildBodies();
-    this.shapes = { box: new Shape('box', this.bodyMaterial), ball: new Shape('ball', this.bodyMaterial), arch: new Shape('arch', this.bodyMaterial) };
+    this.shapes = Object.fromEntries((Object.keys(GEOMETRY) as ShapeName[]).map((k) => [k, new Shape(k, this.bodyMaterial)])) as Record<ShapeName, Shape>;
     this.floor = this.buildFloor();
     this.sky = this.buildSky();
     this.root.add(this.sky, this.floor, ...Object.values(this.shapes).map((s) => s.mesh));
@@ -309,7 +318,9 @@ export class FlightView {
       for (let i = first; i <= last; i++) {
         const dx = x[0] + i * period - eye[0];
         if (b.beta === 0 && Math.abs(dx) > reach + b.size[0]) continue;
-        this.shapes[b.kind].add([dx, x[1] - eye[1], x[2] - eye[2]], b, glow);
+        const at: Vec3 = [dx, x[1] - eye[1], x[2] - eye[2]];
+        const name = b.kind !== 'arch' && Math.hypot(...at) < NEAR ? (`${b.kind}Near` as const) : b.kind;
+        this.shapes[name].add(at, b, glow);
       }
     }
     for (const s of Object.values(this.shapes)) s.write();

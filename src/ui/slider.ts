@@ -21,8 +21,20 @@ export function parseTypedValue(text: string): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
+/** The number with the fewest digits between lo and hi. */
+export function roundest(lo: number, hi: number): number {
+  if (!(lo < hi)) return lo;
+  if (lo <= 0 && hi >= 0) return 0;
+  for (let e = Math.ceil(Math.log10(Math.max(Math.abs(lo), Math.abs(hi)))); ; e--) {
+    const step = 10 ** e;
+    const v = Math.round((lo + hi) / 2 / step) * step;
+    if (v >= lo && v <= hi) return Number(v.toPrecision(12));
+    for (const w of [Math.ceil(lo / step) * step, Math.floor(hi / step) * step]) if (w >= lo && w <= hi) return Number(w.toPrecision(12));
+  }
+}
+
 /**
- * A precise instrument slider: drag the track, use arrow keys (Shift = fine),
+ * A precise instrument slider: drag the track, use arrow keys (Shift = fine), Home and End,
  * or click the value to type it. Calls `commit` once per finished change (for undo).
  */
 export function createSlider(p: ParamSpec, commit: (label: string) => void): SliderHandle {
@@ -71,7 +83,7 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
     const base = !log && p.min < 0 && p.max > 0 ? toT(0) : 0;
     fill.style.left = `${Math.min(t, base) * 100}%`;
     fill.style.width = `${Math.abs(t - base) * 100}%`;
-    const text = fmt(v, p.digits ?? 3);
+    const text = fmt(v, typeof p.digits === 'function' ? p.digits(v) : (p.digits ?? 3));
     track.setAttribute('aria-valuenow', String(v));
     track.setAttribute('aria-valuetext', p.unit ? `${text} ${p.unit}` : text);
     if (!editing) val.textContent = text;
@@ -79,8 +91,9 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
 
   const setFromEvent = (e: PointerEvent): void => {
     const r = track.getBoundingClientRect();
-    const v = fromT((e.clientX - r.left) / r.width);
-    p.set(v);
+    const at = (px: number): number => fromT((e.clientX - r.left + px) / r.width);
+    // without a step: of all numbers this pixel stands for, the roundest, so that a value like 3 can be met with the mouse
+    p.set(p.step && !log ? at(0) : roundest(at(-0.5), at(0.5)));
     paint(p.get());
   };
 
@@ -103,9 +116,16 @@ export function createSlider(p: ParamSpec, commit: (label: string) => void): Sli
   track.addEventListener('pointercancel', end);
 
   track.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const end = { Home: p.min, End: p.max }[e.key];
+    if (end === undefined && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     e.stopPropagation();
+    if (end !== undefined) {
+      p.set(end);
+      paint(p.get());
+      commit(`Change ${p.label}`);
+      return;
+    }
     const dir = e.key === 'ArrowRight' ? 1 : -1;
     const frac = e.shiftKey ? 0.002 : 0.02;
     const cur = p.get();

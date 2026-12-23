@@ -45,6 +45,11 @@ interface Display {
 }
 const NORMAL: Display = { paths: true, rays: false, clocks: false, plane: true, rates: false, grid: false, bending: true };
 
+/** The ring counts once the view has stood still for this long. */
+const HOLD_MS = 700;
+/** What is only rounding is shown as 0. */
+const tidy = (x: number): number => (Math.abs(x) < 1e-12 ? 0 : x);
+
 /** Many masses on screen: they move, bend the light of each other and of the sky, and slow down clocks. */
 export class MassesScene extends SceneBase implements ModeScene {
   readonly sim: MassesSim;
@@ -59,6 +64,9 @@ export class MassesScene extends SceneBase implements ModeScene {
   private work: { at: Vec3; normal: Vec3 } = { at: [0, 0, 0], normal: [0, 1, 0] };
   private moving: { id: number; v: Vec3; moved: boolean } | null = null;
   private dirty = true;
+  /** The view as last drawn, and when it last moved. */
+  private seen = '';
+  private moved = 0;
   /** The preset or challenge this scene began with; it gives the first view. */
   private from = `preset:${OPENING}`;
 
@@ -125,6 +133,10 @@ export class MassesScene extends SceneBase implements ModeScene {
     const { position: p } = this.camera;
     const { center, worldPerUnit } = this.sim.region;
     this.sim.eye = [(p.x - center[0]) / worldPerUnit, (p.y - center[1]) / worldPerUnit, (p.z - center[2]) / worldPerUnit];
+    const seen = [...this.camera.matrixWorld.elements].map((x) => x.toFixed(4)).join();
+    const now = performance.now();
+    if (seen !== this.seen) [this.seen, this.moved] = [seen, now];
+    this.sim.still = now - this.moved > HOLD_MS;
     this.sim.judge();
     this.sky.sync(this.sim, this.display, this.camera);
     this.view.sync(this.sim, { ...this.display, selected: this.selected, hot: this.hot, ghost: this.ghost });
@@ -410,12 +422,12 @@ export class MassesScene extends SceneBase implements ModeScene {
         tex: () => {
           const l = sim.lens();
           const f = String.raw`\htmlData{term=angle}{\theta_\text{E}} = \sqrt{\frac{4\,G\,\htmlData{term=mass}{M}}{\htmlData{term=light}{c}^2}\cdot\frac{\htmlData{term=source}{D_\text{S}}-\htmlData{term=lens}{D_\text{L}}}{D_\text{L}\,D_\text{S}}}`;
-          return l ? String.raw`${f} \approx ${texNum(l.ring / DEG)}^\circ` : f;
+          return l ? String.raw`${f} \approx {${texNum(l.ring / DEG)}}^\circ` : f;
         },
       },
       {
         id: 'bend', title: 'Light that passes 1 AU beside one sun', terms,
-        tex: () => String.raw`\alpha = \frac{4\,G\,M}{c^2\,b} \approx ${texNum(((4 * GM_ONE) / sim.speedOfLight() ** 2) / DEG)}^\circ \quad\text{for } c = ${c()}`,
+        tex: () => String.raw`\alpha = \frac{4\,G\,M}{c^2\,b} \approx {${texNum(((4 * GM_ONE) / sim.speedOfLight() ** 2) / DEG)}}^\circ \quad\text{for } c = ${c()}`,
       },
       {
         id: 'rate', title: 'A clock near the masses', terms,
@@ -465,8 +477,8 @@ export class MassesScene extends SceneBase implements ModeScene {
     if (b) out.push({ id: 'clock', label: `Clock on ${NAME[kindOf(b.spec)].toLowerCase()} ${b.id}`, value: percent(sim.rateOf(sim.bodies.indexOf(b))), detail: `Against a clock far away. It shows ${b.tau.toFixed(4)} years since it was put there. Its own pull is not counted.` });
     out.push(
       { id: 'weak', label: 'Strength of gravity', value: fmt(weak, 2), drift: weak, limit: WEAK, driftKind: 'absolute', detail: `The largest |Φ|/c² or v²/c² here. What this scene leaves out is about the square of it: ${fmt(100 * weak * weak, 1)} %. Above ${WEAK} the picture is no longer a good one.` },
-      { id: 'energy', label: 'Energy', value: `${fmt(e.value * KMS ** 2)} suns·km²/s²`, drift: e.drift, limit: e.limit, driftKind: 'relative', detail: 'Kinetic and potential energy since the last change, against the size of both. The limit follows from the method: fourth order in the angle that the closest pair turns in one step, and more while two bodies overlap.' },
-      { id: 'momentum', label: 'Momentum, angular mom.', value: fmt(p.drift, 1), drift: p.drift, limit: p.limit, driftKind: 'relative', detail: 'The larger of the two changes. The method keeps both exactly, so only rounding is left.' },
+      { id: 'energy', label: 'Energy', value: `${fmt(tidy(e.value * KMS ** 2))} suns·km²/s²`, drift: e.drift, limit: e.limit, driftKind: 'relative', detail: 'Kinetic and potential energy since the last change, against the size of both. The limit follows from the method: fourth order in the angle that the closest pair turns in one step, and more while two bodies overlap.' },
+      { id: 'momentum', label: 'Momentum, angular mom.', value: fmt(tidy(p.drift), 1), drift: p.drift, limit: p.limit, driftKind: 'relative', detail: 'The larger of the two changes. The method keeps both exactly, so only rounding is left.' },
     );
     if (sim.merged > 0) out.push({ id: 'merged', label: 'Merged', value: String(sim.merged) });
     return out;

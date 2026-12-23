@@ -88,6 +88,8 @@ export class MassesSim {
   /** Where the light is seen from. Input, not saved here. */
   eye: Vec3 = [0, 0, 12];
   stepIndex = 0;
+  /** False while the player moves the view: a ring that only flies past does not count. */
+  still = true;
   /** How many have merged since the start. */
   merged = 0;
   /** Counts every change except the passing of time. */
@@ -271,6 +273,7 @@ export class MassesSim {
   clear(): void {
     this.bodies = [];
     this.lost = [];
+    this.merged = 0;
     this.restartChecks();
     this.revision++;
   }
@@ -426,7 +429,8 @@ export class MassesSim {
     if (!l) return { met: false, text: 'No star is in front of another one' };
     const text = `The star behind is ${deg(l.beside)} beside the line, the ring would be ${deg(l.ring)} wide`;
     if (l.ring < RING_CLEAR * l.disc) return { met: false, text: `${text} · hidden by the star in front: go further away` };
-    return { met: l.beside <= RING_WITHIN * l.ring, text };
+    if (l.beside > RING_WITHIN * l.ring) return { met: false, text };
+    return { met: this.still, text: this.still ? text : `${text} · there it is: hold still` };
   }
 
   /** Also when time stands still: here the player moves, not the stars. */
@@ -483,6 +487,7 @@ export class MassesSim {
     const others = found.flatMap((b, i) => (b ? [] : [i + 1]));
     if (others.length === old.length) old.map((b) => b.id).sort((a, b) => a - b).forEach((id, k) => number.set(id, others[k]!));
     this.renumbered = number;
+    this.merged = this.bodies.reduce((n, b) => n + b.swallowed.length, 0);
     this.restartChecks();
     this.revision++;
     return { ok: true };

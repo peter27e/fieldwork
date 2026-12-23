@@ -194,6 +194,7 @@ input:focus-visible {
 }
 
 .scene-tabs button {
+  white-space: nowrap;
   padding: 4px 10px;
   color: var(--dim);
   border-bottom: 1px solid transparent;
@@ -926,6 +927,10 @@ select.quality {
 }
 
 .formula .fbody {
+  /* max-height is set by layoutBottom(): what stands above keeps its room */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
   padding: 10px 14px 12px;
   display: flex;
   flex-direction: column;
@@ -944,7 +949,9 @@ select.quality {
 
 /* KaTeX ends every matrix, fraction and subscript with an invisible strut for its depth, which lies on
    top of the lower rows and would take their hover and drag. */
-.formula .vlist-r + .vlist-r {
+.formula .vlist-r + .vlist-r,
+/* and it draws the sign of a root over what stands under it */
+.formula .sqrt .vlist > span:has(> .hide-tail) {
   pointer-events: none;
 }
 
@@ -1312,6 +1319,22 @@ kbd {
   white-space: nowrap;
 }
 
+.view-note {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 340px;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--text);
+  text-shadow: 0 0 6px #000;
+  pointer-events: none;
+}
+
+#scene-overlay:has(~ #ui.collapsed) .view-note {
+  visibility: hidden;
+}
+
 /* beside the guide or the explanation, which share its place */
 #scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .spacetime {
   left: 380px;
@@ -1323,6 +1346,45 @@ kbd {
 
 #scene-overlay:has(~ #ui.collapsed) .spacetime {
   display: none !important;
+}
+
+/* narrow windows: the top bar moves closer together, so that its last buttons stay inside */
+@media (max-width: 1400px) {
+  .topbar {
+    gap: 8px;
+    padding: 0 8px 0 10px;
+  }
+
+  .topbar .crumb {
+    gap: 5px;
+  }
+
+  .topbar .tool-row {
+    gap: 1px;
+  }
+
+  .topbar .quality {
+    width: 78px;
+  }
+
+  .topbar .badge {
+    letter-spacing: 0.04em;
+    padding: 0 7px;
+  }
+
+  .topbar .scene-tabs button {
+    padding: 4px 6px;
+  }
+
+  .topbar .icon-btn {
+    padding: 0 5px;
+  }
+}
+
+.formula .panel-head .label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- home ---------- */

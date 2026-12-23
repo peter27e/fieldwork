@@ -230,6 +230,70 @@ test('the shortcuts card lists the keys of the scene, and not what they take ove
   await page.screenshot({ path: 'shots/r-shortcuts.png' });
 });
 
+test('every orange number in the formulas can be grabbed, also under a root, and none of them breaks the formula', async ({ page }) => {
+  const problems = await enter(page, 'flight');
+  for (const scene of ['flight', 'hole', 'masses'] as const) {
+    await page.evaluate((s) => (location.hash = `#/relativity/${s}`), scene);
+    await expect.poll(() => page.locator('.scene-tabs .on').textContent()).toBe({ flight: 'Near light speed', hole: 'Black hole', masses: 'Many masses' }[scene]);
+    const numbers = page.locator('.formula [data-param]');
+    const n = await numbers.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const before = await numbers.nth(i).textContent();
+      const at = (await numbers.nth(i).boundingBox())!;
+      await drag(page, [at.x + at.width / 2, at.y + at.height / 2], [at.x + at.width / 2 - 25, at.y + at.height / 2]);
+      await expect(numbers.nth(i), `${scene}, number ${i}: ${before}`).not.toHaveText(before!);
+      await expect(page.locator('.formula .katex-error')).toHaveCount(0);
+    }
+  }
+  // the largest and smallest values: 10^(−6) degrees once broke the formula
+  for (const key of ['End', 'Home']) {
+    await page.locator('.tabs [data-tab=whatif]').click();
+    await page.getByRole('slider', { name: 'Speed of light' }).focus();
+    await page.keyboard.press(key);
+    await frames(page);
+    await page.waitForTimeout(150);
+    await expect(page.locator('.formula .katex-error')).toHaveCount(0);
+    expect(await page.locator('.formula .fbody').innerText()).not.toContain('\\');
+  }
+  expect(await fw(page, (f) => f.state()), 'Home on a slider does not leave the scene').toBe('mode');
+  expect(problems).toEqual([]);
+});
+
+test('hole: the challenge of the circling light can be solved with the mouse alone, and the map does not give it away', async ({ page }) => {
+  await enter(page, 'hole');
+  await call(page, 'challenge', 'photonOrbit');
+  await frames(page);
+  const legend = page.locator('.legend');
+  await expect(legend).not.toContainText('light can circle');
+  await page.locator('.tabs [data-tab=controls]').click();
+  const track = page.getByRole('slider', { name: 'Start: distance' });
+  const box = (await track.boundingBox())!;
+  const [min, max] = await track.evaluate((e) => [Number(e.getAttribute('aria-valuemin')), Number(e.getAttribute('aria-valuemax'))]);
+  const x = box.x + (box.width * Math.log(3 / min!)) / Math.log(max! / min!);
+  // a hand that is a few pixels off tries the ones beside it
+  let best = 0;
+  for (let k = -3; k <= 3 && best !== 3; k++) {
+    await drag(page, [Math.round(x) + 12, box.y + box.height / 2], [Math.round(x) + k, box.y + box.height / 2]);
+    best = (await setup<{ items: Thing[] }>(page)).items[0]!.r;
+  }
+  expect(best).toBe(3);
+  await stepBy(page, 7000, 1000);
+  await toast(page, 'Challenge passed');
+  await expect(legend).toContainText('light can circle');
+});
+
+test('messages: the same one is not stacked, and no more than three are up', async ({ page }) => {
+  await enter(page, 'flight');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('v');
+  await expect(page.locator('.toast')).toHaveCount(1);
+  await expect(page.locator('.toast')).toHaveText(/^Measured/);
+  await call(page, 'preset', 'flashes');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('b');
+  await page.keyboard.press('v');
+  expect(await page.locator('.toast').count()).toBeLessThanOrEqual(3);
+});
+
 /** Mean brightness (0 … 255) on a circle of `radius` pixels around the middle of the window, over the arcs that no panel covers. */
 function onCircle(s: Shot, radius: number, part: (x: number, y: number) => boolean): number {
   let sum = 0;

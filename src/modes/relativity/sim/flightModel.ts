@@ -105,7 +105,7 @@ function gallery(): Body[] {
 
 function train(): Body[] {
   const out: Body[] = [];
-  for (let i = 0; i < 5; i++) out.push({ kind: 'box', x: [-60 - 13 * i, 2, -9], size: [12, 3.2, 3], kelvin: i === 0 ? 6500 : 3400, pattern: 'windows', beta: 0.8 });
+  for (let i = 0; i < 5; i++) out.push({ kind: 'box', x: [-22 - 13 * i, 2, -9], size: [12, 3.2, 3], kelvin: i === 0 ? 6500 : 3400, pattern: 'windows', beta: 0.8 });
   // posts beside the track, at rest, 5 m apart: a ruler
   for (let x = -100; x <= 100; x += 5) out.push({ kind: 'box', x: [x, 0.6, -6.5], size: [0.2, 1.2, 0.2], kelvin: x % 25 === 0 ? 9000 : 2600, pattern: 'plain', beta: 0 });
   return out;
@@ -144,6 +144,8 @@ export const HOME_RANGE = 5;
 export const HOME_SPEED = 0.1;
 /** Same moment: the flashes are no further apart than this in the pilot's frame, seconds. */
 export const SAME_MOMENT = 0.03;
+/** Less than this between the flashes, seconds, is told as no time at all: the last digit shown is larger. */
+export const SAME = 5e-4;
 
 export const FLIGHT_CHALLENGES: Record<string, { title: string; goal: string; course: string; c: number; thrust: number; flashes?: [Flash, Flash] }> = {
   twin: {
