@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { dot, float, length, mix, normalize, select, sqrt, uniform, vec3 } from 'three/tsl';
 import type { Vec3 } from '../physics/core/vec3';
+import { gammaOf } from '../physics/relativity/lorentz';
 
 /**
  * The world as someone fast sees it (docs/plans/2026-12-23-relativity-design.md): a shader part for any mesh, not only the flight scene. Every vertex is moved to
@@ -21,16 +22,19 @@ export interface Warped {
 export class Warp {
   /** Observer's velocity in the home frame over the speed of light. */
   readonly beta = uniform(new THREE.Vector3());
+  /** γ, worked out in float64: near the speed of light 1 − β² has no digits left in float32. */
+  private readonly gammaOfBeta = uniform(1);
   /** 1: what the eye sees. 0: what the observer measures, everything at one moment. */
   readonly seen = uniform(1);
 
   set(beta: Vec3, seen: boolean): void {
     this.beta.value.set(...beta);
+    this.gammaOfBeta.value = gammaOf(beta);
     this.seen.value = seen ? 1 : 0;
   }
 
   private gamma(): AnyNode {
-    return float(1).div(sqrt(float(1).sub(dot(this.beta as AnyNode, this.beta as AnyNode))));
+    return this.gammaOfBeta;
   }
 
   /** For a point at p (relative to the eye, home frame, now) that moves with velocity w over c. */

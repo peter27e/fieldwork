@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { norm, normalize, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
+import { dot, norm, normalize, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
 import { advanceLight, lightEnergy, lightMomentum, shootLight } from '../../../src/physics/relativity/fall';
-import { seenLight, seenMap } from '../../../src/physics/relativity/photon';
+import { celerity, gammaOf } from '../../../src/physics/relativity/lorentz';
+import { restBeta, seenLight, seenMap } from '../../../src/physics/relativity/photon';
 import { CRITICAL_IMPACT, deflection } from '../../../src/physics/relativity/schwarzschild';
 
 const EPS = 2 ** -52;
@@ -76,6 +77,37 @@ describe('a flash of light, forwards in time', () => {
       expect(Math.abs(seen.delay - T)).toBeLessThan(2e-7);
       expect(norm(sub(seen.n, scale(l.k, -1 / norm(l.k))))).toBeLessThan(2e-7);
     }
+  });
+
+  it('has the momentum at its source that seenLight gives', () => {
+    // A flash forwards in time: k at the start, and |k| at the arrival. Scaled to |k| = 1 at the eye this is `sent`.
+    const cases: [Vec3, Vec3, number][] = [
+      [[8, 1, -2], normalize([-0.4, 0.8, 0.3]), 12],
+      [[4, 0, 0], normalize([0.2, 1, 0]), 9],
+      [[2.5, 0.3, 0], normalize([1, 0.2, 0.1]), 15],
+      [[5, 0, 0], normalize([-1, 0.7, 0]), 4],
+      [[4, 0, 0], [1, 0, 0], 6],
+      [[7, 0, 0], [-1, 0, 0], 2.5],
+    ];
+    for (const [from, dir, T] of cases) {
+      const l = shootLight(from, dir);
+      const k = l.k;
+      expect(advanceLight(l, T)).toBe('moving');
+      const { sent } = seenLight(seenMap(norm(l.x)), l.x, from)[0]!;
+      // as for the direction above; |k| at the source is of order 1
+      expect(norm(sub(sent, scale(k, 1 / norm(l.k)))) / norm(sent)).toBeLessThan(5e-7);
+    }
+  });
+
+  it('shifts frequencies as clocks at rest demand: √((1 − 2/r₁)/(1 − 2/r₂))', () => {
+    const eye: Vec3 = [0, 5, 15];
+    const p: Vec3 = [3, 0, -1];
+    const { n, sent } = seenLight(seenMap(norm(eye)), eye, p)[0]!;
+    const P = celerity(restBeta(p));
+    const beta = restBeta(eye);
+    const D = (gammaOf(beta) * (1 + dot(beta, n))) / (Math.hypot(1, ...P) * norm(sent) - dot(P, sent));
+    // 1e-10 per step over some hundred steps, times the shift's own sensitivity (order 1)
+    expect(Math.abs(D - Math.sqrt((1 - 2 / norm(p)) / (1 - 2 / norm(eye))))).toBeLessThan(1e-7);
   });
 
   it('ends at the centre', () => {

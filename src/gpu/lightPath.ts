@@ -1,11 +1,13 @@
 import {
-  Break, If, Loop, PI, abs, atan, bool, cos, cross, dot, float, int, length, max, min, select, sin, sqrt, vec3,
+  Break, If, Loop, PI, abs, atan, bool, cos, cross, dot, float, int, length, max, min, round, select, sin, sqrt, vec3,
 } from 'three/tsl';
 
 /**
  * The way of light around a black hole on the GPU, G = c = M = 1: the float32 twin of `traceSight` in src/physics/relativity/photon.ts, for one
  * line of sight per pixel. The orbit u″ = 3u² − u (u = 1/r) is followed backwards from the eye with RK4, in steps of at most 0.12 rad that are shorter
- * where u changes fast: 10 to 60 steps. Whether the light comes from the sky at all follows from E and L alone, so the edge of the shadow is exact.
+ * where u changes fast: 10 to 60 steps, more only next to the shadow's edge. Whether the light comes from the sky at all follows from E and L alone, so that edge
+ * is exact. Inside the horizon 1/b² = u′² + u² − 2u³ is a small difference of large numbers, and the steps would lose it. There u only falls on the way back, so
+ * the slope is set from E and L after every step instead.
  */
 
 /** A TSL node of any type (the TSL typings track node types; these helpers accept any). */
@@ -41,7 +43,8 @@ export interface LightPathResult {
   L: AnyNode;
 }
 
-const MAX_STEPS = 80;
+/** Next to the shadow's edge every factor of ten closer takes 2.3 rad more. This is enough up to where float32 cannot tell the two sides apart. */
+const MAX_STEPS = 144;
 const CRITICAL_SQUARED = 27;
 
 /** Build the path inside a TSL `Fn`. */
@@ -65,7 +68,13 @@ export function lightPath(i: LightPathInput, disk?: DiskPlane): LightPathResult 
   const w = u.mul(vr).div(vt).negate().toVar();
   const phi = float(0).toVar();
   const outside: AnyNode = bool(r.greaterThan(2)).toVar();
-  const at = (angle: AnyNode): AnyNode => out.mul(cos(angle)).add(side.mul(sin(angle)));
+  /** WGSL promises sin and cos only for |angle| ≤ π. */
+  const at = (angle: AnyNode): AnyNode => {
+    const a = angle.sub(round(angle.div(2 * Math.PI)).mul(2 * Math.PI)).toVar();
+    return out.mul(cos(a)).add(side.mul(sin(a)));
+  };
+  const invariant = E.mul(E).div(max(h2, 1e-12)).toVar(); // 1/b²
+  const physical = abs(s3.sub(3)).lessThan(1e-5);
   const meet = float(1e9).toVar();
   if (disk) {
     const a = dot(out, disk.normal).toVar();
@@ -77,6 +86,10 @@ export function lightPath(i: LightPathInput, disk?: DiskPlane): LightPathResult 
   }
   const pull = (x: AnyNode): AnyNode => x.mul(s3.mul(x).sub(1));
   Loop({ start: int(0), end: int(MAX_STEPS), type: 'int', condition: '<' }, () => {
+    // light with E ≤ 0 has never been outside
+    If(E.lessThanEqual(0), () => {
+      Break();
+    });
     const h = min(float(0.12), u.add(0.1).mul(0.12).div(max(abs(w), 1e-9))).toVar();
     const a1 = pull(u).toVar();
     const u2 = u.add(w.mul(h).mul(0.5)).toVar();
@@ -115,7 +128,12 @@ export function lightPath(i: LightPathInput, disk?: DiskPlane): LightPathResult 
     If(outside.and(un.greaterThanEqual(0.5)), () => {
       Break();
     });
-    outside.assign(outside.or(un.lessThan(0.5)));
+    If(outside.not(), () => {
+      outside.assign(un.lessThan(0.5));
+      If(physical, () => {
+        wn.assign(sqrt(max(invariant.add(un.mul(un).mul(un.mul(2).sub(1))), 0)).negate());
+      });
+    });
     u.assign(un);
     w.assign(wn);
     phi.addAssign(h);

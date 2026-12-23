@@ -9,9 +9,9 @@ export interface HarnessRun {
 
 /**
  * Loads gpu-check.html and waits for window.__gpuCheck. The harness is deterministic, so a spec
- * file loads it once (beforeAll) and its tests read the same run. `part` 'wave' runs the wave solver's checks alone, '' all others.
+ * file loads it once (beforeAll) and its tests read the same run. `part` 'wave', 'light' or 'warp' runs those checks alone, '' all others.
  */
-export async function loadHarness(page: Page, part: '' | 'wave' = ''): Promise<HarnessRun> {
+export async function loadHarness(page: Page, part: '' | 'wave' | 'light' | 'warp' = ''): Promise<HarnessRun> {
   const problems: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`);

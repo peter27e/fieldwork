@@ -146,7 +146,13 @@ export function seenMap(r: number): SeenMap;
 export function seenDirection(m: SeenMap, x: Vec3, p: Vec3): Vec3 | null;
 /** The same, followed exactly instead of read from the table, with the time T the light was under way. One answer outside. Two for a point inside the horizon seen from further
  *  in (|x| < |p| < 2): light sent outwards and light sent inwards both reach the eye; the first answer is the one with E > 0. Empty if none arrives. */
-export interface SeenLight { n: Vec3; delay: number }
+export interface SeenLight {
+  n: Vec3;
+  delay: number;
+  /** Momentum of this light at p in the rain's frame there, if its energy in the rain's frame at the eye is 1. A body at p with momentum P per mass sends it with
+   *  frequency γ|sent| − P·sent; the eye gets γ(1 + β·n). Their ratio is D. */
+  sent: Vec3;
+}
 export function seenLight(m: SeenMap, x: Vec3, p: Vec3): SeenLight[];
 ```
 

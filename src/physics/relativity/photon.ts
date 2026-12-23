@@ -315,6 +315,8 @@ export interface SeenLight {
   n: Vec3;
   /** Time T between leaving p and reaching the eye. */
   delay: number;
+  /** Momentum of this light at p in the rain's frame there, for energy 1 in the rain's frame at the eye. */
+  sent: Vec3;
 }
 
 /**
@@ -330,7 +332,10 @@ export function seenLight(m: SeenMap, x: Vec3, p: Vec3): SeenLight[] {
   if (psi < 1e-9) {
     return branches.map((inner) => {
       const c = inner || rp < m.r ? -1 : 1;
-      return { n: scale(out, c), delay: radialDelay(m.r, rp, c) };
+      // H = |k| + k·V is the same at both ends, with k = ∓|k|·(outwards)
+      const Vp = rainSpeed(rp);
+      const energy = rp === m.r ? 1 : (1 + c * V) / (1 + c * Vp);
+      return { n: scale(out, c), delay: radialDelay(m.r, rp, c), sent: scale(out, -c * energy) };
     });
   }
   const u0 = 1 / m.r;
@@ -355,7 +360,18 @@ export function seenLight(m: SeenMap, x: Vec3, p: Vec3): SeenLight[] {
   }
   return branches.map((inner) => {
     const [c, s] = directionOf(q0, V, inner);
-    return { n: addScaled(scale(out, c), side, s), delay: reach(q0, timedOrbit(1 + V * c, m.r * s))[2]! };
+    const h = m.r * s;
+    const f = timedOrbit(1 + V * c, h);
+    const end = reach(q0, f);
+    // At p: energy from the slope of T (see timedOrbit), p_r = ṙ + V·ε with ṙ = h·u′, and sideways against the way back.
+    const slope = new Float64Array(3);
+    f(0, end, slope);
+    const u = end[0]!;
+    const energy = slope[2]! * h * u * u;
+    const radial = h * end[1]! + Math.sqrt(2 * u) * energy;
+    const outP = addScaled(scale(out, Math.cos(psi)), side, Math.sin(psi));
+    const sideP = addScaled(scale(side, Math.cos(psi)), out, -Math.sin(psi));
+    return { n: addScaled(scale(out, c), side, s), delay: end[2]!, sent: addScaled(scale(outP, radial), sideP, -h * u) };
   });
 }
 

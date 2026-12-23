@@ -116,9 +116,12 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
 - `src/modes/relativity/`: `FlightSim` (no view), `FlightView`, `SpacetimePanel` (2D diagram above the scene), `LookControls` (first person). Six courses, two challenges.
 - The warp is a shader part of its own, `src/render/warp.ts`: it moves every vertex to where its light comes from; seen and measured, bodies at rest and moving ones.
 - `MultiSceneMode` and `SceneBase` are shared by Quantum and Relativity now (`src/modes/multiScene.ts`, `src/modes/sceneBase.ts`).
-- Looked at: all courses at several speeds, forwards, backwards and sideways. Still to do: GPU cross-check of the warp, Learn chapter.
+- Looked at: all courses at several speeds, forwards, backwards and sideways. Still to do: Learn chapter.
 - Tests of `FlightSim` (Sonnet agent) found: a crash once |β| rounds to 1 (the engine now stops pushing at γ = 100 and says so), a wrong power in the energy check for thrust across the motion,
   and a way to pass the twin challenge by slowing light down in between. All fixed at the cause.
+- GPU cross-checks `tests/gpu/light.spec.ts` and `warp.spec.ts` (Sonnet agent) against float64, method and rounding judged apart. They found three errors of `lightPath`, now fixed:
+  too few steps next to the shadow's edge, false pictures of the disk for light with E ≤ 0, and paths from inside the horizon that lost 1/b² (the slope now comes from E and L there).
+  Away from the edge every direction is right to less than half a pixel, from r = 0.3 to 60.
 - `HoleSim` (black hole, no view yet): eye held, falling or in orbit; clocks, thrown bodies, flashes; light forwards in time (`shootLight`, `advanceLight`) and `turningPoints` are new in the contract.
 
 ## Needs your review
