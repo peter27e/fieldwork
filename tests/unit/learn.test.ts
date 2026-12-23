@@ -6,10 +6,13 @@ import { PRESET_ORDER as VECTORS_PRESETS } from '../../src/modes/vectors/sim/pre
 import { PRESET_ORDER as MATRICES_PRESETS } from '../../src/modes/matrices/sim/model';
 import { ATOM_PRESET_ORDER } from '../../src/modes/quantum/sim/atomModel';
 import { SPIN_PRESET_ORDER } from '../../src/modes/quantum/sim/spinModel';
+import { COURSE_ORDER } from '../../src/modes/relativity/sim/flightModel';
+import { HOLE_ORDER } from '../../src/modes/relativity/sim/holeModel';
+import { MASSES_ORDER } from '../../src/modes/relativity/sim/massesModel';
 import { WAVE_PRESET_ORDER } from '../../src/modes/quantum/sim/waveModel';
 
 const QUANTUM_PRESETS = [...WAVE_PRESET_ORDER, ...ATOM_PRESET_ORDER, ...SPIN_PRESET_ORDER];
-const PRESETS: Record<string, string[]> = { vectors: VECTORS_PRESETS, matrices: MATRICES_PRESETS, quantum: QUANTUM_PRESETS };
+const PRESETS: Record<string, string[]> = { vectors: VECTORS_PRESETS, matrices: MATRICES_PRESETS, quantum: QUANTUM_PRESETS, relativity: [...COURSE_ORDER, ...HOLE_ORDER, ...MASSES_ORDER] };
 const chapters = [START_CHAPTER, ...MODES.flatMap((m) => m.learn ?? [])];
 
 describe('Learn pages', () => {

@@ -16,4 +16,6 @@ export const ISCO_COLOR = '#8dffb0';
 /** Clocks held in place, and thrown bodies. */
 export const CLOCK_COLOR = '#7fb2ff';
 export const BODY_COLOR = '#ffb27a';
+/** A body between many masses that has been picked. */
+export const PICK_COLOR = '#aebccc';
 export const RULE_COLOR = '#7c8ba0';
