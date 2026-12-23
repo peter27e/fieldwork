@@ -1,4 +1,4 @@
-# Progress log, milestones 1 to 3
+# Progress log, milestones 1 to 4
 
 Older entries of the session log in `PROGRESS.md`, moved here unchanged when a milestone closes (oldest first). A record to look things up in,
 not needed at the start of a session. "Above" and "below" in an entry refer to this file or to `PROGRESS.md` as it was then.
@@ -521,3 +521,77 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Lists in the explanations were running text with hyphens, in all three modes: `renderRichText` makes lists of them now (`tests/unit/tex.test.ts`).
 - The wave lab opens turned by 35°, so that one can see through the slits; Learn pictures retaken from there. A mixture of more than two states is written on two lines.
 - Checks: `npm test` 664/664, `npm run test:gpu` 80/80, all e2e specs 118 passed, build clean.
+
+### 2026-12-23, milestone 3 closed by the user ("everything looks good"); milestone 4 (Relativity) begins
+- fps: around 60 in all modes. The choices in item 5 of "Needs your review" stand.
+- Checked before the design: the weak-field metric of the brief (Scene C) makes a planet's orbit precess by 4/3 of the true value (numerically 1.33334 at a = 10⁶ M, e = 0.2;
+  Schwarzschild 1.000005; it has β = 0 in the post-Newtonian formula (2 + 2γ − β)/3). So it may be used for light and clocks, not for the precession of orbits.
+- Design approved, with one addition by the user: the world should warp around the player at high speed, with a demo in the sim ("Warp run" in the flight scene; `VISION.md`).
+- The user allows pushing every finished, fully checked step of this milestone to `main` on GitHub, and up to five Sonnet agents.
+
+### 2026-12-23, physics of Relativity: contract, tests, solvers
+- Contract `docs/contracts/milestone4-physics.md`, solvers in `src/physics/relativity/` and `src/physics/core/blackbody.ts`, 138 tests written from the contract by two Sonnet agents who
+  did not see the solvers (13 more, for `seenLight`, by the main session with independent equations). All physics tests: 533/533.
+- What the tests found: `interval` lost a digit, `addVelocities` refused light, and `advanceBody` did not check the error of the body's own time (0.4 % off for a long smooth thrust). All
+  three fixed in the solvers. One test was corrected, not a solver: the colour-matching fit used widths rounded from the constants printed in the paper (item 6 below).
+- The black hole per pixel on the GPU (`src/gpu/lightPath.ts`, sky in `src/render/starlight.ts`) takes 4 to 8 ms per frame at 2880 × 1800 on the user's Mac. The sky was the slow part (25 ms
+  before): now a star's colour is only computed for the pixels it reaches. No table of paths is needed. (Wrong for Safari, see 2026-12-24.)
+
+### 2026-12-23, Relativity: the flight scene
+- `src/modes/relativity/`: `FlightSim` (no view), `FlightView`, `SpacetimePanel` (2D diagram above the scene), `LookControls` (first person). Six courses, two challenges.
+- The warp is a shader part of its own, `src/render/warp.ts`: it moves every vertex to where its light comes from; seen and measured, bodies at rest and moving ones.
+- `MultiSceneMode` and `SceneBase` are shared by Quantum and Relativity now (`src/modes/multiScene.ts`, `src/modes/sceneBase.ts`).
+- Looked at: all courses at several speeds, forwards, backwards and sideways. Still to do: Learn chapter.
+- Tests of `FlightSim` (Sonnet agent) found: a crash once |β| rounds to 1 (the engine now stops pushing at γ = 100 and says so), a wrong power in the energy check for thrust across the motion,
+  and a way to pass the twin challenge by slowing light down in between. All fixed at the cause.
+- GPU cross-checks `tests/gpu/light.spec.ts` and `warp.spec.ts` (Sonnet agent) against float64, method and rounding judged apart. They found three errors of `lightPath`, now fixed:
+  too few steps next to the shadow's edge, false pictures of the disk for light with E ≤ 0, and paths from inside the horizon that lost 1/b² (the slope now comes from E and L there).
+  Away from the edge every direction is right to less than half a pixel, from r = 0.3 to 60.
+- The black hole scene: `HoleEye` (every pixel's light followed back, disk, stars, clocks where their light comes from: `sim/holeSight.ts`) and `HoleMap` (space as a flat or curved map, throw clocks
+  and light with the mouse). Seven presets, two challenges. Looked at: all presets, the whole fall to the centre, throwing by mouse; 60 fps in auto at 1440 × 900 @2x.
+- The many-masses scene (APPROXIMATION): `MassesSim` (AU, suns, years; light slowed to 250 km/s; Forest–Ruth steps; bodies that touch merge), `MassesSky` (each pixel's light bent by all masses to
+  first order, `src/gpu/weakLens.ts`: double images, Einstein rings), `MassesView` (paths, light rays, clock rates in the plane). Six presets, the Einstein ring challenge. The energy limit has a derived term
+  for the kink in the pull where two bodies start to overlap (found by trying "beam" with stars at rest: drift 5.8e-5 against a limit of 3e-8). Ultra at 1440 × 900 @2x: 6 to 17 ms per frame.
+- Learn chapter "Relativity" (written by a Sonnet agent, read and looked at in the main session): eight pages, each with a flat demo, six with a picture from the scenes.
+- `HoleSim`: eye held, falling or in orbit; clocks, thrown bodies, flashes; light forwards in time (`shootLight`, `advanceLight`) and `turningPoints` are new in the contract.
+- Tests of the black hole scene (Sonnet, `tests/unit/holeSim.test.ts`, `holeSight.test.ts`; end-to-end in `tests/e2e/relativity.spec.ts`, `relativity-leaks.spec.ts`)
+  found real errors, all fixed in the code: the search for the light of a clock could run forever with the eye deep inside; a clock seen near the horizon had a
+  wrong rate; NaN could get in through `add`/`change`; both challenges could be passed the wrong way; after a reload the thrown thing was not selected.
+  The time of the light is now split into a part that is regular at the horizon and a closed function of r (`Timed` in `photon.ts`), and the search runs in
+  1 − e^(−gap/4), in which the approach to the horizon is a straight line: `HoleSight.see` went from about 90 ms to 1 ms per clock for an eye inside.
+- Tests of the many-masses scene and the lens shader (Sonnet, `tests/unit/massesSim.test.ts`, `tests/gpu/lens.spec.ts`; float32 against float64 at most 0.12 of the rounding bound). Fixed after them:
+  small heavy stars that pass through each other lost up to 11 % of the energy, hidden by a far too generous limit: a step is now divided so that no pair can turn more than 0.05 rad in one part
+  (a fixed number for given masses and radii), the limit follows the method's error terms and never exceeds 0.1 %; a merged star keeps its mass when something else is changed and is removed with
+  everything it is made of; Undo of a mass leaves the body where it is; the Einstein ring challenge judges only its own two stars, and the blue one no longer falls into the other after half a minute.
+- Guide tests for the three scenes (`tests/e2e/guide.spec.ts`); messages stay as long as they take to read and go when another scene takes their place; a missing button in an end-to-end test fails after 15 s.
+- Code review (Sonnet), fixed: after Undo in many masses another body could be selected; a link to most presets of many masses opened edge-on, and one to "Fall in" looked past the hole (a setup now names the
+  preset it began with, `view.from`, which gives the first view); V in the middle of a drag on the map left the hidden map turning; the clock at home was wrong in the measured view for a flight that is not along
+  the course; the panel of a body that has left stayed; Mercury's orbit turns millions of times more slowly than the rosette, not 100 000 times; the ring challenge now needs light at 250 km/s and only its two stars.
+  The shortcuts card lists the keys of the open scene and leaves out what they take over (`Mode.shortcuts`).
+- New test `relativity-controls.spec.ts`: every slider, switch and choice of the three scenes, read from the panel, changes the picture (36 controls; the mass of the hole only the readings, as the scene says). It found:
+  "Brightness shift" of the black hole did almost nothing, because the disk was drawn with luminance^0.2 (now ^0.8 with a soft upper end: the side that comes towards you is clearly brighter); and after Undo of a new
+  speed or direction the star or clock was no longer selected, and a clock got a new number.
+- Try-out as a new user (Sonnet agent, changed nothing), every finding checked and fixed in the main session. Shared by all modes: numbers under a root in the formulas can be dragged; a slider without steps stops at round
+  numbers (r = 3 exactly, with the mouse); Home and End work on a slider instead of leaving the scene; a button's tip names a key only if the scene does not use it; the same message is not stacked, three at most; the panels
+  fit in windows down to 1100 × 700. Flight: γ formula with a negative speed and with enough digits near c; the diagram keeps flashes, you and the arrow in view; a speed cut by a slow light comes back with a faster one;
+  the twin challenge counts the metres to the gate; near houses are drawn from smaller pieces (2.9 ms per frame, as before); the train comes sooner. Hole: "you" on the curved map too; the photon challenge no longer shows
+  its answer; "A clock falls" shows both clocks. Masses: degrees with a power of ten no longer break the formula; the ring counts once the view stands still for 0.7 s; "Merged" belongs to what is there. A line in the
+  picture says why it is black (flying away from the light, or only the hole in view). Tests for these in `flightSim`, `massesSim`, `slider`, `layout.spec`, `relativity.spec`.
+- Full pass before the merge (2026-12-23): `npm test` 1027/1027, end-to-end 157 passed (7 more only make Learn pictures and are skipped), GPU cross-checks 97/97, build succeeds.
+  Three end-to-end tests failed while both halves ran at once (load average 24); the cause was in each test, not in the app: one compared pictures in 'auto' quality after a reload, one closed a tab after a fixed 1.5 s
+  instead of waiting until the edit was kept, one expected the second tab not to open the scene just kept by the first. Corrected; the tab test was checked against an app without the protection it is about, and fails there.
+  Run the halves of the end-to-end suite one after the other, not at once.
+
+### 2026-12-24, the user's reading of Relativity; black hole and many masses made faster
+- The user on ultra: near light speed 60 fps, black hole 20 to 30, many masses about 50; otherwise "looks good".
+- Why the times of 2026-12-23 did not show it: they were taken in Chromium. Safari's engine needs up to three times as long for the same shaders on the same Mac. **Measure in WebKit too** (a window with a `WKWebView`
+  and WebGPU, frames drawn back to back with two in flight, time per finished frame, with nothing else using the GPU). Milliseconds per frame there, ultra, 1440 × 812 @2x, before → after:
+  hole from afar 27.8 → 4.8, close to the disk 29.4 → 4.8, at r = 4 13.4 → 3.7, the fall 24.4 → 6.1; masses: ring 13.4 → 5.8, pair 19.1 → 7.7, five stars 31.2 → 10.8; warp run 2.4 → 2.2.
+  Ten stars, the most the scene allows, 95 → 29 (taken while another page was drawing, so both are too high): still more than a 60 Hz frame on ultra.
+- Light around the hole: all paths of a picture depend on the eye's distance and one angle, so they are followed once on the CPU in float64 (`src/physics/relativity/lightTable.ts`, 640 paths, only when the distance or the
+  drawn bending changes) and each pixel looks its own up (`src/gpu/lightTable.ts`) instead of taking 10 to 60 steps. Table against `traceSight`: at most 1e-5 rad and 1e-5 of the radius on the disk; shader against the same
+  lookup in float64: at most 0.14 of the derived rounding bound. Old and new pictures of six places, the fall included, differ in about 0.02 % of the pixels or fewer. `lightPath.ts` and its error model are gone.
+- Starry sky (`starlight.ts`): stars sit in cells on the faces of a cube and never reach over the edge of their cell, so a pixel looks into one cell per layer instead of eight. Other stars than before, the same look.
+- Many masses: a body is only searched along the bent way of the light where the bending can reach it (`lensBend` gives the reach in w; tested: no light is shifted further); the grid costs nothing while it is off.
+- Found on the way and fixed: a star **behind** the eye was also drawn in front of it, mirrored (on `main` since 2026-12-23). Test in `relativity.spec.ts`, seen to fail before.
+- Full pass: `npm test` 1043/1043 in 83 files, GPU cross-checks 96/96, end-to-end 158 passed (the 7 that only make Learn pictures were not run), build succeeds.
