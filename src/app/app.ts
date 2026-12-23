@@ -393,6 +393,7 @@ export class App {
     return this.inTurn(async (mode) => {
       const before = await this.whole();
       if (this.mode !== mode) return;
+      this.toastHost.replaceChildren(); // they are about the scene that goes
       change(mode);
       this.clock.reset();
       this.history.commit(label, mode.serialize(), before);
@@ -507,7 +508,8 @@ export class App {
   toast(message: string): void {
     const t = h('div.toast.panel', {}, message);
     this.toastHost.append(t);
-    setTimeout(() => t.remove(), 2600);
+    // long enough to read it: about 18 characters a second, after a moment to notice it
+    setTimeout(() => t.remove(), Math.max(2600, 1000 + 55 * message.length));
   }
 
   // ------------------------------------------------------------------ keyboard

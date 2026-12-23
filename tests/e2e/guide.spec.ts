@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterMode, fw, open, watchConsole } from './helpers';
+import { enterMode, fw, open, waitState, watchConsole } from './helpers';
 
 /** The "how to use" card: every step is done with the real mouse and keyboard, exactly as its text says. */
 test.describe.configure({ mode: 'parallel' });
@@ -108,6 +108,104 @@ test('Quantum: a new user can follow all six steps', async ({ page }) => {
   await expect(guide(page)).toContainText('That is all you need');
   await page.screenshot({ path: 'shots/guide-quantum-done.png' });
   expect(problems).toEqual([]);
+});
+
+const enterScene = async (page: Page, scene: string): Promise<string[]> => {
+  const problems = watchConsole(page);
+  await open(page, `#/relativity/${scene}`, { newUser: true });
+  await waitState(page, 'mode');
+  await fw(page, (f) => f.quality('low'));
+  await expect(guide(page)).toBeVisible();
+  await page.screenshot({ path: `shots/guide-${scene}.png` });
+  return problems;
+};
+const allDone = async (page: Page, problems: string[]): Promise<void> => {
+  await expect(guide(page)).toContainText('6 of 6');
+  await expect(guide(page)).toContainText('That is all you need');
+  expect(problems).toEqual([]);
+};
+/** Move the slider with this name by keys, as the card says "drag": the drag itself is tested in slider.spec.ts. */
+const nudge = async (page: Page, name: string | RegExp): Promise<void> => {
+  await page.getByRole('slider', { name }).first().focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Tab');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+};
+
+/** Where the mouse finds something to drag in the upper half of the spacetime diagram: the cursor turns into a hand. */
+async function grabbable(page: Page): Promise<{ x: number; y: number }> {
+  const canvas = page.locator('.spacetime canvas');
+  const b = (await canvas.boundingBox())!;
+  for (let y = b.y + 10; y < b.y + b.height / 2; y += 16) {
+    for (let x = b.x + 10; x < b.x + b.width; x += 16) {
+      await page.mouse.move(x, y);
+      if ((await canvas.evaluate((c) => (c as HTMLElement).style.cursor)) === 'grab') return { x, y };
+    }
+  }
+  throw new Error('nothing to drag in the diagram');
+}
+
+test('Relativity, near light speed: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'flight');
+  await drag(page, 900, 300, 60, 10);
+  await ticked(page, 'look');
+  await page.keyboard.down('w');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('w');
+  await ticked(page, 'brake');
+  await page.keyboard.press('x');
+  await page.keyboard.press('v');
+  await ticked(page, 'view');
+  await fw(page, (f) => (f.clock.paused.value = true));
+  const at = await grabbable(page);
+  await drag(page, at.x, at.y, 25, 0);
+  await ticked(page, 'move');
+  await page.getByRole('button', { name: 'What if?' }).click();
+  await nudge(page, /speed of light/i);
+  await ticked(page, 'slider');
+  await page.keyboard.press('r');
+  await ticked(page, 'reset');
+  await allDone(page, problems);
+});
+
+test('Relativity, black hole: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'hole');
+  await drag(page, 900, 300, 60, 10);
+  await ticked(page, 'look');
+  await page.keyboard.press('f');
+  await ticked(page, 'fly');
+  await page.keyboard.press('x');
+  await page.keyboard.press('v');
+  await ticked(page, 'view');
+  await page.getByRole('button', { name: 'Throw (T)' }).click();
+  await drag(page, 560, 640, 60, -60);
+  await ticked(page, 'drop');
+  await nudge(page, 'Distance');
+  await ticked(page, 'slider');
+  await page.keyboard.press('r');
+  await ticked(page, 'reset');
+  await allDone(page, problems);
+});
+
+test('Relativity, many masses: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'masses');
+  await drag(page, 1000, 250, 60, 160);
+  await ticked(page, 'look');
+  await page.waitForTimeout(800); // the camera's damping
+  await page.keyboard.press('s');
+  await drag(page, 640, 600, 60, 10);
+  await ticked(page, 'drop');
+  await page.keyboard.press('p');
+  await page.mouse.click(860, 560);
+  await ticked(page, 'planet');
+  await page.keyboard.press('l');
+  await ticked(page, 'view');
+  await page.getByRole('button', { name: 'What if?' }).click();
+  await nudge(page, /speed of light/i);
+  await ticked(page, 'slider');
+  await page.keyboard.press('r');
+  await ticked(page, 'reset');
+  await allDone(page, problems);
 });
 
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {

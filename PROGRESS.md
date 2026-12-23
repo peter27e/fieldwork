@@ -138,6 +138,7 @@ Milestones 1 to 3: `docs/progress-log.md`. When a milestone closes, move its ent
   small heavy stars that pass through each other lost up to 11 % of the energy, hidden by a far too generous limit: a step is now divided so that no pair can turn more than 0.05 rad in one part
   (a fixed number for given masses and radii), the limit follows the method's error terms and never exceeds 0.1 %; a merged star keeps its mass when something else is changed and is removed with
   everything it is made of; Undo of a mass leaves the body where it is; the Einstein ring challenge judges only its own two stars, and the blue one no longer falls into the other after half a minute.
+- Guide tests for the three scenes (`tests/e2e/guide.spec.ts`); messages stay as long as they take to read and go when another scene takes their place; a missing button in an end-to-end test fails after 15 s.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

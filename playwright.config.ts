@@ -23,6 +23,8 @@ export default defineConfig({
   workers: 2,
   reporter: [['list']],
   use: {
+    // a button that is not there fails soon, not after the whole time of the test
+    actionTimeout: 15_000,
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1600, height: 900 },
     deviceScaleFactor: 1,
