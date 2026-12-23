@@ -119,6 +119,11 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
   Also allowed: pushing finished steps to `main`, up to five Sonnet agents, the leftovers in `docs/plans/open-agent-tasks.md` if there is time.
 - Contract written before any code. Main calls: paths and arrows on the surface are moved in space, not in u, v (no trouble at the poles); the top is integrated by splitting, fourth order.
 
+### 2026-12-24, Tensors: physics
+- `src/physics/tensors/`: `symmetric` (Jacobi), `stress`, `rigidBody` (splitting with Suzuki's composition), `surface`, `geodesic`; 102 tests written by two Sonnet agents from the contract without
+  seeing the solvers, all green. One of them had widened a tolerance: undone, the principal axes are now straightened once at the end instead (8ε).
+- Gauss and Bonnet as a cross-check of everything together: on all four shapes with hills an arrow comes back turned by ∬K dA to 1e-8, and ∬K dA over a sculpted sphere is 4π to 13 digits.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
