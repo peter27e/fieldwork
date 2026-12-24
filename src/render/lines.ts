@@ -17,6 +17,8 @@ export interface FatLineOptions {
   gapSize?: number;
   opacity?: number;
   additive?: boolean;
+  /** For lines that lie on a surface: drawn this share of their distance closer to the camera. Their place on the screen stays the same. */
+  nearer?: number;
 }
 
 /**
@@ -75,6 +77,7 @@ export class FatLines {
     mat.vertexNode = Fn(() => {
       const start: AnyNode = (modelViewMatrix as AnyNode).mul(vec4(attribute('instanceStart', 'vec3'), 1)).toVar();
       const end: AnyNode = (modelViewMatrix as AnyNode).mul(vec4(attribute('instanceEnd', 'vec3'), 1)).toVar();
+      if (opts.nearer) for (const p of [start, end]) p.xyz.mulAssign(1 - opts.nearer);
       // a segment that runs behind a perspective camera cannot be projected there: cut it at the near plane
       If(P.element(2).element(3).equal(-1), () => {
         If(start.z.lessThan(0).and(end.z.greaterThanEqual(0)), () => {

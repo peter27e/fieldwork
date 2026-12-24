@@ -130,6 +130,12 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
   backwards undoes that), start directions of the ring and planet presets were not quite along the surface, names such as `constructor` passed as a material, a refused cube counted as a change.
 - Dragging a hill in the heaviest scene (24 narrow hills, 45 paths of 40 units) takes 40 ms instead of 400.
 
+### 2026-12-24, Tensors: the three scenes on screen
+- Stress (block cut open, arrows to drag, Mohr's circles), Inertia (body of cubes, ω and L, sphere with the lines of equal energy, stand and floor when it is held), Curved surface (hills to pull,
+  paths, loop with a carried arrow, map in u and v, walking on it). Guide, info in three depths, formulas, legends and checks for each.
+- The mesh of the surface is computed from `Surface.jet` on the CPU, not by a second copy of the formulas in a shader as first planned: one source, nothing to cross-check.
+- Shared parts taken out of the spin view: `src/render/arrow.ts`, `src/render/dragging.ts`. `FatLines` has an option for lines that lie on a surface.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

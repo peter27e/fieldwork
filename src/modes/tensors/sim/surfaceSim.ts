@@ -10,7 +10,7 @@ import {
 } from './surfaceModel';
 
 /** Local unit: 1 m of the surface. */
-export const SURFACE_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 4.5, worldPerUnit: 1.7 };
+export const SURFACE_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 4.5, worldPerUnit: 1.5 };
 
 export interface SurfaceSetup extends SurfaceExperiment {
   v: 1;

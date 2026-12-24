@@ -5,6 +5,8 @@
 import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../physics/core/vec3';
 import { GAMMA_E } from '../../physics/quantum/units';
+import { SolidArrow } from '../../render/arrow';
+import { onFacingPlane, onSphere } from '../../render/dragging';
 import { LabelLayer } from '../../render/labels';
 import { FatLines } from '../../render/lines';
 import { localRay, placeRoot } from '../../render/regionRoot';
@@ -25,7 +27,6 @@ const PER_ROOT_MT = 0.75;
 const AXIS_REACH = 1.28;
 /** A handle is grabbed within this distance of its point. */
 const GRAB = 0.13;
-const UP = new THREE.Vector3(0, 1, 0);
 
 const toView = (v: Vec3): THREE.Vector3 => new THREE.Vector3(v[0], v[2], -v[1]);
 const fromView = (v: THREE.Vector3): Vec3 => [v.x, -v.z, v.y];
@@ -36,48 +37,15 @@ const arrowTip = (b: Vec3): THREE.Vector3 => {
   return l > 0 ? v.multiplyScalar((PER_ROOT_MT * Math.sqrt(l)) / l) : v;
 };
 
-/** A solid arrow from the middle. */
-class Arrow {
-  readonly object = new THREE.Group();
-  private readonly shaft: THREE.Mesh;
-  private readonly head: THREE.Mesh;
-  private readonly material: THREE.MeshStandardMaterial;
-
-  constructor(color: string, private readonly radius: number) {
-    this.material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5, transparent: true });
-    this.shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 20).translate(0, 0.5, 0), this.material);
-    this.head = new THREE.Mesh(new THREE.ConeGeometry(2.6 * radius, 6 * radius, 24).translate(0, -3 * radius, 0), this.material);
-    this.object.add(this.shaft, this.head);
-  }
-
-  set(tip: THREE.Vector3, opacity = 1): void {
-    const l = tip.length();
-    this.object.visible = l > 1e-3 && opacity > 0;
-    if (!this.object.visible) return;
-    this.object.quaternion.setFromUnitVectors(UP, tip.clone().divideScalar(l));
-    const head = Math.min(6 * this.radius, 0.6 * l);
-    this.head.scale.setScalar(head / (6 * this.radius));
-    this.head.position.set(0, l, 0);
-    this.shaft.scale.set(1, l - head, 1);
-    this.material.opacity = opacity;
-  }
-
-  dispose(): void {
-    this.shaft.geometry.dispose();
-    this.head.geometry.dispose();
-    this.material.dispose();
-  }
-}
-
 export class SpinView {
   readonly root = new THREE.Group();
   hot: SpinHandle | null = null;
   private readonly labels: LabelLayer;
   private readonly ball: THREE.Mesh;
-  private readonly spin = new Arrow(SPIN_COLOR, 0.028);
-  private readonly field = new Arrow(FIELD_COLOR, 0.016);
-  private readonly turning = new Arrow(DRIVE_COLOR, 0.016);
-  private readonly felt = new Arrow(FELT_COLOR, 0.012);
+  private readonly spin = new SolidArrow(SPIN_COLOR, 0.028);
+  private readonly field = new SolidArrow(FIELD_COLOR, 0.016);
+  private readonly turning = new SolidArrow(DRIVE_COLOR, 0.016);
+  private readonly felt = new SolidArrow(FELT_COLOR, 0.012);
   private readonly ends: THREE.Mesh[] = [];
   private readonly lines = new FatLines({ width: 2, opacity: 0.95 });
   private readonly thin = new FatLines({ width: 1, opacity: 0.4 });
@@ -231,22 +199,13 @@ export class SpinView {
 
   /** Where a dragged direction goes: the point of the sphere of radius `radius` under the ray, on the side where it already is. */
   onSphere(ray: THREE.Ray, handle: SpinHandle): Vec3 {
-    const r = localRay(this.root, ray);
-    const radius = this.points[handle].length();
-    const near = -r.origin.dot(r.direction);
-    const foot = r.at(near, new THREE.Vector3());
-    const h2 = radius * radius - foot.lengthSq();
-    if (h2 <= 0) return fromView(foot.normalize());
-    const [a, b] = [near - Math.sqrt(h2), near + Math.sqrt(h2)].map((t) => r.at(t, new THREE.Vector3()));
-    const p = a!.distanceTo(this.points[handle]) <= b!.distanceTo(this.points[handle]) ? a! : b!;
-    return fromView(p.normalize());
+    const now = this.points[handle];
+    return fromView(onSphere(localRay(this.root, ray), now.length(), now).normalize());
   }
 
   /** Where the tip of the field arrow goes: in the plane through it that faces the camera. The arrow's length gives the size of the field. */
   fieldAt(ray: THREE.Ray, facing: THREE.Vector3): Vec3 | null {
-    const r = localRay(this.root, ray);
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(facing.clone().normalize(), this.points.field);
-    const p = r.intersectPlane(plane, new THREE.Vector3());
+    const p = onFacingPlane(localRay(this.root, ray), facing, this.points.field);
     if (!p) return null;
     const l = p.length();
     return l < 1e-6 ? [0, 0, 0] : fromView(p.multiplyScalar((l / PER_ROOT_MT) ** 2 / l));

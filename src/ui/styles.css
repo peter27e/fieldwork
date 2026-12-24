@@ -32,6 +32,11 @@
   --accent-dim: rgba(255, 212, 121, 0.35);
 }
 
+[data-mode='tensors'] {
+  --accent: #86e3b5;
+  --accent-dim: rgba(134, 227, 181, 0.35);
+}
+
 [data-mode='relativity'] {
   --accent: #ff8f7a;
   --accent-dim: rgba(255, 143, 122, 0.35);
@@ -1295,20 +1300,23 @@ kbd {
   border-radius: 3px;
 }
 
-/* ---------- spacetime diagram (Relativity) ---------- */
-.spacetime {
+/* ---------- spacetime diagram (Relativity), flat views (Tensors) ---------- */
+.spacetime,
+.flat-view {
   position: absolute;
   top: 56px;
   left: 72px;
   width: 298px;
 }
 
-.spacetime canvas {
+.spacetime canvas,
+.flat-view canvas {
   display: block;
   touch-action: none;
 }
 
-.spacetime .st-read {
+.spacetime .st-read,
+.flat-view .st-read {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -1336,15 +1344,18 @@ kbd {
 }
 
 /* beside the guide or the explanation, which share its place */
-#scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .spacetime {
+#scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .spacetime,
+#scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .flat-view {
   left: 380px;
 }
 
-#scene-overlay:has(~ #ui .info:not([style*='display: none'])) .spacetime {
+#scene-overlay:has(~ #ui .info:not([style*='display: none'])) .spacetime,
+#scene-overlay:has(~ #ui .info:not([style*='display: none'])) .flat-view {
   left: 520px;
 }
 
-#scene-overlay:has(~ #ui.collapsed) .spacetime {
+#scene-overlay:has(~ #ui.collapsed) .spacetime,
+#scene-overlay:has(~ #ui.collapsed) .flat-view {
   display: none !important;
 }
 

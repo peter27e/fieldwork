@@ -192,7 +192,12 @@ export type GuideAction =
   | 'repeat'
   | 'fly'
   | 'view'
-  | 'drop';
+  | 'drop'
+  | 'cut'
+  | 'axes'
+  | 'build'
+  | 'poke'
+  | 'walk';
 
 export interface GuideStep {
   id: string;
