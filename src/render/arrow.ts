@@ -9,6 +9,7 @@ export class SolidArrow {
   private readonly shaft: THREE.Mesh;
   private readonly head: THREE.Mesh;
   private readonly d = new THREE.Vector3();
+  private hidden: THREE.MeshStandardMaterial | null = null;
 
   constructor(color: string, private readonly radius: number) {
     this.material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.5, transparent: true });
@@ -36,11 +37,22 @@ export class SolidArrow {
     this.head.position.set(0, l, 0);
     this.shaft.scale.set(1, l - head, 1);
     this.material.opacity = opacity;
+    if (this.hidden) this.hidden.opacity = 0.3 * opacity;
   }
 
   color(c: THREE.Color): void {
     this.material.color.copy(c);
     this.material.emissive.copy(c);
+    this.hidden?.color.copy(c);
+    this.hidden?.emissive.copy(c);
+  }
+
+  /** What lies in the ground or behind something is seen faintly instead of not at all. */
+  through(): void {
+    this.hidden = this.material.clone();
+    this.hidden.depthFunc = THREE.GreaterDepth;
+    this.hidden.depthWrite = false;
+    for (const m of [this.shaft, this.head]) m.add(new THREE.Mesh(m.geometry, this.hidden));
   }
 
   /** For a white arrow, which would glare sooner than a coloured one. */
@@ -53,5 +65,6 @@ export class SolidArrow {
     this.shaft.geometry.dispose();
     this.head.geometry.dispose();
     this.material.dispose();
+    this.hidden?.dispose();
   }
 }

@@ -72,13 +72,14 @@ export class SurfaceView {
     this.balls = colouredInstances(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshStandardMaterial({ roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.12 }), 45 + MAX_LAUNCHES + 2 * MAX_HILLS + 4);
     this.balls.frustumCulled = false;
     const cloth = new THREE.BufferGeometry();
-    cloth.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.5, 0, 0, 0.3, 0, 0.26, 0.4, 0], 3));
+    cloth.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.8, 0, 0, 0.46, 0, 0.44, 0.63, 0], 3));
     cloth.computeVertexNormals();
     const paint = new THREE.MeshBasicMaterial({ color: new THREE.Color(TARGET_COLOR).multiplyScalar(0.8), side: THREE.DoubleSide });
-    this.flag.add(new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.5, 10).translate(0, 0.25, 0), paint), new THREE.Mesh(cloth, paint));
+    this.flag.add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.8, 12).translate(0, 0.4, 0), paint), new THREE.Mesh(cloth, paint));
     const sun = new THREE.DirectionalLight('#ffffff', 2);
     sun.position.set(2, 5, 3);
     this.object.pale();
+    for (const a of [this.object, ...this.mine]) a.through();
     this.root.add(new THREE.HemisphereLight('#ffffff', '#444a55', 2), sun, this.mesh.object, this.balls, this.flag);
     for (const l of [this.paths, this.loop, this.carried, this.trail, this.marks]) this.root.add(l.object);
     for (const a of [this.arrow, this.first, this.object, ...this.mine, ...this.aims]) this.root.add(a.object);
@@ -235,8 +236,8 @@ export class SurfaceView {
     paint(this.carried, pos, new THREE.Color(CARRY_COLOR).multiplyScalar(0.55 * bright));
     if (standing) return;
     if (sim.loop?.kind === 'circle') {
-      handle('loop', sim.surface.point(sim.loop.at), 0.04, LOOP_COLOR);
-      handle('radius', sim.surface.point(r.points[Math.round(n / 2)]!), 0.045, CARRY_COLOR);
+      handle('loop', sim.surface.point(sim.loop.at), 0.04, '#9fb0c2');
+      handle('radius', sim.surface.point(r.points[Math.round(n / 2)]!), 0.055, LOOP_COLOR);
     }
   }
 
@@ -323,7 +324,8 @@ export class SurfaceView {
     // not through a hill in front of it
     const at = this.spots.find((s) => s.id === best)!.at;
     const front = sim.surface.hit(r.origin.toArray(), r.direction.clone().normalize().toArray());
-    return front && front.distance < at.distanceTo(r.origin) - 0.25 ? null : best;
+    // (the tips of the axes may stick in the ground, and are drawn through it)
+    return front && front.distance < at.distanceTo(r.origin) - (best.startsWith('axis') ? 1.5 : 0.25) ? null : best;
   }
 
   /** The tangent vector from a base point to where the pointer is in the plane that touches the surface there. */

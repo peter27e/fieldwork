@@ -7,7 +7,7 @@ export const BODY_GUIDE: GuideStep[] = [
   { id: 'watch', on: ['reading'], title: 'Watch it turn over', text: 'The yellow arrow L stands still. The blue one, the rotation ω, does not have to: both are the same only about a main axis.' },
   { id: 'throw', on: ['launch', 'slider'], title: 'Throw it your way', text: 'Drag the tip of the blue arrow, or choose an axis under "Throw". [R] throws it again.' },
   { id: 'build', on: ['build'], title: 'Change the body', text: 'Take the tool [A] and click a face to add a cube, [D] takes one away. The numbers of the inertia tensor follow.' },
-  { id: 'poke', on: ['poke'], title: 'Poke it', text: 'With [K] a click gives the body a push there, also while it turns. L jumps, and then stays again.' },
+  { id: 'poke', on: ['poke'], title: 'Poke it', text: 'With [K] a click gives the body a push there, also while it turns. L jumps, and then stays again. How strong it is, you choose under "What acts on it".' },
   { id: 'hold', on: ['drop'], title: 'Hold it at a point', text: 'With [N] you choose a point that stays in place. Now the weight pulls: a pendulum, or a top if it spins fast enough.' },
 ];
 
@@ -26,7 +26,7 @@ Three directions are special, always at right angles: about these **main axes** 
 
 Things to try:
 
-- Throw a book (a real one, with a rubber band around it). Flat like a frisbee it is calm, about the middle axis it turns over every time. "Book, thrown flat" shows the same.
+- Throw a book (a real one, with a rubber band around it). Flat like a frisbee it is calm; about the middle axis it turns over every time. "Book, about the middle axis" shows the turning over, "Book, the calm way" the calm throw.
 - Put a cube of lead on one end and see where the main axes go.
 - Load "Spinning top" and slow it down until it falls.`,
     equation: String.raw`**Angular momentum and rotation**
@@ -84,7 +84,7 @@ export const BODY_TERMS: Record<string, string> = {
 
 export const BODY_PRESET_TEXT: Record<string, string> = {
   wingnut: 'Thrown about the middle axis: it turns over every few seconds, though nothing pushes it.',
-  book: 'The classic try with a real book: flat it goes wrong every time.',
+  book: 'The classic try with a real book: about its middle axis it turns over every time.',
   stable: 'The same book about its largest moment of inertia, a little beside the axis: it only wobbles.',
   top: 'Held at its lower end and spinning fast: it does not fall, it circles.',
   gyroscope: 'The axle lies level and is held at one end. It should fall down, but moves sideways.',
@@ -94,5 +94,5 @@ export const BODY_PRESET_TEXT: Record<string, string> = {
 
 export const BODY_CHALLENGE_HINT: Record<string, string> = {
   flip: 'It needs three different moments of inertia. A bar has two that are equal. Then throw it about the axis in the middle.',
-  alike: 'The bar is lazy about two directions and nimble about its own. Add mass far out in the other two directions, evenly on both sides.',
+  alike: 'The bar is lazy about two directions and nimble about its own. Add mass far out in the other two directions, evenly on both sides. Lead has the most mass.',
 };

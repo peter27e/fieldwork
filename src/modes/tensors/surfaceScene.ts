@@ -46,13 +46,17 @@ export class SurfaceScene extends SceneBase implements ModeScene {
   private map = true;
   private active: Tool = 'hand';
   private grab: Grab | null = null;
+  /** The last step on foot ended at the edge. */
+  private stopped = false;
   private refused = false;
   private last = 0;
   private walked = 0;
   private dirty = true;
 
+  protected override readonly aside = 0.04;
+
   constructor(host: SceneHost) {
-    super(host, [5.4, 6.4, 10.4]);
+    super(host, [6, 7.1, 11.6]);
     this.sim = new SurfaceSim(SURFACE_REGION, { passed: (id) => host.onPassed(id, SURFACE_CHALLENGES[id]?.title ?? id) });
     for (const id of SURFACE_CHALLENGE_ORDER) if (host.passed.has(id)) this.sim.passed.add(id);
     this.view = new SurfaceView(host.ctx.overlay, this.sim.region);
@@ -75,6 +79,11 @@ export class SurfaceScene extends SceneBase implements ModeScene {
   private bump(): void {
     this.dirty = true;
     this.host.bump();
+  }
+
+  /** A ground with an edge has an underside, where every hill would look like a dent. */
+  private flat(): boolean {
+    return this.sim.shapeId === 'plane' || this.sim.shapeId === 'saddle';
   }
 
   // ------------------------------------------------------------------ time
@@ -112,6 +121,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       camera = this.eye;
       view.eye(camera, sim.surface.jet(sim.me.b), sim.me.look, sim.me.pitch, EYE);
     } else {
+      this.orbit.maxPolarAngle = this.flat() ? Math.PI / 2 - 0.06 : Math.PI;
       this.orbit.update();
       camera.updateMatrixWorld();
     }
@@ -125,9 +135,14 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       ahead += WALK_KEYS[k]?.[0] ?? 0;
       side += WALK_KEYS[k]?.[1] ?? 0;
     }
-    if (ahead === 0 && side === 0) return;
+    if (ahead === 0 && side === 0) {
+      this.stopped = false;
+      return;
+    }
     const before = this.sim.me!.b;
-    if (!this.sim.go(ahead, side, seconds)) this.ctx.toast('That is the edge of the ground.', 'edge');
+    const free = this.sim.go(ahead, side, seconds);
+    if (!free && !this.stopped) this.ctx.toast('That is the edge of the ground.', 'edge');
+    this.stopped = !free;
     this.walked += distance(this.sim.surface.point(before), this.sim.surface.point(this.sim.me!.b));
     this.ctx.did('walk');
   }
@@ -236,7 +251,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     const { sim, view, grab: g } = this;
     if (!g || this.gone(g)) return;
     if (g.kind === 'look') {
-      const perPixel = (this.eye.fov / DEG) / this.ctx.canvas.clientHeight;
+      const perPixel = (1.7 * (this.eye.fov / DEG)) / this.ctx.canvas.clientHeight; // faster than the picture, to look round without lifting the finger
       sim.lookBy((e.clientX - g.x) * perPixel, (e.clientY - g.y) * perPixel);
       [g.x, g.y] = [e.clientX, e.clientY];
       return;
@@ -306,7 +321,15 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     return ((g.kind === 'hill' || g.kind === 'height') && !hills[g.i]) || ((g.kind === 'start' || g.kind === 'aim') && !launches[g.i]) || ((g.kind === 'loop' || g.kind === 'radius') && !loop) || (g.kind === 'draw' && !this.display.sketch);
   }
 
+  private letGo(): void {
+    this.grab = null;
+    this.display.sketch = null;
+    this.sim.settle();
+    this.ctx.canvas.style.cursor = '';
+  }
+
   private done(label: string, did: Parameters<SceneHost['ctx']['did']>[0]): void {
+    if ((did === 'launch' || did === 'paint') && this.ctx.backwards()) this.ctx.toast('Time runs backwards, so nothing new sets out. Press B to turn it round.', 'backwards');
     this.bump();
     this.ctx.commit(label);
     this.ctx.did(did);
@@ -326,7 +349,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     this.orbit.enabled = false;
     this.active = 'walk';
     this.view.hot = null;
-    this.ctx.toast('W A S D to walk, drag to look around, E sends a path ahead, Esc brings you back.', 'walk');
+    this.ctx.toast('W A S D to walk, drag to look around, E sends a path ahead, H hides the panels, Esc brings you back.', 'walk');
     this.bump();
   }
 
@@ -360,8 +383,8 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       { id: 'hand', label: 'Hand (V)', glyph: GLYPHS.hand, hint: 'Drag hills, starts of paths, the loop or your axes' },
       ...(this.sim.challenge === 'flag' ? [] : [{ id: 'hill', label: 'Hills and dents (S)', glyph: GLYPHS.hill, hint: 'Press on the ground and pull up or down' }]),
       { id: 'path', label: 'Straight path (T)', glyph: GLYPHS.path, hint: 'Press where it starts and drag where it goes' },
-      { id: 'loop', label: 'Loop (O)', glyph: GLYPHS.loop, hint: 'Draw a closed loop around which an arrow is carried; a click makes a circle' },
-      { id: 'walk', label: 'Stand here (W)', glyph: GLYPHS.walk, hint: 'Click where you want to stand and walk around' },
+      { id: 'loop', label: 'Carry an arrow round (C)', glyph: GLYPHS.loop, hint: 'Draw a closed loop around which an arrow is carried; a click makes a circle' },
+      { id: 'walk', label: 'Stand here (W)', glyph: GLYPHS.walk, hint: 'Click where you want to stand and walk around; you look away from the camera' },
       { id: 'main', label: 'Main axes (E)', glyph: GLYPHS.main, hint: 'Axes along the strongest and the weakest bending, one metre long: there the metric is the unit matrix', action: true },
       { id: 'clear', label: 'All paths away (X)', glyph: GLYPHS.erase, hint: 'Take all paths off the ground', action: true },
     ];
@@ -383,6 +406,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     } else if (id === 'clear') {
       if (sim.challenge === 'flag') return this.ctx.toast('This path belongs to the challenge.');
       if (sim.launches.length === 0) return;
+      this.letGo();
       while (sim.launches.length > 0) sim.removeLaunch(0);
       this.display.selected = null;
       this.bump();
@@ -404,13 +428,13 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       } else return false;
       return true;
     }
-    const id = { v: 'hand', s: 'hill', t: 'path', o: 'loop', w: 'walk', e: 'main', x: 'clear' }[k];
+    const id = { v: 'hand', s: 'hill', t: 'path', c: 'loop', w: 'walk', e: 'main', x: 'clear' }[k];
     if (id && !e.repeat) this.setTool(id);
     return id !== undefined;
   }
 
   shortcuts(): [string, string][] {
-    return [['W A S D', 'Walk, when you stand on the ground'], ['Esc', 'Back up from the ground'], ['Delete', 'Take the chosen hill or path away']];
+    return [['W A S D', 'Walk, when you stand on the ground'], ['E', this.sim.me ? 'Path ahead' : 'Main axes; when you stand on the ground: a path ahead'], ['Esc', 'Back up from the ground'], ['Delete', 'Take the chosen hill or path away']];
   }
 
   palette(): PaletteItem[] {
@@ -423,10 +447,12 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     const { selected } = this.display;
     if (command === 'deselect') {
       if (this.sim.me) return this.leave();
+      this.letGo();
       this.display.selected = null;
       this.active = 'hand';
       this.bump();
     } else if (command === 'delete' && selected && !this.sim.me) {
+      this.letGo();
       const r = selected.kind === 'hill' ? this.sim.removeHill(selected.i) : this.sim.removeLaunch(selected.i);
       this.refused = false;
       if (!this.told(r)) return;
@@ -456,7 +482,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       {
         id: 'ground', title: 'The ground',
         note: hill ? 'The chosen hill.' : fixed ? 'It stays as it is in this challenge.' : `${sim.hills.length || 'No'} hill${sim.hills.length === 1 ? '' : 's'}. Pull one up with [S].`,
-        choices: sim.challenge ? [] : [{ id: 'shape', label: 'On a', options: SHAPE_ORDER.map((value) => ({ value, label: SHAPES[value]!.name })), get: () => sim.shapeId, set: (v) => { did(sim.setShape(v)); display.selected = null; this.bump(); }, hint: 'Another shape starts bare.' }],
+        choices: sim.challenge ? [] : [{ id: 'shape', label: 'On a', options: SHAPE_ORDER.map((value) => ({ value, label: SHAPES[value]!.name })), get: () => sim.shapeId, set: (v) => this.reshape(v), hint: 'Another shape starts bare.' }],
         params: hill && !fixed ? [
           { id: 'height', label: 'Height', symbol: 'h', unit: 'm', min: -MAX_HEIGHT, max: MAX_HEIGHT, step: 0.01, digits: 3, get: () => sim.hills[h]?.height ?? 0, set: (v) => did(sim.setHill(h, { height: v })) },
           { id: 'width', label: 'Width', symbol: 'w', unit: 'm', min: MIN_WIDTH, max: MAX_WIDTH, step: 0.01, digits: 3, get: () => sim.hills[h]?.width ?? 0, set: (v) => did(sim.setHill(h, { width: v })) },
@@ -483,9 +509,9 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       },
       {
         id: 'loop', title: 'An arrow round a loop',
-        note: sim.loop ? undefined : 'Draw a loop with [O].',
+        note: sim.loop ? undefined : 'Draw a loop with [C].',
         params: sim.loop?.kind === 'circle' ? [
-          { id: 'radius', label: 'Radius along the bare shape', symbol: 'r', unit: 'm', min: 0.1, max: sim.shapeId === 'sphere' ? 5.9 : MAX_RADIUS, step: 0.01, digits: 3, get: () => (sim.loop?.kind === 'circle' ? sim.loop.radius : 0), set: (v) => { if (sim.loop?.kind === 'circle') did(sim.setLoop({ ...sim.loop, radius: v })); } },
+          { id: 'radius', label: 'Radius along the bare shape', symbol: 'r', unit: 'm', min: 0.1, max: sim.shapeId === 'sphere' ? 5.9 : MAX_RADIUS, step: 0.001, digits: 4, get: () => (sim.loop?.kind === 'circle' ? sim.loop.radius : 0), set: (v) => { if (sim.loop?.kind === 'circle') did(sim.setLoop({ ...sim.loop, radius: v })); } },
         ] : [],
         actions: sim.loop ? [
           { id: 'again', label: 'Carry it round again', run: () => { did(sim.setLoop(sim.loop)); this.bump(); } },
@@ -512,6 +538,17 @@ export class SurfaceScene extends SceneBase implements ModeScene {
         actions: sim.me ? [{ id: 'leave', label: 'Back up (Esc)', run: () => this.leave() }] : [{ id: 'stand', label: 'Stand at your axes', run: () => this.stand() }],
       },
     ];
+  }
+
+  private reshape(id: string): void {
+    const { sim } = this;
+    const lost = id !== sim.shapeId && sim.hills.length + sim.launches.length + (sim.loop ? 1 : 0) > 0;
+    this.leave();
+    this.letGo();
+    this.refused = false;
+    if (this.told(sim.setShape(id)) && lost) this.ctx.toast('Another shape starts bare. Undo brings the old one back.');
+    this.display.selected = null;
+    this.bump();
   }
 
   // ------------------------------------------------------------------ formulas and info
@@ -546,8 +583,10 @@ export class SurfaceScene extends SceneBase implements ModeScene {
       ...(sim.loop ? [{
         id: 'carry', title: 'Once around the loop', terms,
         tex: () => {
-          const a = this.display.turned && !sim.sculpting ? sim.turned() : null;
-          return String.raw`\htmlData{term=carry}{\alpha} = \iint \htmlData{term=K}{K}\,\mathrm dA${a === null ? '' : ` = ${n(a * DEG, 4)}^\\circ`}`;
+          const a = this.display.turned && !this.busy() ? sim.turned() : null;
+          // a loop round the hole of the ring has no inside
+          const inside = a !== null && sim.enclosed() === null ? '' : String.raw` = \iint \htmlData{term=K}{K}\,\mathrm dA`;
+          return String.raw`\htmlData{term=carry}{\alpha}${inside}${a === null ? '' : ` = ${n(a * DEG, 4)}^\\circ`}`;
         },
       }] : []),
     ];
@@ -583,24 +622,29 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     ];
   }
 
+  /** Sums over the surface wait until the hand is off it. */
+  private busy(): boolean {
+    return this.sim.sculpting || (this.grab !== null && this.grab.kind !== 'look');
+  }
+
   diagnostics(): Diagnostic[] {
     const { sim } = this;
     const out: Diagnostic[] = [];
-    // sums over the surface wait until the hand is off it
-    const busy = this.grab !== null && this.grab.kind !== 'look';
+    const busy = this.busy();
+    const shown = (angle: number): string => `${fmt(Math.abs(angle) < 1e-6 ? 0 : angle * DEG, 4)}°`; // rounding is not a turn
     if (sim.rays.length) {
       out.push({
         id: 'paths', label: 'Straight paths', value: `${sim.rays.length} × ${sim.pathLength().toFixed(1)} m`, drift: sim.pathError(), limit: 1e-6, driftKind: 'absolute',
         detail: 'A straightest path keeps its speed of 1, and an arrow carried along it stays along it.',
       });
     }
-    const turned = busy ? null : sim.turned();
+    const turned = busy ? null : sim.turned(); // adding up the curvature inside takes too long for every frame of a drag
     if (turned !== null && this.display.turned) {
       const inside = sim.enclosed();
       const off = inside === null ? null : inside - turned - 2 * Math.PI * Math.round((inside - turned) / (2 * Math.PI));
       out.push({
-        id: 'loop', label: 'Arrow turned', value: inside === null ? `${fmt(turned * DEG, 4)}°` : `${fmt(turned * DEG, 4)}°, ∬K dA ${fmt(inside * DEG, 4)}°`,
-        ...(off === null ? { detail: 'The loop goes round the hole of the ring, so it encloses no area.' } : { drift: off, limit: 1e-5, driftKind: 'absolute' as const, detail: 'Two separate calculations: carrying the arrow, and adding up the curvature inside. They agree up to full turns.' }),
+        id: 'loop', label: 'Arrow turned', value: inside === null ? `${shown(turned)}, no inside` : `${shown(turned)}, ∬K dA ${shown(inside)}`,
+        ...(off === null ? { detail: 'The loop goes round the ring or through its hole, so it encloses no area, and there is nothing to compare the angle with.' } : { drift: off, limit: 1e-5, driftKind: 'absolute' as const, detail: 'Two separate calculations: carrying the arrow, and adding up the curvature inside. They agree up to full turns.' }),
       });
     }
     const all = busy ? null : sim.total();
@@ -648,11 +692,13 @@ export class SurfaceScene extends SceneBase implements ModeScene {
   /** The picture as a preset or challenge starts. */
   private fresh(): void {
     this.grab = null;
-    this.display = { axes: true, knobs: true, selected: null, turned: true, emphasis: null, sketch: null };
+    // in a challenge your axes would only stand in the way
+    this.display = { axes: this.sim.challenge === null, knobs: true, selected: null, turned: true, emphasis: null, sketch: null };
     this.map = true;
     this.active = 'hand';
     this.keys.clear();
     this.orbit.enabled = true;
+    this.orbit.reset(); // it has a front, and could stand on the far side of a sphere
     this.bump();
   }
 
@@ -662,7 +708,6 @@ export class SurfaceScene extends SceneBase implements ModeScene {
 
   startFresh(): void {
     this.loadPreset(OPENING);
-    this.orbit.reset();
   }
 
   challenges(): ChallengeSpec[] {

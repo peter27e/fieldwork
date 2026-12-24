@@ -135,6 +135,8 @@ export class Surface {
   tangents(u: number, v: number): [Vec3, Vec3];
   /** Length over which the surface changes: the narrowest hill, or the base shape. */
   finest(): number;
+  /** How many equal parts a step of this length from b needs (1 where no hill is near), so that crossing a hill costs less than 1e-7. */
+  parts(b: Vec3, length: number): number;
   /** Singular at the poles of the sphere. */
   metric(u: number, v: number): Metric;
   /** First point of the surface on a ray (`dir` a unit vector), within `max`. */
@@ -153,6 +155,8 @@ With the second fundamental form II, a straightest path and an arrow a carried a
 export interface Walker { b: Vec3; /** velocity in space, tangent to the surface */ v: Vec3; /** carried arrow, tangent; or none */ a: Vec3 | null }
 /** One step of RK4 along a straightest path, in place (dt may be negative). Fourth order. Nothing is renormalised, so |v|, |a| and the angle between them show the error. */
 export function walk(s: Surface, w: Walker, dt: number): void;
+/** A step dt in as many parts as the ground needs where it begins (`Surface.parts`). What the scenes use; the same start gives the same path. */
+export function stride(s: Surface, w: Walker, dt: number): void;
 /** Turn the tangent vector v by an angle (anticlockwise seen from the side of n). */
 export function turn(j: Jet, v: Vec3, angle: number): Vec3;
 /** Signed angle in (−π, π] from a to c, anticlockwise seen from the side of n. */

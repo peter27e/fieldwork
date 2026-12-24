@@ -90,7 +90,7 @@ const wheel = [...box('steel', [-2, 2], [1, 1], [-2, 2]).filter((b) => Math.abs(
 
 export const BODY_PRESETS: Record<string, BodyExperiment & { title: string }> = {
   wingnut: { ...floating, title: 'Wing nut', bricks: wingNut, start: spin('middle', 7) },
-  book: { ...floating, title: 'Book, thrown flat', bricks: box('wood', [-1, 1], [-2, 2], [0, 0]), start: spin('middle', 6, 2) },
+  book: { ...floating, title: 'Book, about the middle axis', bricks: box('wood', [-1, 1], [-2, 2], [0, 0]), start: spin('middle', 6, 2) },
   stable: { ...floating, title: 'Book, the calm way', bricks: box('wood', [-1, 1], [-2, 2], [0, 0]), start: spin('large', 6, 8, 60) },
   top: { ...floating, title: 'Spinning top', bricks: wheel, pivot: [0, -0.5, 0], start: spin('own', 25, 0, 25) },
   gyroscope: { ...floating, title: 'Wheel on its axle', bricks: wheel, pivot: [0, -0.5, 0], start: spin('own', 25, 0, 90) },

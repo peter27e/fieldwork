@@ -166,15 +166,15 @@ test('Matrices: a reload keeps the running flow', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-for (const [mode, preset] of [['vectors', 'dipole'], ['matrices', 'spiral'], ['quantum', 'bowl']] as const) {
+for (const [mode, preset] of [['vectors', 'dipole'], ['matrices', 'spiral'], ['quantum', 'bowl'], ['tensors', 'pull']] as const) {
   test(`${mode}: a reload in full run loses a second at most`, async ({ page }) => {
     const problems = watchConsole(page);
     await open(page);
     await enterMode(page, mode);
     await page.evaluate((p) => (window as unknown as { __fieldwork: FW }).__fieldwork.preset(p), preset);
     await page.waitForTimeout(5000); // written after 1 s, the next time after 11 s: 4 s are at stake
-    // what the clock shows per real second at ×1: ns in Vectors, time units in Matrices, fs in Quantum (400 steps of 1/256 unit of 8.64 fs)
-    const perSecond = { vectors: 25, matrices: 1, quantum: 13.5 }[mode];
+    // what the clock shows per real second at ×1: ns in Vectors, time units in Matrices, s in Tensors, fs in Quantum (400 steps of 1/256 unit of 8.64 fs)
+    const perSecond = { vectors: 25, matrices: 1, quantum: 13.5, tensors: 1 }[mode];
     const seconds = async (): Promise<number> => Number(/t = ([\d.]+)/.exec((await page.locator('.timebar .clock').textContent()) ?? '')![1]) / perSecond;
     const before = await seconds();
     await page.reload();

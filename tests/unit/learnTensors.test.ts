@@ -95,7 +95,7 @@ describe('Tensors chapter', () => {
   it('cut: pull and shear are those of the formula for the plane, and the tasks are at the main directions and 45° from them', () => {
     const d = demo('cut');
     const t = drive(d);
-    const [cx, cy] = [-0.6, 0];
+    const [cx, cy] = [0.6, 0];
     const turn = (deg: number): void => t.move('n', cx + 2 * Math.cos(deg * RAD), cy + 2 * Math.sin(deg * RAD));
     for (const deg of [0, 20, 77, 130]) {
       turn(deg);

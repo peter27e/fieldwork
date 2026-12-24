@@ -430,7 +430,8 @@ export class BodySim {
 
   status(): { met: boolean; text: string } {
     if (this.challenge === 'flip') {
-      const text = `Turned over ${Math.max(0, this.flips)} of ${FLIP_COUNT} times`;
+      const n = Math.max(0, this.flips);
+      const text = `Turned over ${n === 1 ? 'once' : `${n} times`}, ${FLIP_COUNT} are needed`;
       if (this.pivot) return { met: false, text: `${text} · it has to float` };
       if (this.torque !== 0) return { met: false, text: `${text} · without the motor` };
       if (this.start.axis === 'own') return { met: false, text: `${text} · throw it about one of its main axes` };
@@ -442,7 +443,7 @@ export class BodySim {
     if (this.challenge === 'alike') {
       const [a, , c] = this.top.principal.values;
       const spread = (a - c) / a;
-      const text = `Largest moment of inertia ${(100 * spread).toFixed(1)} % above the smallest, at most ${100 * ALIKE} %`;
+      const text = `The smallest moment of inertia is ${(100 * spread).toFixed(1)} % below the largest, at most ${100 * ALIKE} % may be left`;
       if (this.pivot) return { met: false, text: `${text} · it has to float` };
       if (!LEAD_BAR.every((b) => this.brickAt(b.at)?.stuff === 'lead')) return { met: false, text: `${text} · the bar of lead has to stay` };
       if (isPlainCube(this.bricks)) return { met: false, text: `${text} · a plain cube does not count` };

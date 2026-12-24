@@ -56,12 +56,15 @@ export class ModeUI {
   private builtTab: Tab | null = null;
   private showInfo = false;
   private showGuide = false;
-  /** Progress of the guide of mode `guideFor`; undo and redo re-attach the mode and must not lose it. */
+  /** The mode for which the guide was opened or left closed. Undo and redo re-attach the mode, and so does another scene of it. */
   private guideFor: Mode['id'] | null = null;
+  /** Progress in the guide of each scene, while its mode is open. */
+  private readonly guides = new Map<string, GuideProgress>();
   private guideSteps = new GuideProgress([]);
   /** The step whose text is open. */
   private guideOpen: string | null = null;
   private showFormula = true;
+  private readonly formulaHint = h('span.label');
   private probeOn = true;
   private depth: 'intuition' | 'equation' | 'derivation' = 'intuition';
   private lastSlow = 0;
@@ -122,7 +125,7 @@ export class ModeUI {
     this.legend.append(h('div.panel-head', {}, h('span.label', {}, 'Legend')), this.legendBody);
     this.right.append(this.tabsPanel, this.diag, this.legend);
     this.formula.append(
-      h('div.panel-head', {}, h('span.label', {}, 'Governing equations'), h('span.spacer', { style: 'flex:1' }), h('span.label', {}, 'hover a term · drag a number')),
+      h('div.panel-head', {}, h('span.label', {}, 'Governing equations'), h('span.spacer', { style: 'flex:1' }), this.formulaHint),
       this.formulaBody,
     );
     this.probeEl.style.display = 'none';
@@ -138,10 +141,17 @@ export class ModeUI {
     this.root.style.display = '';
     if (this.guideFor !== mode.id) {
       this.guideFor = mode.id;
-      this.guideSteps = new GuideProgress(mode.guide());
-      this.guideOpen = this.guideSteps.current();
+      this.guides.clear();
       this.showGuide = !guideSeen(mode.id);
       if (this.showGuide) this.showInfo = false; // they share one place
+    }
+    // each scene has steps of its own
+    const scene = mode.currentScene();
+    const steps = this.guides.get(scene) ?? new GuideProgress(mode.guide());
+    this.guides.set(scene, steps);
+    if (steps !== this.guideSteps) {
+      this.guideSteps = steps;
+      this.guideOpen = steps.current();
     }
     this.buildTop();
     this.buildRail();
@@ -564,7 +574,9 @@ export class ModeUI {
     clear(this.formulaBody);
     this.lastTex.clear();
     this.formula.style.display = this.showFormula ? '' : 'none';
-    for (const f of m.formulas()) {
+    const formulas = m.formulas();
+    this.formulaHint.textContent = formulas.some((f) => f.tex().includes('{param=')) ? 'hover a term · drag a number' : 'hover a term';
+    for (const f of formulas) {
       const tex = h('div.ftex', { 'data-formula': f.id });
       this.formulaBody.append(h('div', {}, h('div.label.ftitle', {}, f.title), tex));
     }
@@ -941,6 +953,13 @@ export class ModeUI {
   private ownKeys(): [string, string][] {
     const tools = this.mode?.tools?.() ?? [];
     return [...tools.flatMap((t): [string, string][] => [...t.label.matchAll(/^(.*) \((\w)\)$/g)].map((m) => [m[2]!, m[1]!])), ...(this.mode?.shortcuts?.() ?? [])];
+  }
+
+  /** False if they were not open. */
+  closeShortcuts(): boolean {
+    const open = this.shortcutsEl !== null;
+    this.toggleShortcuts(false);
+    return open;
   }
 
   toggleShortcuts(force?: boolean): void {

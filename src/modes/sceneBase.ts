@@ -99,8 +99,12 @@ export abstract class SceneBase {
     });
   }
 
+  /** Share of the width by which the middle of the picture stands to the right: in a scene with a flat view beside it, the panels on the left cover more. */
+  protected readonly aside: number = 0;
+
   protected resizeCamera(width: number, height: number): void {
     this.camera.aspect = width / height;
+    if (this.aside !== 0) this.camera.setViewOffset(width, height, -this.aside * width, 0, width, height);
     this.camera.updateProjectionMatrix();
   }
 

@@ -159,17 +159,62 @@ describe('surface: bad input', () => {
 });
 
 describe('surface: time', () => {
-  it('n steps forwards and k back are n − k steps, exactly, over the edge and back and past the start', () => {
+  it('n steps forwards and k back are n − k steps, exactly, over the edge and back', () => {
     for (const id of SURFACE_PRESET_ORDER) {
-      for (const [n, k] of [[700, 333], [700, 699], [50, 120]] as const) {
+      for (const [n, k] of [[700, 333], [700, 480], [50, 20], [50, 120]] as const) {
         const a = make(id).sim;
         const b = make(id).sim;
         run(a, n);
+        const got = a.stepIndex; // fewer than n where all paths have left the ground before
         run(a, k, -1);
-        run(b, Math.abs(n - k), n > k ? 1 : -1);
+        run(b, Math.max(0, got - k));
         expect(moving(a), `${id} ${n} − ${k}`).toEqual(moving(b));
       }
     }
+  });
+
+  it('the clock stands once nothing moves any more, so that a step back moves something at once', () => {
+    for (const id of SURFACE_PRESET_ORDER) {
+      const { sim } = make(id);
+      run(sim, 5000);
+      const end = moving(sim);
+      expect(sim.stepIndex, id).toBeLessThanOrEqual(4001); // paths are at most 40 m = 4000 steps long, and find out with one more
+      run(sim, 10);
+      expect(moving(sim), id).toEqual(end);
+      run(sim, 2, -1);
+      const { step: _, ...now } = moving(sim);
+      const { step: __, ...then } = end;
+      expect(now, id).not.toEqual(then);
+      run(sim, 2);
+      expect(moving(sim), id).toEqual(end);
+    }
+  });
+
+  it('there is no time before 0, and what was sent later than now starts with the next step forwards', () => {
+    const { sim } = make('hill');
+    run(sim, 100);
+    expect(sim.addLaunch([0, 0, 1], [1, 0, 0]).ok).toBe(true);
+    run(sim, 300, -1);
+    expect(sim.stepIndex).toBe(0);
+    expect(sim.pathLength()).toBe(0);
+    run(sim, 10);
+    expect(sim.rays.map((r) => r.steps)).toEqual(sim.rays.map(() => 10));
+  });
+
+  it('the clock starts at 0 with a path or a loop that is alone on the ground', () => {
+    const { sim } = make('hill');
+    run(sim, 100);
+    while (sim.launches.length > 0) sim.removeLaunch(0);
+    sim.addLaunch([0, 0, 1], [1, 0, 0]);
+    expect(sim.stepIndex).toBe(0);
+    run(sim, 30);
+    sim.setLaunch(0, { dir: [0, 0, 1] });
+    expect([sim.stepIndex, sim.pathLength()]).toEqual([0, 0]);
+    run(sim, 30);
+    sim.addLaunch([0, 0, 1], [1, 0, 0]);
+    expect(sim.stepIndex).toBe(30); // the older one goes on
+    sim.setLaunch(1, { dir: [0, 0, 1] });
+    expect(sim.rays.map((r) => r.steps)).toEqual([30, 0]);
   });
 });
 
@@ -389,8 +434,8 @@ describe('surface: a quarter turn', () => {
     expect(passed).toEqual(['quarter']);
   });
 
-  it('a circle that turns by 89° or 91°, or no loop, does not solve it', () => {
-    for (const degrees of [89, 91]) {
+  it('a circle that turns by 88° or 92°, or no loop, does not solve it', () => {
+    for (const degrees of [88, 92]) {
       const { sim, passed } = start();
       sim.setLoop(circle(2 * Math.acos(1 - degrees / 360)));
       round(sim);

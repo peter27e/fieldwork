@@ -20,11 +20,11 @@ export const TENSORS_CHAPTER: LearnChapter = {
 
 Someone who chose other axes gets other components. The arrow is the same. If your steps get twice as long, the counts are halved: components change **the opposite way** to the axes, exactly so that the arrow stays.
 
-How long is the arrow? With steps of length 1 at a right angle, Pythagoras tells you. With slanted or stretched axes he gives a wrong answer. You also have to know how long the steps are and how they lie to each other. These three numbers are the **metric**:
+How long is the arrow? With steps of length 1 at a right angle, Pythagoras' rule tells you. With slanted or stretched axes it gives a wrong answer. You also have to know how long the steps are and what angle they make. These three numbers are the **metric**:
 
 $$g_{ij} := \vec e_i\cdot\vec e_j,\qquad \text{length}^2 = g_{11}\,a^1a^1 + 2\,g_{12}\,a^1a^2 + g_{22}\,a^2a^2$$
 
-(The small number above is an index, not a power.) Turn or stretch the axes, and both the $a^i$ and the $g_{ij}$ change. The length does not.
+(The small number above is an index, not a power.) Stretch or slant the axes, and both the $a^i$ and the $g_{ij}$ change. The length does not.
 
 That is the idea of a **tensor**: a thing with components that change with the axes by a fixed rule, so that all of them together always describe the **same thing**. An arrow needs one index. The metric needs two, and is written as a table. So do the stress in a beam and the inertia of a body, which come next.`,
       demo: arrowDemo,
@@ -61,7 +61,7 @@ That is the idea of a **tensor**: a thing with components that change with the a
       title: 'The force on a cut',
       text: String.raw`Pull on a steel bar. Every part of it now pulls on its neighbour. To see that force, **cut** the bar in your mind and ask: what must the removed part have done to the rest, so that the rest stays at rest? Force divided by the area of the cut is the **stress**, in megapascals: 1 MPa is about the weight of 100 g on one square millimetre.
 
-Now cut at a slant. The force on the cut no longer goes straight through it. One part **pulls or pushes** across the cut. The other part acts **along** it: that is **shear**, which tries to slide the two sides past each other.
+Now cut at a slant. The force on the cut is no longer at a right angle to it. One component of the force **pulls or pushes** across the cut. The other acts **along** it: that is **shear**, which tries to slide the two sides past each other.
 
 At one point there are endlessly many cuts, each with its own force. Do you need endlessly many arrows? No. A small wedge must not start to move, and from that Cauchy found that the force per area $\vec t$ depends on the direction $\vec n$ of the cut in the simplest way possible:
 
@@ -84,7 +84,7 @@ The table is **symmetric**: $\sigma_{xy}=\sigma_{yx}$. Otherwise a small cube wo
         {
           question: 'Why is one arrow not enough to describe the stress at a point?',
           options: [
-            { text: 'Because forces there change with time', why: 'Also with a load that never changes one arrow is not enough.' },
+            { text: 'Because forces there change with time', why: 'Even if the load never changes, one arrow is not enough.' },
             { text: 'Because the force depends on which way the cut faces', right: true, why: 'For every direction another arrow: a table that turns directions into arrows.' },
             { text: 'Because steel has many atoms', why: 'The atoms do not matter here. It is about the directions of cuts.' },
           ],
@@ -92,9 +92,9 @@ The table is **symmetric**: $\sigma_{xy}=\sigma_{yx}$. Otherwise a small cube wo
         {
           question: 'You turn your axes. What happens to the force on a certain cut?',
           options: [
-            { text: 'It turns along', why: 'Your axes are only a way to write it down.' },
+            { text: 'It turns with them', why: 'Your axes are only a way to write it down.' },
             { text: 'It gets larger or smaller', why: 'The bar does not know about your axes.' },
-            { text: 'Nothing', right: true, why: 'σ, n and t get other components, and describe the same cut and the same force.' },
+            { text: 'Nothing', right: true, why: 'σ, n and t get different components, and describe the same cut and the same force.' },
           ],
         },
       ],
@@ -103,15 +103,15 @@ The table is **symmetric**: $\sigma_{xy}=\sigma_{yx}$. Otherwise a small cube wo
     {
       id: 'mohr',
       title: 'Main directions and Mohr’s circle',
-      text: String.raw`Turn your axes and the components of the stress change. For every load there is a special position in which **all shear is gone** and only pulls and pushes are left. These are the **main directions**, always at right angles to each other. In the language of matrices: eigenvectors of $\sigma$, with the **main stresses** $\sigma_1\ge\sigma_2\ge\sigma_3$ as eigenvalues.
+      text: String.raw`Turn your axes and the components of the stress change. For every load there is a special orientation of the axes in which **all shear is gone** and only pulls and pushes are left. These are the **main directions**, always at right angles to each other. In the language of matrices: eigenvectors of $\sigma$, with the **main stresses** (also called principal stresses) $\sigma_1\ge\sigma_2\ge\sigma_3$ as eigenvalues.
 
-In between, everything lies on a circle. Take a cut whose direction is at the angle $\vartheta$ from the first main direction. Then
+Now take a load in one plane, and call its two main stresses there $\sigma_a$ and $\sigma_b$. For a cut that stands upright on this plane and faces at the angle $\vartheta$ from the direction of $\sigma_a$:
 
-$$\sigma_n = \tfrac{\sigma_1+\sigma_2}{2}+\tfrac{\sigma_1-\sigma_2}{2}\cos 2\vartheta,\qquad \tau = \tfrac{\sigma_1-\sigma_2}{2}\sin 2\vartheta$$
+$$\sigma_n = \tfrac{\sigma_a+\sigma_b}{2}+\tfrac{\sigma_a-\sigma_b}{2}\cos 2\vartheta,\qquad \tau = \tfrac{\sigma_a-\sigma_b}{2}\sin 2\vartheta$$
 
-Draw pull to the right and shear upwards: that is **Mohr's circle**. Turn the cut by 45°, and you go a quarter of the way around. So the most shear is always at 45° between two main directions. It equals the radius. That is why chalk that you twist breaks along a screw line at 45°, while a bar of soft steel, pulled too hard, starts to slip at 45°.
+Mark each cut as a point, its pull to the right and its shear upwards: the points form **Mohr's circle**. Turn the cut by 45°, and you go a quarter of the way around. So the most shear is always at 45° between two main directions, and it equals the radius. That is why a bar of soft steel, pulled too hard, starts to slip along lines at about 45°. In a twisted rod it is the other way round: the most shear is straight across, and the largest pull is at 45° to the rod. Chalk is weak against pull, so twisted chalk breaks along a screw line.
 
-Some numbers never change, whatever the axes: the sum of the diagonal, the determinant and one more. They are the **invariants**. What the material feels can only depend on them. Metals do not mind equal pressure from all sides; they give way when the **differences** get too large. One number for it is the **von Mises stress**. When it reaches the yield strength, the metal stays bent.`,
+Some numbers never change, whatever the axes: the sum of the diagonal, the determinant and one more. They are the **invariants**. In a material that is the same in all directions, what happens can only depend on them. Metals do not mind equal pressure from all sides; they give way when the **differences** get too large. One number for it is the **von Mises stress**. When it reaches the yield strength, the metal gives way and stays bent.`,
       demo: mohrDemo,
       picture: { src: bend, alt: 'A pulled and sheared block, cut open, with axes turned away from its edges', ...size },
       quiz: [
@@ -134,9 +134,9 @@ Some numbers never change, whatever the axes: the sum of the diagonal, the deter
         {
           question: 'Which of these does not depend on your axes?',
           options: [
-            { text: 'The sum of the pulls on the diagonal', right: true, why: 'It is the trace, an invariant. On the circle: the two points are opposite each other, so their middle stays.' },
+            { text: 'The sum of the pulls on the diagonal', right: true, why: 'It is one of the invariants (mathematicians call it the trace). On the circle: the two points are opposite each other, so their middle stays.' },
             { text: 'The entry σ_xy', why: 'In the main directions it is even 0.' },
-            { text: 'The largest entry in the table', why: 'It changes as you turn, up to the largest main stress.' },
+            { text: 'The largest entry in the table', why: 'It changes as you turn your axes.' },
           ],
         },
       ],
@@ -145,7 +145,7 @@ Some numbers never change, whatever the axes: the sum of the diagonal, the deter
     {
       id: 'inertia',
       title: 'Hard to turn: which way?',
-      text: String.raw`Pushing something heavy is equally hard in every direction. **Turning** it is not. Take a broom: turning it about its own stick is easy, swinging it end over end is not. What counts is how far the mass is from the axis: $I=\sum m\,r^2$.
+      text: String.raw`Pushing something heavy is equally hard in every direction. **Turning** it is not. Take a broom: turning it about its own stick is easy, swinging it end over end is not. What counts is how far the mass is from the axis: $I=\sum m\,r^2$, the **moment of inertia**.
 
 And there is a surprise. Turn a lopsided body about a fixed axle. Its **angular momentum** $\vec L=\sum m\,\vec r\times\vec v$ need not point along the axle. A slanted dumbbell shows it: the masses go round in circles, but $\vec L$ is at a right angle to the rod.
 
@@ -153,9 +153,11 @@ So the angular velocity $\vec\omega$ and $\vec L$ are two different arrows. What
 
 $$\vec L = I\cdot\vec\omega,\qquad I=\sum m\,\bigl(r^2\,\mathbb 1-\vec r\,\vec r^{\mathsf T}\bigr)$$
 
-As the slanted dumbbell turns, $\vec L$ goes round with it. An arrow that changes needs a **torque**. The bearings have to supply it, and the whole thing shakes. That is why a car wheel gets small weights on its rim: they make $\vec L$ point along the axle.
+(Here $\vec r$ is the position of a mass, seen from the point that stays in place, and $r$ its length. $\mathbb 1$ is the unit matrix, and $\vec r^{\mathsf T}$ is $\vec r$ written as a row.)
 
-$I$ is symmetric too, so **every** body, however odd its shape, has three main axes at right angles. About them, and only about them, it turns without shaking.`,
+As the slanted dumbbell turns, $\vec L$ goes round with it. To change it takes a **torque**, a twisting force. The bearings have to supply it, and the whole thing shakes. That is why a car wheel gets small weights on its rim: they put the centre of mass on the axle and make $\vec L$ point along it.
+
+$I$ is symmetric too, so **every** body, however odd its shape, has three main axes at right angles through its centre of mass. About them, and about no others, it turns without shaking. (A very symmetric body has more than three.)`,
       demo: inertiaDemo,
       quiz: [
         {
@@ -175,10 +177,10 @@ $I$ is symmetric too, so **every** body, however odd its shape, has three main a
           ],
         },
         {
-          question: 'You twist a body that floats freely about an axis that is not a main axis, and let go. Afterwards',
+          question: 'You set a freely floating body spinning about an axis that is not a main axis. Afterwards',
           options: [
             { text: 'it keeps turning about this axis', why: 'That works only for main axes.' },
-            { text: 'its axis of rotation wanders', right: true, why: 'L stays fixed in space, ω is at an angle to it, and the body turns on. So ω must keep changing.' },
+            { text: 'its axis of rotation wanders', right: true, why: 'L stays fixed in space, ω is at an angle to it, and the body keeps turning. So ω must keep changing.' },
             { text: 'it stops soon', why: 'Without a torque L and the energy stay.' },
           ],
         },
@@ -200,7 +202,7 @@ Euler wrote the equation down in the 18th century. In the axes of the body, with
 
 $$\dot{\vec L} = \vec L\times\vec\omega$$
 
-Nothing about flipping was put into the program. It follows from this one line.`,
+(The dot means: how fast it changes.) Nothing about flipping was put into the program. It follows from this one line.`,
       demo: flipDemo,
       picture: { src: wingnut, alt: 'A wing nut of cubes in the middle of turning over, with the winding way of its axis', ...size },
       quiz: [
@@ -236,7 +238,7 @@ Nothing about flipping was put into the program. It follows from this one line.`
       title: 'Why a top does not fall',
       text: String.raw`Stand a pencil on its tip and it falls over. A top leans just as much and does not fall. Gravity pulls at both.
 
-Gravity acts at the centre of mass, at the lever arm $\vec r$ from the tip. That is a torque, and torque says how the **angular momentum** changes:
+Gravity acts at the centre of mass, at the lever arm $\vec r$ from the tip. That is a torque, and torque says how fast the **angular momentum** changes (that is what the dot means):
 
 $$\dot{\vec L}=\vec r\times m\,\vec g$$
 
@@ -246,9 +248,9 @@ For a fast top, a turn once round takes a time that follows from the rate
 
 $$\Omega \approx \frac{m\,g\,r}{I_3\,\omega}$$
 
-The leaning angle does not appear. And the faster the top spins, the **slower** it goes round. If it spins too slowly, the approximation fails, and the top nods deeper and deeper until it falls.
+Here $r$ is the distance from the tip to the centre of mass, $I_3$ the moment of inertia about the axle and $\omega$ the spin. The leaning angle does not appear. And the faster the top spins, the **slower** it goes round. If it spins too slowly, the approximation fails: the top nods deeply and can fall over.
 
-The Earth is a top as well. The Sun and the Moon pull at its thick waist, and its axis goes round once in about 26 000 years. That is why the pole star has not always been our pole star.`,
+The Earth is a top as well. The Sun and the Moon pull at its thick waist, and its axis goes round once in about 26 000 years. That is why today's Pole Star has not always stood above the North Pole.`,
       demo: topDemo,
       picture: { src: top, alt: 'A leaning top on its stand, with the circle its axle has drawn', ...size },
       quiz: [
@@ -269,7 +271,7 @@ The Earth is a top as well. The Sun and the Moon pull at its thick waist, and it
           ],
         },
         {
-          question: 'On the Moon gravity is one sixth. A fast top there goes round',
+          question: 'On the Moon gravity is one sixth. A fast top there, spinning just as fast as on Earth, goes round',
           options: [
             { text: 'six times as slowly', right: true, why: 'Ω grows with g, and nothing else changes.' },
             { text: 'just as fast, as its mass is the same', why: 'The torque is m g r, and g is smaller.' },
@@ -282,15 +284,15 @@ The Earth is a top as well. The Sun and the Moon pull at its thick waist, and it
     {
       id: 'map',
       title: 'Lengths on a map that lies',
-      text: String.raw`On a world map Greenland looks as large as Africa. It is one fourteenth of it. No flat map of the Earth has all lengths right. Still a map is useful, if you know **how it lies**: how many kilometres one degree is, at each place and in each direction.
+      text: String.raw`On the best-known world map, Mercator's, Greenland looks as large as Africa. It is one fourteenth of it. No flat map of the Earth has all lengths right. Still a map is useful, if you know **how much it lies**: how many kilometres one degree is, at each place and in each direction.
 
-That is exactly the **metric**, now different from place to place. For the map with degrees east $u$ and degrees north $v$ (here in radians), on a ball of radius $R$:
+That is exactly the **metric**, now different from place to place. For the map with the angle east $u$ and the angle north $v$ (both in radians), on a ball of radius $R$:
 
 $$\mathrm ds^2 = R^2\cos^2 v\;\mathrm du^2 + R^2\,\mathrm dv^2$$
 
 One degree north is always the same distance. One degree east shrinks towards the pole.
 
-What is the **shortest way** between two places? Not the straight line on the map. Stretch a string over a globe, and you get part of a great circle. On the map it looks bent, towards the pole. Aeroplanes from Europe to California pass over Greenland for this reason. A line that goes straight ahead at every step, never turning left or right, is called a **geodesic**:
+What is the **shortest way** between two places? Usually not the straight line on the map. Stretch a string over a globe, and you get part of a great circle. On the map it looks bent, towards the pole. Aeroplanes from Europe to California pass over Greenland for this reason. A line that goes straight ahead at every step, never turning left or right, is called a **geodesic**:
 
 $$\ddot u^k+\sum_{i,j}\Gamma^k_{ij}\,\dot u^i\,\dot u^j=0$$
 
@@ -338,9 +340,9 @@ $$\alpha=\iint_{\text{inside}}K\,\mathrm dA$$
 
 $K$ is the Gaussian curvature; on a ball it is $1/R^2$. A triangle of straightest lines shows the same thing: its angles add up to $180°+\alpha$. On a saddle $K$ is negative and the sum is **less** than 180°.
 
-Gauss found that $K$ depends on the metric alone, and was so pleased that he called it the **remarkable theorem**. So a sheet of paper can be rolled up ($K$ stays 0), but it cannot be wrapped around a ball without creases.
+Gauss found that $K$ depends on the metric alone, and was so pleased that he named this result the **remarkable theorem** (theorema egregium). So a sheet of paper can be rolled up ($K$ stays 0), but it cannot be wrapped around a ball without creases.
 
-In more dimensions one number is not enough. For every loop direction and every arrow there is an answer, and all of them together are **Riemann's curvature tensor**: 1 component on a surface, 6 in space, 20 in spacetime. There, two stones falling side by side towards the Earth come closer to each other like two paths behind a hill. Nothing pulls them together sideways. **Spacetime is curved, and they go straight ahead.**`,
+In more dimensions one number is not enough. For every loop direction and every arrow there is an answer, and all of them together are **Riemann's curvature tensor**: 1 independent component on a surface, 6 in space, 20 in spacetime. There, two stones falling side by side towards the Earth come closer to each other like two paths behind a hill. Nothing pulls them together sideways. **Spacetime is curved, and they go straight ahead.**`,
       demo: triangleDemo,
       picture: { src: planet, alt: 'View from the ground of a small planet with hills: paths run over the near horizon', ...size },
       quiz: [
@@ -349,13 +351,13 @@ In more dimensions one number is not enough. For every loop direction and every 
           options: [
             { text: 'A quarter', why: 'The excess is 90° = π/2, so the area is π/2·R² out of 4π·R².' },
             { text: 'An eighth', right: true, why: '270° − 180° = π/2, and π/2 out of 4π is one eighth.' },
-            { text: 'That triangle does not exist', why: 'Pole, and two points on the equator a quarter of the way apart.' },
+            { text: 'That triangle does not exist', why: 'It does: take the pole and two points on the equator, a quarter of the way round apart.' },
           ],
         },
         {
           question: 'You roll a flat sheet into a tube. What is its Gaussian curvature?',
           options: [
-            { text: 'Zero, as before', right: true, why: 'No length in the sheet has changed, and K depends only on lengths within it. One of the two bendings is 0, and so is their product.' },
+            { text: 'Zero, as before', right: true, why: 'No length in the sheet has changed, and K depends only on lengths within it. In one direction the sheet is still straight, with the bending 0, and so the product of the two bendings is 0.' },
             { text: '1/R²', why: 'That is a ball, bent in both directions.' },
             { text: 'Negative', why: 'That needs bending up in one direction and down in the other, as on a saddle.' },
           ],
@@ -365,7 +367,7 @@ In more dimensions one number is not enough. For every loop direction and every 
           options: [
             { text: 'negative curvature', why: 'Then they part.' },
             { text: 'no curvature', why: 'Then their distance stays, or changes evenly.' },
-            { text: 'positive curvature', right: true, why: 'As two ships that both sail north from the equator and meet at the pole.' },
+            { text: 'positive curvature', right: true, why: 'Like two ships that both sail north from the equator and meet at the pole.' },
           ],
         },
       ],

@@ -4,6 +4,9 @@
 export const AXIS_COLORS = ['#ff8a4c', '#3ad6a4', '#7aa8ff'] as const;
 /** The object itself, which does not care about axes: the force on the cut, an arrow on the surface. */
 export const OBJECT_COLOR = '#e8eef5';
+/** The part of a force straight out of the cut: the scale of pull and push at 72 % on either side. */
+export const PULL_COLOR = '#cd9f56';
+export const PUSH_COLOR = '#47b9d2';
 /** The part of a force along the cut. */
 export const SHEAR_COLOR = '#d79bff';
 /** Main directions. */

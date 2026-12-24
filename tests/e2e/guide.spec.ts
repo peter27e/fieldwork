@@ -110,9 +110,9 @@ test('Quantum: a new user can follow all six steps', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-const enterScene = async (page: Page, scene: string): Promise<string[]> => {
+const enterScene = async (page: Page, scene: string, mode = 'relativity'): Promise<string[]> => {
   const problems = watchConsole(page);
-  await open(page, `#/relativity/${scene}`, { newUser: true });
+  await open(page, `#/${mode}/${scene}`, { newUser: true });
   await waitState(page, 'mode');
   await fw(page, (f) => f.quality('low'));
   await expect(guide(page)).toBeVisible();
@@ -207,6 +207,106 @@ test('Relativity, many masses: a new user can follow all six steps', async ({ pa
   await ticked(page, 'reset');
   await allDone(page, problems);
 });
+
+test('Tensors, stress: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'stress', 'tensors');
+  await fw(page, (f) => (f.clock.paused.value = true));
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  await page.waitForTimeout(800); // the camera's damping
+  // the ball marked n, under its label
+  const n = await under(page, 'turn the cut');
+  await drag(page, n.x, n.y + 2, 40, -20);
+  await ticked(page, 'cut');
+  const face = await faceBall(page);
+  await drag(page, face.x, face.y, 30, -20);
+  await ticked(page, 'load');
+  const x = await under(page, 'x′');
+  await drag(page, x.x, x.y + 2, -30, -30);
+  await ticked(page, 'axes');
+  await page.keyboard.press('e');
+  await ticked(page, 'main');
+  await page.keyboard.press('r');
+  await ticked(page, 'reset');
+  await allDone(page, problems);
+});
+
+test('Tensors, inertia: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'body', 'tensors');
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  // the wing nut turns over by itself
+  await ticked(page, 'watch');
+  await fw(page, (f) => (f.clock.paused.value = true));
+  await page.locator('.tab-body').getByRole('button', { name: 'Largest', exact: true }).click();
+  await nudge(page, 'Speed');
+  await ticked(page, 'throw');
+  await page.keyboard.press('a');
+  const cube = await onBody(page);
+  await page.mouse.click(cube.x, cube.y);
+  await ticked(page, 'build');
+  await page.keyboard.press('k');
+  const push = await onBody(page);
+  await page.mouse.click(push.x, push.y);
+  await ticked(page, 'poke');
+  await page.keyboard.press('n');
+  const hold = await onBody(page);
+  await page.mouse.click(hold.x, hold.y);
+  await ticked(page, 'hold');
+  await allDone(page, problems);
+});
+
+test('Tensors, curved surface: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'surface', 'tensors');
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  await page.waitForTimeout(800); // the camera's damping
+  await page.keyboard.press('s');
+  await drag(page, 1000, 520, 0, -70);
+  await ticked(page, 'hill');
+  await page.keyboard.press('t');
+  await drag(page, 700, 470, 100, -20);
+  await ticked(page, 'path');
+  await page.keyboard.press('c');
+  await page.mouse.click(860, 520);
+  await ticked(page, 'loop');
+  await page.keyboard.press('v');
+  const u = await under(page, 'u′');
+  await drag(page, u.x, u.y, 20, 25);
+  await ticked(page, 'axes');
+  await page.keyboard.press('w');
+  await page.mouse.click(800, 500);
+  await page.keyboard.down('w');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('w');
+  await ticked(page, 'walk');
+  await page.keyboard.press('Escape');
+  await allDone(page, problems);
+});
+
+/** Somewhere near the middle of the window where the pointer turns to `want`: searched with the real mouse. */
+async function search(page: Page, want: 'grab' | 'pointer', skip: (p: { x: number; y: number }) => boolean = () => false): Promise<{ x: number; y: number }> {
+  for (let r = 0; r <= 260; r += 14) {
+    for (let k = 0; k < Math.max(1, Math.ceil((2 * Math.PI * r) / 16)); k++) {
+      const a = (k * 16) / Math.max(r, 1);
+      const p = { x: 800 + r * Math.cos(a), y: 430 + r * Math.sin(a) };
+      if (skip(p)) continue;
+      await page.mouse.move(p.x, p.y);
+      if ((await page.evaluate(() => document.getElementById('gl')!.style.cursor)) === want) return p;
+    }
+  }
+  throw new Error(`nothing turns the pointer to ${want}`);
+}
+/** The ball of an arrow on a face: a thing to grab that is neither the ball n nor an axis. */
+async function faceBall(page: Page): Promise<{ x: number; y: number }> {
+  const taken = await Promise.all(['turn the cut', 'x′', 'y′', 'z′'].map((t) => under(page, t)));
+  return search(page, 'grab', (p) => taken.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 45));
+}
+/** A face of the body, where the pointer of a tool turns to a hand with a finger. */
+const onBody = async (page: Page): Promise<{ x: number; y: number }> => {
+  await page.mouse.move(5, 300);
+  return search(page, 'pointer');
+};
 
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {
   await open(page, '#/matrices', { newUser: true });

@@ -12,6 +12,9 @@ const PRESETS = {
   'relativity/flight': ['warp', 'gallery', 'twins', 'flashes'],
   'relativity/hole': ['look', 'clocks', 'rosette'],
   'relativity/masses': ['ring', 'beam', 'clocks'],
+  'tensors/stress': ['pull', 'shear', 'pressure', 'bend', 'general', 'rubber'],
+  'tensors/body': ['wingnut', 'book', 'stable', 'top', 'gyroscope', 'pendulum', 'dumbbell'],
+  'tensors/surface': ['hill', 'sphere', 'saddle', 'ring', 'dent', 'planet'],
 };
 /** Common laptop and desktop windows, and one narrow one where the bar no longer fits beside the formula. */
 const WIDTHS = [1100, 1280, 1366, 1440, 1536, 1680, 1920];
@@ -31,7 +34,7 @@ const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info'
 const overlap = (a: Box | null, b: Box | null): boolean =>
   !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
-for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses'] as const) {
+for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'tensors/stress', 'tensors/body', 'tensors/surface'] as const) {
   test(`${mode}: the playback bar, the formula panel and the right column never cover each other`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -82,7 +85,7 @@ test('the bar and formula keep clear with the rail hidden and survive collapsing
     .toBe(false);
 });
 
-for (const scene of ['relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
+for (const scene of ['tensors/stress', 'tensors/body', 'tensors/surface', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
   test(`${scene}: in a small window the top bar stays inside, and no panel on the left covers another`, async ({ page }) => {
     await open(page, `#/${scene}`);
     await waitState(page, 'mode');
@@ -96,7 +99,7 @@ for (const scene of ['relativity/flight', 'relativity/hole', 'relativity/masses'
             const r = seen(e);
             if (r && (r.left < 0 || r.right > innerWidth || r.bottom > 50)) bad.push(`outside: ${e.textContent || e.getAttribute('title')}`);
           }
-          const panels = ['.guide', '.formula', '.spacetime', '.timebar', '.side-column'].flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => (seen(e) ? [[s, seen(e)!] as const] : [])));
+          const panels = ['.guide', '.formula', '.spacetime', '.flat-view', '.timebar', '.side-column'].flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => (seen(e) ? [[s, seen(e)!] as const] : [])));
           panels.forEach(([a, p], i) => panels.slice(i + 1).forEach(([b, q]) => {
             if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(`${a} on ${b}`);
           }));

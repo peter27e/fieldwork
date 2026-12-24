@@ -15,7 +15,7 @@ import { LabelLayer } from '../../render/labels';
 import { FatLines } from '../../render/lines';
 import { localRay, placeRoot } from '../../render/regionRoot';
 import { AXIS_NAMES, AxesHandle } from './axesHandle';
-import { AXIS_COLORS, EDGE_COLOR, MAIN_COLOR, OBJECT_COLOR, SHEAR_COLOR, YIELD_COLOR } from './colors';
+import { AXIS_COLORS, EDGE_COLOR, MAIN_COLOR, OBJECT_COLOR, PULL_COLOR, PUSH_COLOR, SHEAR_COLOR, YIELD_COLOR } from './colors';
 import { axisOf } from './sim/common';
 import { HALF } from './sim/stressModel';
 import type { StressSim } from './sim/stressSim';
@@ -61,7 +61,7 @@ function clip(poly: readonly P[], n: Vec3, side: 1 | -1): P[] {
     const q = poly[(i + 1) % poly.length]!;
     const [a, b] = [side * dot(n, p), side * dot(n, q)];
     if (a <= 0) out.push(p);
-    if (a <= 0 !== b <= 0) {
+    if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
       const t = a / (a - b);
       out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * (q[2] - p[2])]);
     }
@@ -156,7 +156,7 @@ export class StressView {
     };
     const pushes = t.normal < 0;
     const end = on(this.force, t.t, pushes, lit('force'));
-    this.pull.color(sampleColormap('diverging', 0.5 + 0.5 * Math.sign(t.normal) * Math.min(1, 0.35 + Math.abs(t.normal) / limit)));
+    this.pull.color(new THREE.Color(pushes ? PUSH_COLOR : PULL_COLOR));
     on(this.pull, [t.normal * n[0], t.normal * n[1], t.normal * n[2]], pushes, d.parts ? lit('normal') : 0);
     on(this.shear, t.shear, pushes, d.parts ? lit('shear') : 0);
     this.tip.set(...n).multiplyScalar(NORMAL);
@@ -254,7 +254,7 @@ export class StressView {
     label('n', this.tip, 'n <span class="dim">· turn the cut</span>');
     if (p.t.normal !== 0 || p.t.tau !== 0) label('t', p.end, `${fmt(Math.hypot(p.t.normal, p.t.tau), 3)} MPa`, 18);
     p.main.forEach(({ at, value }, i) => label(`main-${i}`, at, tint(MAIN_COLOR, `σ${'₁₂₃'[i]} ${fmt(value, 3)}`), 16));
-    if (sim.share() >= 1) label('gives', new THREE.Vector3(0, -1.55 * HALF, 0), tint(YIELD_COLOR, sim.material.word === 'yield' ? 'it yields' : 'too much for Hooke’s law'), 14);
+    if (sim.share() >= 1) label('gives', new THREE.Vector3(0, -1.55 * HALF, 0), `${tint(YIELD_COLOR, sim.material.word === 'yield' ? 'it yields' : 'too much for Hooke’s law')} <span class="dim">· ${sim.material.word === 'yield' ? 'a real block would stay bent' : 'the picture is no longer right'}</span>`, 14);
     label('zoom', new THREE.Vector3(0, -1.55 * HALF, 0), `<span class="dim">deformation drawn × ${fmt(p.zoom, 3)}</span>`, sim.share() >= 1 ? 30 : 14);
     this.labels.prune(keep);
   }
@@ -345,6 +345,9 @@ export class StressView {
   }
 }
 
-function planeNormal([a, b, c]: readonly P[]): Vec3 {
-  return new THREE.Vector3(...b!).sub(new THREE.Vector3(...a!)).cross(new THREE.Vector3(...c!).sub(new THREE.Vector3(...a!))).normalize().toArray();
+/** From the area as a vector, so that corners close to each other do no harm. */
+function planeNormal(poly: readonly P[]): Vec3 {
+  const area = new THREE.Vector3();
+  poly.forEach((p, i) => area.add(new THREE.Vector3(...p).cross(new THREE.Vector3(...poly[(i + 1) % poly.length]!))));
+  return area.normalize().toArray();
 }

@@ -95,7 +95,7 @@ export const SURFACE_PRESETS: Record<string, SurfaceExperiment & { title: string
     launches: [launch('sphere', -1.6, -0.5, 60, 5, 0.12)], place: on('sphere', -1.5, 0.7), J: [1, 0, 0, 1],
   },
   ring: {
-    ...plain, title: 'Around a ring', shape: 'torus', launches: [launch('torus', -1.5, 0.4, 25), launch('torus', -1.5, Math.PI, 8, 5, 0.06)], place: on('torus', -0.9, 0.9), J: [1, 0, 0, 1],
+    ...plain, title: 'Around a ring', shape: 'torus', launches: [launch('torus', -2.6, 0, 0, 7, 0.12), launch('torus', -2.2, Math.PI, 0, 7, 0.03)], place: on('torus', -0.9, 0.9), J: [1, 0, 0, 1],
   },
   saddle: {
     ...plain, title: 'Paths that part', shape: 'saddle', launches: [launch('saddle', -2.4, 0, 0, 9, 0.12)], loop: null, place: on('saddle', 0.9, -1), J: [1, 0, 0, 1],
@@ -104,7 +104,7 @@ export const SURFACE_PRESETS: Record<string, SurfaceExperiment & { title: string
 export const SURFACE_PRESET_ORDER = ['hill', 'sphere', 'saddle', 'ring', 'dent', 'planet'];
 
 /** Quarter: how close to 90° the arrow has to come back, degrees. */
-export const QUARTER_OFF = 0.5;
+export const QUARTER_OFF = 1;
 /** Flag: how close a path has to come. */
 export const FLAG_NEAR = 0.1;
 export const FLAG: Vec3 = on('plane', 2.2, 0.5);
@@ -112,7 +112,7 @@ export const FLAG: Vec3 = on('plane', 2.2, 0.5);
 export const SURFACE_CHALLENGES: Record<string, SurfaceExperiment & { title: string; goal: string; flag?: Vec3 }> = {
   quarter: {
     ...plain, title: 'A quarter turn', shape: 'sphere',
-    goal: 'Find a loop from which the carried arrow comes back turned by 90°, to within half a degree. Let the arrow go round once.',
+    goal: 'Find a loop from which the carried arrow comes back turned by 90°, to within one degree. Let the arrow go round once.',
     loop: { kind: 'circle', at: on('sphere', -1.1, 0.5), radius: 0.7 }, place: on('sphere', -1.9, 0.3), J: [1, 0, 0, 1],
   },
   flag: {

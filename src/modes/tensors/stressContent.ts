@@ -8,7 +8,7 @@ export const STRESS_GUIDE: GuideStep[] = [
   { id: 'load', on: ['move'], title: 'Change the load', text: 'Drag the ball at the end of an arrow on a face. The neighbouring faces follow, or the block would start to spin.' },
   { id: 'axes', on: ['axes'], title: 'Turn your axes', text: 'Drag x′, y′ or z′. The nine numbers change; the block and everything in "Checks" stay the same.' },
   { id: 'main', on: ['view'], title: 'Find the main axes', text: 'Press [E]. In these axes the shear numbers are zero: only pulls and pushes are left.' },
-  { id: 'reset', on: ['reset'], title: 'Again', text: 'Press [R] to put the clock back.' },
+  { id: 'reset', on: ['reset'], title: 'Again', text: 'Press [R]: the clock goes back to 0 and whatever turns starts from where it stood. The block stays as you made it.' },
 ];
 
 export const STRESS_INFO: InfoContent = {
@@ -26,7 +26,7 @@ There are always three special cuts, at right angles to each other, **without an
 
 Things to try:
 
-- Load "Shear" and turn the cut by 45°. The sliding has become a pure pull. That is why a twisted piece of chalk breaks along a slanted line.
+- Load "Shear". The cut stands at 45° and is only pulled. Turn it by 45°, so that it faces along x or y: now there is only sliding. The pull at 45° is why a twisted piece of chalk breaks along a slanted line.
 - "Under water": from all sides the same push. No cut has any shear, and the steel does not even come close to yielding, however hard you press.
 - Press E, then look at the nine numbers.`,
     equation: String.raw`**The force on a cut.** With the unit vector $\vec n$ across the cut, the force per area is
@@ -67,11 +67,11 @@ This is a circle, passed at twice the angle. Turning the cut by 90° leads to th
 **What is left out.** In a real part the stress differs from place to place, and finding it means solving the equations of elasticity for its shape. Here it is the same everywhere, as in the middle of a long bar.`,
   },
   notes: [
-    'The deformation is drawn larger than it is; the factor stands below the block and in "Picture". The arrows and the cut belong to the block as it was before.',
+    'The deformation is drawn larger than it is; the factor stands below the block and in "Picture". The arrows and the cut belong to the undeformed block.',
     'The block is 10 cm wide. An arrow of 5 cm stands for the strength of the material. It points away from a face that is pulled and ends on a face that is pushed.',
     'Colours beyond the strength of the material are cut off at the ends of the scale.',
     'If you change the material, the load keeps its share of the strength. So steel carries hundreds of megapascals and rubber less than one.',
-    'Rubber does not yield. Its limit here, 0.5 MPa, is where it is stretched by a tenth and Hooke’s law stops to fit.',
+    'Rubber does not yield. Its limit here, 0.5 MPa, is where it is stretched by a tenth and Hooke’s law stops fitting.',
     'Near an axis of the block a dragged direction snaps to it. Hold Shift to turn it freely.',
   ],
 };

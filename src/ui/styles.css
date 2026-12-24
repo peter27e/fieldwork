@@ -303,6 +303,8 @@ select.quality {
 /* ---------- palette rail ---------- */
 .rail {
   position: absolute;
+  /* its hints stand above the guide and the flat view beside it */
+  z-index: 2;
   top: 56px;
   left: 12px;
   width: 44px;
@@ -364,6 +366,8 @@ select.quality {
 
 .pal-item .tip {
   display: none;
+  /* solid: it lies on the text of other panels */
+  background: var(--panel-solid);
   position: absolute;
   left: 52px;
   top: 50%;
@@ -1343,6 +1347,11 @@ kbd {
   visibility: hidden;
 }
 
+/* above the labels of the scene */
+.flat-view {
+  z-index: 1;
+}
+
 /* beside the guide or the explanation, which share its place */
 #scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .spacetime,
 #scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .flat-view {
@@ -1352,6 +1361,14 @@ kbd {
 #scene-overlay:has(~ #ui .info:not([style*='display: none'])) .spacetime,
 #scene-overlay:has(~ #ui .info:not([style*='display: none'])) .flat-view {
   left: 520px;
+}
+
+/* no room for both and the object */
+@media (max-width: 1240px) {
+  #scene-overlay:has(~ #ui .guide:not([style*='display: none'])) .flat-view,
+  #scene-overlay:has(~ #ui .info:not([style*='display: none'])) .flat-view {
+    display: none !important;
+  }
 }
 
 #scene-overlay:has(~ #ui.collapsed) .spacetime,

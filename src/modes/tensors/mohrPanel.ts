@@ -60,6 +60,7 @@ export class MohrPanel extends FlatPanel {
       this.text(`σ₁ ${fmt(s1, 3)}`, [Math.min(PANEL_SIDE - 4, px(s1, 0)[0] + 18), base + 13], MAIN_COLOR, 'right');
       this.text(`σ₃ ${fmt(s3, 3)}`, [Math.max(4, px(s3, 0)[0] - 18), base + 13], MAIN_COLOR);
     }
+    else if (!hidden && Math.abs(s1) > 1e-9 * size) this.text(`σ₁ = σ₂ = σ₃ = ${fmt(s1, 3)}`, [Math.min(PANEL_SIDE - 150, Math.max(4, px(s1, 0)[0] - 60)), base - 14], MAIN_COLOR);
     this.text('push ← normal → pull', [PANEL_SIDE / 2, 12], '#9aa7b8', 'center');
     this.text('↑ shear', [6, 12], '#9aa7b8');
     // the cuts across the player's axes
@@ -79,6 +80,8 @@ export class MohrPanel extends FlatPanel {
     const p = px(t.normal, t.tau);
     this.line([[p[0], base], p], OBJECT_COLOR, 1, 0.4);
     this.dot(p, 5.5, OBJECT_COLOR);
-    this.numbers(`cut: ${t.normal >= 0 ? 'pull' : 'push'} ${fmt(Math.abs(t.normal), 3)}`, `shear ${fmt(t.tau, 3)}`, 'MPa');
+    // what is left of a zero after rounding is 0
+    const shown = (x: number): string => fmt(Math.abs(x) < 1e-9 * sim.material.limit ? 0 : Math.abs(x), 3);
+    this.numbers(`cut: ${t.normal >= 0 ? 'pull' : 'push'} ${shown(t.normal)}`, `shear ${shown(t.tau)}`, 'MPa');
   }
 }

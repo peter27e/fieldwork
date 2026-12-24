@@ -6,9 +6,9 @@ export const SURFACE_GUIDE: GuideStep[] = [
   { id: 'look', on: ['look'], title: 'Look around', text: 'Drag the background to turn the view, scroll to zoom.' },
   { id: 'hill', on: ['build'], title: 'Pull a hill', text: 'Take the tool [S], press on the ground and pull up. Pull down for a dent. The paths follow at once.' },
   { id: 'path', on: ['launch'], title: 'Send a path', text: 'With [T] press on the ground and drag: the path starts there and goes straight ahead, always.' },
-  { id: 'loop', on: ['paint'], title: 'Carry an arrow round', text: 'With [O] draw a closed loop. The arrow is carried along without ever being turned, and still comes back turned.' },
+  { id: 'loop', on: ['paint'], title: 'Carry an arrow round', text: 'With [C] draw a closed loop. The arrow is carried along without ever being turned, and still comes back turned.' },
   { id: 'axes', on: ['axes'], title: 'Turn your axes', text: 'Drag u′ or v′. The metric and the components of the white arrow change; its length and the curvature do not.' },
-  { id: 'walk', on: ['walk'], title: 'Go for a walk', text: 'With [W] click where you want to stand. Then walk with W A S D and look around by dragging. [Esc] brings you back.' },
+  { id: 'walk', on: ['walk'], title: 'Go for a walk', text: 'With [W] click where you want to stand. You look away from the camera. Walk with W A S D and look around by dragging. [Esc] brings you back.' },
 ];
 
 export const SURFACE_INFO: InfoContent = {
@@ -27,7 +27,7 @@ Coordinates are only labels on the ground. The **metric** says how long a step i
 Things to try:
 
 - Put one hill in the way of parallel paths: it gathers them like a lens.
-- Load "A small planet", take the tool W and walk straight ahead until you are back.
+- Load "A small planet", take the tool W and walk straight ahead: after about 13 m you are near your start again, but usually not exactly on it.
 - On the ring, compare the outer side with the inner side.`,
     equation: String.raw`**Metric:** the length of a small step is
 
@@ -54,7 +54,7 @@ On a sphere with the radius $R$: enclosed area divided by $R^2$.`,
 
 **Gauss's remarkable theorem.** $K$ is made of II, which needs the space around. But it can be written with $g$ and its derivatives alone. So beings who live in the surface and never leave it can measure $K$. A sheet of paper can be rolled up without changing $g$, so its $K$ stays 0. It cannot be laid on a sphere without creases.
 
-**Why the arrow turns.** Around a tiny rectangle $\mathrm du\times\mathrm dv$ the turns on opposite sides nearly cancel; what is left is $K\,\mathrm dA$. Fill the loop with tiny rectangles: on all inner sides the turns cancel, only the outer loop remains.
+**Why the arrow turns.** Around a tiny rectangle with the sides $\mathrm du$ and $\mathrm dv$ the turns on opposite sides nearly cancel; what is left is $K\,\mathrm dA$. Fill the loop with tiny rectangles: on all inner sides the turns cancel, only the outer loop remains.
 
 **All together (Gauss–Bonnet).** Over a whole closed surface $\iint K\,\mathrm dA = 2\pi\,\chi$, with $\chi=2$ for everything that can be kneaded from a ball and $\chi=0$ for a ring. Every hill brings as much negative curvature on its slopes as positive on its top. "Conserved & checks" adds it up: $4\pi$ or 0, however you sculpt.
 
@@ -83,14 +83,14 @@ export const SURFACE_TERMS: Record<string, string> = {
 
 export const SURFACE_PRESET_TEXT: Record<string, string> = {
   hill: 'Eleven parallel paths meet one hill. Behind it they cross, as light does behind a lens.',
-  dent: 'Two hills and a hollow: from above both have positive curvature at the top or bottom.',
+  dent: 'Two hills and a hollow. The top of a hill and the bottom of a hollow both have positive curvature.',
   sphere: 'The arrow is never turned on its way round, and still comes back turned.',
   planet: 'A little world with hills and hollows. Go for a walk with [W].',
-  ring: 'Outside the ring gathers paths, on the inside it drives them apart.',
+  ring: 'On its outer side the ring gathers paths, on its inner side it drives them apart.',
   saddle: 'Negative curvature everywhere: neighbours part faster and faster.',
 };
 
 export const SURFACE_CHALLENGE_HINT: Record<string, string> = {
-  quarter: 'The angle is the curvature inside the loop. On this sphere every square metre brings 1/4 radian, and 90° are π/2. Which part of the sphere is that? Pull at the pink ball.',
-  flag: 'Drag the tip of the arrow at the start. The first hill bends the path; aim so that it bends it towards the flag, and come closer step by step.',
+  quarter: 'The angle is the curvature inside the loop. On this sphere every square metre brings 1/4 radian, and 90° are π/2. Which part of the sphere is that? Pull at the white ball on the loop, or use the slider.',
+  flag: 'Drag the tip of the yellow arrow at the start, on the left. The first hill bends the path; aim so that it bends it towards the flag, and come closer step by step.',
 };

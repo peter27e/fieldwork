@@ -46,6 +46,7 @@ that time were removed on 2026-12-24.)
 - Physics: does the Gauss flux quadrature (`src/physics/vectors/gauss.ts`) miss the narrow peak of a
   ball just outside a large surface (R = 10, the slider maximum)? The tests cover a 0.05 gap only on a
   small surface; the peak is about R times narrower in (θ, φ) on a large one.
+  **Settled 2026-12-24: no fault.** Worst error over 3000 places at R = 10 is 9·10⁻¹⁴; pinned in `tests/physics/vectors/gauss.test.ts`.
 - UI: the legend's middle tick for 'asinh' scales is (min + max)/2, right only for a symmetric range
   (`src/ui/modeUI.ts`).
 - Vectors mode: the review was in progress (after the Cmd+X fix); `vectorsMode.ts`,

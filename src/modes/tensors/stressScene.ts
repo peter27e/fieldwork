@@ -10,7 +10,7 @@ import type {
 import { RUN_UNREADABLE } from '../mode';
 import { SceneBase, texNum, type ModeScene, type SceneHost } from '../sceneBase';
 import { AXIS_NAMES, snapped } from './axesHandle';
-import { AXIS_COLORS, MAIN_COLOR, OBJECT_COLOR, SHEAR_COLOR } from './colors';
+import { AXIS_COLORS, MAIN_COLOR, OBJECT_COLOR, PULL_COLOR, PUSH_COLOR, SHEAR_COLOR } from './colors';
 import { GLYPHS } from './glyphs';
 import { MohrPanel } from './mohrPanel';
 import { axisOf } from './sim/common';
@@ -24,6 +24,13 @@ import { StressView, type StressDisplay, type StressHandle } from './stressView'
 const OPENING = 'pull';
 
 /** The block under stress on screen: adapts `StressSim` to pointer and shared interface. */
+/** Fine step of the cells: a tenth of a round number near 2 % of what the material bears, so that a hand's width of dragging goes from nothing to the limit. */
+const cellStep = (limit: number): number => {
+  const x = Math.log10(limit / 50);
+  const round = [1, 2, 5, 10].reduce((a, b) => (Math.abs(Math.log10(b) - (x - Math.floor(x))) < Math.abs(Math.log10(a) - (x - Math.floor(x))) ? b : a));
+  return Number((round * 10 ** (Math.floor(x) - 1)).toPrecision(3));
+};
+
 export class StressScene extends SceneBase implements ModeScene {
   readonly sim: StressSim;
   private readonly view: StressView;
@@ -32,6 +39,8 @@ export class StressScene extends SceneBase implements ModeScene {
   private mohr = true;
   private grabbed: StressHandle | null = null;
   private dirty = true;
+
+  protected override readonly aside = 0.07;
 
   constructor(host: SceneHost) {
     super(host, [8.5, 6.2, 14]);
@@ -188,7 +197,7 @@ export class StressScene extends SceneBase implements ModeScene {
   onKey(e: KeyboardEvent): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const id = { e: 'main', x: 'cut-pull', n: 'cut-shear', t: 'turn' }[e.key.toLowerCase()];
-    if (id) this.setTool(id);
+    if (id && !e.repeat) this.setTool(id);
     return id !== undefined;
   }
 
@@ -201,13 +210,18 @@ export class StressScene extends SceneBase implements ModeScene {
   edit(): void {}
 
   // ------------------------------------------------------------------ controls
+  /** A stress as it is written: what is left of a zero after rounding is 0. */
+  private shown(x: number): number {
+    return Math.abs(x) < 1e-9 * this.sim.material.limit ? 0 : x;
+  }
+
   /** One cell of the matrix; the mirrored cell follows. */
   private entry(i: number, j: number): ParamSpec {
     const { sim } = this;
     return {
       id: `s-${i}-${j}`, label: `σ′ row ${i + 1}, column ${j + 1}`, symbol: `\\sigma'_{${'xyz'[i]}${'xyz'[j]}}`, unit: 'MPa',
-      min: -1.5 * sim.material.limit, max: 1.5 * sim.material.limit, step: sim.material.limit / 200, digits: 3,
-      get: () => symToMat(sim.components())[3 * i + j]!,
+      min: -sim.maxLoad(), max: sim.maxLoad(), step: cellStep(sim.material.limit), digits: 3,
+      get: () => this.shown(symToMat(sim.components())[3 * i + j]!),
       set: (v) => {
         const r = sim.setComponent(i, j, v);
         if (!r.ok) this.ctx.toast(r.reason);
@@ -265,7 +279,7 @@ export class StressScene extends SceneBase implements ModeScene {
       {
         id: 'picture', title: 'Picture',
         toggles: [
-          show('parts', 'Split the force', 'The part straight out of the cut in the colour of the scale, the shear in violet'),
+          show('parts', 'Split the force', 'The part straight out of the cut (warm: a pull, cold: a push) and the shear along it'),
           ...(sim.challenge === 'noshear' ? [] : [show('main', 'Main directions', 'The three directions without shear, with the principal stresses')]),
           { id: 'mohr', label: 'Mohr’s circles', get: () => this.mohr, set: (v) => { this.mohr = v; this.bump(); } },
         ],
@@ -280,7 +294,7 @@ export class StressScene extends SceneBase implements ModeScene {
   formulas(): FormulaSpec[] {
     const { sim } = this;
     const terms = STRESS_TERMS;
-    const round = (x: number): number => (Math.abs(x) < 1e-9 * sim.material.limit ? 0 : x);
+    const round = (x: number): number => this.shown(x);
     const column = (v: Vec3, digits = 3): string => `\\begin{pmatrix}${v.map((x) => texNum(round(x), digits)).join(' \\\\ ')}\\end{pmatrix}`;
     return [
       {
@@ -321,7 +335,7 @@ export class StressScene extends SceneBase implements ModeScene {
   legends(): LegendSpec[] {
     const { limit } = this.sim.material;
     const swatches = [{ color: OBJECT_COLOR, label: 'force per area on a face or cut' }];
-    if (this.display.parts) swatches.push({ color: SHEAR_COLOR, label: 'its shear' });
+    if (this.display.parts) swatches.push({ color: PULL_COLOR, label: 'its pull' }, { color: PUSH_COLOR, label: 'its push' }, { color: SHEAR_COLOR, label: 'its shear' });
     if (this.display.main && this.sim.challenge !== 'noshear') swatches.push({ color: MAIN_COLOR, label: 'main directions' });
     return [
       { id: 'normal', title: 'Push (−) and pull (+) on a face', kind: 'diverging', min: -limit, max: limit, unit: 'MPa' },
@@ -339,7 +353,7 @@ export class StressScene extends SceneBase implements ModeScene {
     const hidden = sim.challenge === 'noshear';
     // a change of axes is about 50 products and sums, each with at most ε = 2.2e-16; 1e-13 leaves room for the powers
     const same = (id: string, label: string, a: number, b: number, scale: number, unit: string): Diagnostic => ({
-      id, label, value: `${fmt(a, 4)} ${unit}`, drift: (a - b) / scale, limit: 1e-13, driftKind: 'relative',
+      id, label, value: `${fmt(Math.abs(a) < 1e-12 * scale ? 0 : a, 4)} ${unit}`, drift: (a - b) / scale, limit: 1e-13, driftKind: 'relative',
       detail: 'Computed from the nine numbers in your axes, compared with those in the axes of the block. It must not depend on the axes.',
     });
     return [
@@ -350,7 +364,7 @@ export class StressScene extends SceneBase implements ModeScene {
       { id: 'shear', label: 'Largest shear on any cut', value: `${fmt((p[0] - p[2]) / 2, 3)} MPa` },
       {
         id: 'mises', label: sim.material.word === 'yield' ? 'Von Mises stress' : 'Von Mises stress (limit of Hooke’s law)', value: `${fmt(sim.vonMises(), 3)} of ${sim.material.limit} MPa`,
-        detail: sim.share() < 1 ? `${(100 * sim.share()).toFixed(0)} % of what ${sim.material.name.toLowerCase()} bears.` : 'More than it bears. The deformation shown is that of Hooke’s law, a real block would now stay bent.',
+        detail: sim.share() < 1 ? `${(100 * sim.share()).toFixed(0)} % of what ${sim.material.name.toLowerCase()} bears.` : sim.material.word === 'yield' ? 'More than it bears. The deformation shown is that of Hooke’s law, a real block would now stay bent.' : 'Beyond this Hooke’s law no longer fits: the real block stretches differently from what is shown.',
       },
       { id: 'volume', label: 'Change of volume', value: `${fmt(100 * (sim.strain()[0] + sim.strain()[1] + sim.strain()[2]), 3)} %`, detail: 'tr ε = (1 − 2ν)/E·tr σ, true to scale.' },
     ];

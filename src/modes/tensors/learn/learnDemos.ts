@@ -50,7 +50,7 @@ export function arrowDemo(): Demo {
   });
   return {
     width: 10,
-    note: 'A flat plane. The white arrow stays as it is; only the two axis steps move. One small square of the first picture is one unit.',
+    note: 'A flat plane. The white arrow stays as it is; only the two axis steps move. At the start, one small square of the grid is one unit wide.',
     tasks: [
       { id: 'one', text: 'Turn your axes so that the arrow needs **only one number**: make the other component 0.', met: () => Math.min(...parts().map(Math.abs)) < 0.03 },
       { id: 'wrong', text: 'Choose axes for which Pythagoras alone, $\\sqrt{(a^1)^2+(a^2)^2}$, gives **more than 6** for this arrow of length 3.', met: () => naive() > 6 },
@@ -81,7 +81,7 @@ export function arrowDemo(): Demo {
       p.arrow(O, plus(O, e[0]), AXIS_COLORS[0], 3);
       p.arrow(O, plus(O, e[1]), AXIS_COLORS[1], 3);
       p.arrow(O, tip, OBJECT_COLOR, 4);
-      p.text(`${num(a)} steps`, plus(O, e[0], a / 2), AXIS_COLORS[0], { dy: 18, size: 12, rim: true });
+      p.text(`${num(a)} steps`, plus(O, e[0], a / 2), AXIS_COLORS[0], { dy: 30, size: 12, rim: true });
       p.text(`${num(b)} steps`, plus(corner, e[1], b / 2), AXIS_COLORS[1], { dx: 44, size: 12, rim: true });
       p.dot(O, 4, DEMO.text);
     },
@@ -104,7 +104,7 @@ function behind(poly: P2[], n: P2): P2[] {
 
 export function cutDemo(): Demo {
   const S: Sym3 = [100, -20, 0, 0, 0, 45];
-  const C: P2 = [-0.6, 0];
+  const C: P2 = [0.6, 0];
   const H = 1.35;
   const K = 0.011; // demo units per MPa
   let angle = 5 / DEG;
@@ -119,7 +119,7 @@ export function cutDemo(): Demo {
     width: 10,
     note: 'A slice through a block that is loaded only in the plane of the picture. The arrows are forces per area, not forces. The part beyond the cut is taken away; the white arrow is what it did to the rest.',
     tasks: [
-      { id: 'clean', text: 'Turn the cut until it is only **pulled or pushed**: no shear along it.', met: () => cut().tau < 0.03 * most },
+      { id: 'clean', text: 'Turn the cut until it is only **pulled or pushed**: no shear along it.', met: () => cut().tau < 0.06 * most },
       { id: 'most', text: 'Find a cut with the **most shear**.', met: () => cut().tau > 0.998 * most },
     ],
     handles: [{ id: 'n', label: 'Direction the cut faces', color: DEMO.text, get: () => plus(C, n(), 2.35), set: (q) => { if (Math.hypot(q[0] - C[0], q[1] - C[1]) > 0.2) angle = Math.atan2(q[1] - C[1], q[0] - C[0]); } }],
@@ -146,9 +146,9 @@ export function cutDemo(): Demo {
       p.arrow(C, plus(C, n(), normal * K), normal >= 0 ? DEMO.positive : DEMO.negative, 3);
       p.arrow(C, plus(C, shear, K), SHEAR_COLOR, 3);
       p.arrow(C, plus(C, t, K), OBJECT_COLOR, 3.5);
-      p.text('force per area on the cut', [1, 2.4], OBJECT_COLOR, { align: 'left', size: 12 });
-      p.text(normal >= 0 ? 'its pull' : 'its push', [1, 2.05], normal >= 0 ? DEMO.positive : DEMO.negative, { align: 'left', size: 12 });
-      p.text('its shear', [1, 1.7], SHEAR_COLOR, { align: 'left', size: 12 });
+      p.text('force per area on the cut', [-4.8, 2.4], OBJECT_COLOR, { align: 'left', size: 12 });
+      p.text(normal >= 0 ? 'its pull' : 'its push', [-4.8, 2.05], normal >= 0 ? DEMO.positive : DEMO.negative, { align: 'left', size: 12 });
+      p.text('its shear', [-4.8, 1.7], SHEAR_COLOR, { align: 'left', size: 12 });
     },
   };
 }
@@ -173,8 +173,8 @@ export function mohrDemo(): Demo {
     width: 10,
     note: 'Loads only in the plane of the picture. In the diagram shear counts upwards where it pushes the square round clockwise. Turning the square by an angle moves both points by twice that angle.',
     tasks: [
-      { id: 'main', text: 'Leave the shear load at **20 MPa or more** and turn the square until none is left on its faces.', met: () => Math.abs(load.s) >= 20 && Math.abs(seen()[5]) < 1.5 },
-      { id: 'point', text: 'Change the load so that the circle shrinks to **a point**, away from zero: then no cut has any shear.', met: () => radius() < 1 && Math.abs(load.x) >= 20 },
+      { id: 'main', text: 'Leave the shear load at **20 MPa or more** and turn the square until none is left on its faces.', met: () => Math.abs(load.s) >= 20 && Math.abs(seen()[5]) < 5 },
+      { id: 'point', text: 'Change the load so that the circle shrinks to **a point**, away from zero: then no cut that stands upright on the picture has any shear. (Cuts that lean out of it still do, because nothing pulls towards you.)', met: () => radius() < 1 && Math.abs(load.x) >= 20 },
     ],
     handles: [{ id: 'turn', label: 'Direction of the first axis', color: AXIS_COLORS[0], get: () => plus(C, [Math.cos(angle), Math.sin(angle)], 2.05), set: (q) => { if (Math.hypot(q[0] - C[0], q[1] - C[1]) > 0.2) angle = Math.atan2(q[1] - C[1], q[0] - C[0]); } }],
     params: [slider('x', 'Pull sideways', String.raw`\sigma_{xx}`, 120), slider('y', 'Pull upwards', String.raw`\sigma_{yy}`, 120), slider('s', 'Shear', String.raw`\sigma_{xy}`, 80)],
@@ -216,8 +216,8 @@ export function mohrDemo(): Demo {
       p.dot(X, 6, AXIS_COLORS[0]);
       p.dot(Y, 6, AXIS_COLORS[1]);
       for (const v of [m + radius(), m - radius()]) p.dot(spot(v, 0), 3, MAIN_COLOR);
-      p.text(num(m + radius()), spot(m + radius(), 0), MAIN_COLOR, { dy: 14, size: 11, rim: true });
-      if (radius() > 12) p.text(num(m - radius()), spot(m - radius(), 0), MAIN_COLOR, { dy: 14, size: 11, rim: true });
+      p.text(num(m + radius()), spot(m + radius(), 0), MAIN_COLOR, { dx: 9, dy: 14, size: 11, rim: true, align: 'left' });
+      if (radius() > 12) p.text(num(m - radius()), spot(m - radius(), 0), MAIN_COLOR, { dx: -9, dy: 14, size: 11, rim: true, align: 'right' });
     },
   };
 }
@@ -274,20 +274,20 @@ export function inertiaDemo(): Demo {
       p.text('L', plus(C, [l[0], l[1]], 1.8), L_COLOR, { dx: -14, size: 15, rim: true });
       // L = I·ω with its numbers
       const t = I();
-      const col = (x: number, a: number, b: number, color: string): void => {
-        for (const [v, y] of [[a, 0.3], [b, -0.3]] as const) p.text(v.toFixed(2).replace(/^-0\.00$/, '0.00').replace('-', '−'), [x, y], color, { size: 13 });
+      const col = (x: number, a: number, b: number, color: string, digits = 2): void => {
+        for (const [v, y] of [[a, 0.3], [b, -0.3]] as const) p.text(v.toFixed(digits).replace(/^-0\.00$/, '0.00').replace('-', '−'), [x, y], color, { size: 13 });
       };
       const bracket = (x: number, side: number): void => p.line([[x + 0.1 * side, 0.65], [x, 0.65], [x, -0.65], [x + 0.1 * side, -0.65]], DEMO.dim, 1.5);
       p.text('L', [1.1, 1.05], L_COLOR, { size: 14 });
-      p.text('I', [2.9, 1.05], DEMO.text, { size: 14 });
-      p.text('ω', [4.48, 1.05], OMEGA_COLOR, { size: 14 });
+      p.text('I', [3.01, 1.05], DEMO.text, { size: 14 });
+      p.text('ω', [4.64, 1.05], OMEGA_COLOR, { size: 14 });
       col(1.1, l[0], l[1], L_COLOR);
       p.text('=', [1.8, 0], DEMO.dim, { size: 14 });
-      col(2.45, t[0], t[5], DEMO.text);
-      col(3.35, t[5], t[1], DEMO.text);
-      p.text('·', [3.98, 0], DEMO.dim, { size: 16 });
-      col(4.48, 0, OMEGA, OMEGA_COLOR);
-      for (const [a, b] of [[0.62, 1.58], [1.98, 3.84], [4.12, 4.84]] as const) {
+      col(2.5, t[0], t[5], DEMO.text);
+      col(3.52, t[5], t[1], DEMO.text);
+      p.text('·', [4.2, 0], DEMO.dim, { size: 16 });
+      col(4.64, 0, OMEGA, OMEGA_COLOR, 0);
+      for (const [a, b] of [[0.6, 1.6], [2, 4.02], [4.38, 4.9]] as const) {
         bracket(a, 1);
         bracket(b, -1);
       }
@@ -363,12 +363,12 @@ export function flipDemo(): Demo {
   };
   return {
     width: 10,
-    note: 'A book of 1 kg, 15 × 22 × 5 cm, floating without weight. Left: the book in space, with a stick through it along the axis it was thrown about. Right: the arrow L as the book sees it. The red lines separate calm paths from those that lead right round.',
+    note: 'A book of 1 kg, 15 cm by 22 cm by 5 cm, floating without weight. Left: the book in space, with a stick through it along the axis it was thrown about. Right: the arrow L as the book sees it. The two red circles cross at the middle axis. They separate the loops around the long edge from those around the short one.',
     tasks: [
       { id: 'flip', text: 'Throw the book so that it **turns over twice** all by itself.', met: () => flips >= 2 },
       { id: 'calm', text: 'Throw it **10° or more** beside an axis, and it still does not turn over in **8 seconds**.', met: () => off >= 10 && flips === 0 && t >= 8 },
     ],
-    params: [{ id: 'off', label: 'Thrown beside the axis by', symbol: String.raw`\delta`, unit: '°', min: 1, max: 20, step: 1, digits: 2, get: () => off, set: (v) => { off = Math.round(v); again(); } }],
+    params: [{ id: 'off', label: 'Off the axis by', symbol: String.raw`\delta`, unit: '°', min: 1, max: 20, step: 1, digits: 2, get: () => off, set: (v) => { off = Math.round(v); again(); } }],
     buttons: [
       ...(['small', 'middle', 'large'] as const).map((id) => ({
         id, label: () => `${axis === id ? '● ' : ''}About the ${{ small: 'long', middle: 'middle', large: 'short' }[id]} edge`, run: () => { axis = id; again(); },
@@ -376,7 +376,7 @@ export function flipDemo(): Demo {
       { id: 'again', label: () => 'Throw again', run: again },
     ],
     readout: () => [
-      ['turned over', `${flips} ×`],
+      ['turned over', `${flips} times`],
       ['time', `${t.toFixed(1)} s`],
       ['|L|', `${num(norm(s.L) * 1000)} g·m²/s`],
       ['energy', `${num(0.5 * (s.L[0] ** 2 / I[0] + s.L[1] ** 2 / I[1] + s.L[2] ** 2 / I[2]) * 1000)} mJ`],
@@ -479,7 +479,7 @@ export function topDemo(): Demo {
     width: 10,
     note: 'A wheel with a heavy rim: 0.5 kg, 6 cm in radius, 8 cm above the tip of a light axle. No friction. Left from the side, right from above. The axle is let go at rest, so it also nods a little. It may swing below the tip, as over the edge of a table.',
     tasks: [
-      { id: 'slow', text: 'Make the axle go round **at most half as fast** as at the beginning, without falling, for 3 seconds.', met: () => round(spin) <= 0.501 * round(START) && t >= 3 && lowest < 90 && lean >= 10 },
+      { id: 'slow', text: 'Make the axle go round **at most half as fast** as at the beginning, without falling, for 3 seconds.', met: () => round(spin) <= 0.501 * round(START) && t >= 3 && lowest < 95 && lean >= 10 },
       { id: 'fall', text: 'Let it start leaning by 40° or less and still **fall over**, past the horizontal.', met: () => lean <= 40 && lowest > 95 },
     ],
     params: [
@@ -575,7 +575,7 @@ export function mapDemo(): Demo {
   const km = (x: number): string => `${Math.round(x).toLocaleString('en-US')} km`;
   return {
     width: 10,
-    note: 'The Earth as a ball of 6371 km in radius, on a map with degrees east across and degrees north upwards. Every oval is the same circle on the ground, 1000 km in radius. The map ends at 85° north and south.',
+    note: 'The Earth as a ball of 6371 km in radius, on a map with degrees east across and degrees north upwards. Every oval shows how the map stretches a circle of 1000 km radius on the ground. The map ends at 85° north and south.',
     tasks: [
       { id: 'detour', text: 'Find two places for which the straight line on the map is **at least 1.5 times** as long as the shortest way.', met: () => shortest() > 100 && straight() >= 1.5 * shortest() },
       { id: 'same', text: 'Find two places **at least 5000 km** apart for which both ways are the same.', met: () => shortest() >= 5000 && straight() < 1.0005 * shortest() },
@@ -675,7 +675,7 @@ export function triangleDemo(): Demo {
       ['angles together', `${num(sum(), 4)}°`],
       ['more than 180° by', `${num(sum() - 180)}°`],
       ['curvature inside', `${num(inside())}°`],
-      ['arrow turned', round() ? `${num(turned())}°` : 'not back yet'],
+      ['arrow turned', !round() ? 'not back yet' : inside() <= 180 ? `${num(turned())}°` : `${num(360 - turned())}°, which looks like ${num(turned())}° the other way`],
     ],
     tick(dt) {
       if (!running) return;

@@ -35,12 +35,14 @@ export class BodyScene extends SceneBase implements ModeScene {
   private sphere = true;
   private active: Tool = 'hand';
   private stuff = 'steel';
-  private strength = 0.5;
+  private strength = 2;
   private grabbed: BodyHandle | null = null;
   /** Until when the arrow of the last push is shown, ms. */
   private pushed = 0;
   private dirty = true;
   private motorWas = false;
+
+  protected override readonly aside = 0.07;
 
   constructor(host: SceneHost) {
     super(host, [7.5, 5, 13.5]);
@@ -80,6 +82,7 @@ export class BodyScene extends SceneBase implements ModeScene {
     if (sim.motorOff() !== this.motorWas) {
       this.motorWas = sim.motorOff();
       if (this.motorWas) this.ctx.toast(`The motor has switched itself off at ${MOTOR_SPEED} rad/s.`);
+      this.bump(); // the note and the formula say so too
     }
   }
 
@@ -233,7 +236,7 @@ export class BodyScene extends SceneBase implements ModeScene {
   onKey(e: KeyboardEvent): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const id = { v: 'hand', a: 'add', d: 'remove', k: 'poke', n: 'hold', o: 'float', e: 'main' }[e.key.toLowerCase()];
-    if (id) this.setTool(id);
+    if (id && !e.repeat) this.setTool(id);
     return id !== undefined;
   }
 
@@ -281,7 +284,7 @@ export class BodyScene extends SceneBase implements ModeScene {
       },
       {
         id: 'build', title: 'Build',
-        note: `${sim.bricks.length} cubes, ${fmt(sim.props.mass, 3)} kg`,
+        note: `${sim.bricks.length} cube${sim.bricks.length === 1 ? '' : 's'}, ${fmt(sim.props.mass, 3)} kg`,
         choices: [{
           id: 'stuff', label: 'New cubes of', options: STUFF_ORDER.map((value) => ({ value, label: STUFF[value]!.name })), get: () => this.stuff,
           set: (v) => {
@@ -289,15 +292,16 @@ export class BodyScene extends SceneBase implements ModeScene {
             this.setTool('add');
           },
         }],
-        params: [{ id: 'push', label: 'Strength of a poke', symbol: 'p', unit: 'N·s', min: 0.01, max: MAX_PUSH, scale: 'log', digits: 2, get: () => this.strength, set: (v) => { this.strength = v; } }],
+        params: [],
       },
       {
         id: 'outside', title: 'What acts on it',
-        note: sim.pivot ? 'Held at one point.' : 'Floating: the weight has no lever. Hold it with [N] to feel it.',
+        note: `${sim.motorOff() ? `The motor has switched itself off at ${MOTOR_SPEED} rad/s; [R] starts again. ` : ''}${sim.pivot ? 'Held at one point.' : 'Floating: the weight has no lever. Hold it with [N] to feel it.'}`,
         actions: sim.pivot ? [{ id: 'float', label: 'Let it float (O)', run: () => this.setTool('float') }] : [],
         params: [
           ...(sim.pivot ? [{ id: 'gravity', label: 'Gravity', symbol: 'g', unit: 'm/s²', min: 0, max: MAX_GRAVITY, step: 0.01, digits: 3, get: () => sim.gravity, set: (v: number) => { sim.setGravity(v); this.dirty = true; } }] : []),
           { id: 'torque', label: 'Motor about the vertical', symbol: 'M', unit: 'N·m', min: -MAX_TORQUE, max: MAX_TORQUE, step: 0.01, digits: 3, get: () => sim.torque, set: (v: number) => { sim.setTorque(Math.abs(v) < 0.015 ? 0 : v); this.dirty = true; } },
+          { id: 'push', label: 'Strength of a poke', symbol: 'p', unit: 'N·s', min: 0.01, max: MAX_PUSH, scale: 'log', digits: 2, get: () => this.strength, set: (v: number) => { this.strength = v; } },
         ],
       },
       {
@@ -342,7 +346,7 @@ export class BodyScene extends SceneBase implements ModeScene {
     const column = (v: Vec3, size: number, digits = 3): string => `\\begin{pmatrix}${v.map((x) => texNum(Math.abs(x) < 1e-6 * size ? 0 : x, digits)).join(' \\\\ ')}\\end{pmatrix}`;
     return [
       {
-        id: 'momentum', title: 'Angular momentum, in your axes', terms,
+        id: 'momentum', title: sim.axesOn === 'body' ? 'Angular momentum, in axes that turn with the body' : 'Angular momentum, in your axes in space', terms,
         tex: () => {
           const I = symToMat(sim.components());
           const most = sim.top.principal.values[0];
@@ -355,7 +359,7 @@ export class BodyScene extends SceneBase implements ModeScene {
       {
         id: 'euler', title: sim.pivot || sim.torque !== 0 ? 'What twists it' : 'Seen from the body', terms,
         tex: () => {
-          const push = [sim.weighs() ? String.raw`\vec r\times m\,\vec g` : '', sim.torque !== 0 ? String.raw`\vec M` : ''].filter(Boolean).join(' + ');
+          const push = [sim.weighs() ? String.raw`\vec r\times m\,\vec g` : '', sim.torque !== 0 && !sim.motorOff() ? String.raw`\vec M` : ''].filter(Boolean).join(' + ');
           return push ? String.raw`\dot{\htmlData{term=L}{\vec L}} = \htmlData{term=torque}{${push}}` : String.raw`\dot{\htmlData{term=L}{\vec L}} = \htmlData{term=L}{\vec L}\times\htmlData{term=omega}{\vec\omega}`;
         },
       },
@@ -402,10 +406,10 @@ export class BodyScene extends SceneBase implements ModeScene {
       {
         id: 'energy', label: sim.weighs() ? 'Energy with height' : 'Energy', value: `${fmt(sim.energy(), 4)} J`,
         // a step of fourth order at 60 rad/s and 1 ms has an error of about 0.06⁴ ≈ 1e-5 of what turns, but swings instead of growing; the presets stay below 2e-11
-        ...(drift === null ? { detail: 'The motor puts energy in.' } : { drift, limit: 1e-6, driftKind: 'relative' as const, detail: 'Counted from the start, or from the last push from outside.' }),
+        ...(drift === null ? { detail: 'The motor puts energy in.' } : { drift, limit: 1e-6, driftKind: 'relative' as const, detail: `${sim.weighs() ? 'Rotation and height together; height counts from the held point. ' : ''}The drift counts from the start, or from the last push from outside.` }),
       },
       {
-        id: 'momentum', label: sim.weighs() ? 'Vertical part of L' : 'Angular momentum', value: `${fmt(sim.weighs() ? sim.L()[1] : norm(sim.L()), 4)} kg·m²/s`,
+        id: 'momentum', label: sim.weighs() ? 'Vertical part of L' : 'Angular momentum', value: `${fmt(sim.weighs() ? (Math.abs(sim.L()[1]) < 1e-9 * norm(sim.L()) ? 0 : sim.L()[1]) : norm(sim.L()), 4)} kg·m²/s`,
         drift: sim.momentumDrift(), limit: sim.roundingLimit(), driftKind: 'relative',
         detail: sim.weighs() ? 'The weight cannot twist the body about the vertical.' : sim.torque !== 0 ? 'Compared with torque times time.' : 'In space, with its direction.',
       },
@@ -414,7 +418,7 @@ export class BodyScene extends SceneBase implements ModeScene {
         detail: 'From the nine numbers in your axes, compared with the sum of the main moments. It must not depend on the axes.',
       },
       { id: 'speed', label: 'Rotation', value: `${fmt(norm(sim.omega()), 3)} rad/s = ${fmt(norm(sim.omega()) / (2 * Math.PI), 3)} turns/s` },
-      ...(sim.pivot ? [] : [{ id: 'flips', label: 'Turned over', value: `${Math.max(0, sim.flips)} ×`, detail: 'How often the rotation, seen from the body, went to the other end of the thrown axis.' }]),
+      ...(sim.pivot ? [] : [{ id: 'flips', label: 'Turned over', value: sim.flips === 1 ? 'once' : `${Math.max(0, sim.flips)} times`, detail: 'How often the rotation, seen from the body, went to the other end of the thrown axis.' }]),
     ];
   }
 

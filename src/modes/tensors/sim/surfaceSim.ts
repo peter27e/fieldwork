@@ -261,6 +261,12 @@ export class SurfaceSim {
     while (r.steps < k) this.advance(r);
   }
 
+  /** Something new sets out: alone on the ground, it starts the clock at 0. */
+  private begin(alone: boolean): number {
+    if (alone) this.stepIndex = 0;
+    return this.stepIndex;
+  }
+
   addLaunch(at: Vec3, dir: Vec3, count = 1, gap = 0.12): ActionResult {
     const full = this.launches.length >= MAX_LAUNCHES || this.launches.reduce((s, l) => s + l.count, count) > MAX_RAYS;
     if (this.challenge === 'flag') return this.setLaunch(0, { dir });
@@ -268,7 +274,7 @@ export class SurfaceSim {
     const l = tidyLaunch({ at, dir, count, gap }, this.bare);
     if (!l) return no('A path needs a start on the surface and a direction.');
     this.launches.push(l);
-    this.born.push(this.stepIndex);
+    this.born.push(this.begin(this.launches.length === 1 && !this.loop));
     this.rays.push(...this.startRays(this.launches.length - 1));
     this.revision++;
     return OK;
@@ -282,7 +288,7 @@ export class SurfaceSim {
     if (!l) return no('A path needs a start on the surface and a direction.');
     if (this.launches.reduce((s, x, k) => s + (k === i ? l.count : x.count), 0) > MAX_RAYS) return no('No more paths fit in. Remove some first.');
     this.launches[i] = l;
-    this.born[i] = this.stepIndex;
+    this.born[i] = this.begin(this.launches.length === 1 && !this.loop);
     this.rays = [...this.rays.filter((r) => r.launch !== i), ...this.startRays(i)];
     this.revision++;
     return OK;
@@ -317,7 +323,7 @@ export class SurfaceSim {
       if (!tidy) return no('A loop has to stay on the surface.');
       this.loop = tidy;
     }
-    this.loopBorn = this.stepIndex;
+    this.loopBorn = this.begin(this.loop !== null && this.launches.length === 0);
     this.reroute();
     this.revision++;
     return OK;
@@ -377,8 +383,20 @@ export class SurfaceSim {
     return this.stepIndex * SURFACE_DT;
   }
 
+  /** Whether a step forwards would change anything: a path is still on its way, or the arrow round its loop. */
+  private moving(): boolean {
+    return this.rays.some((r) => !r.ended) || (this.route !== null && this.progress() < 1);
+  }
+
+  /** The clock runs from 0 until nothing moves any more, so that after a long wait a step back is seen at once. */
   step(direction: 1 | -1): void {
+    if (direction === 1 ? !this.moving() : this.stepIndex <= 0) return;
     this.stepIndex += direction;
+    if (direction === -1) {
+      // what was sent later than now waits at its start, and goes with the next step forwards
+      this.born = this.born.map((b) => Math.min(b, this.stepIndex));
+      this.loopBorn = Math.min(this.loopBorn, this.stepIndex);
+    }
     if (this.rough) return; // the next drag or `settle` draws the paths up to now
     for (const r of this.rays) {
       const age = this.age(r);
@@ -511,7 +529,8 @@ export class SurfaceSim {
     const at = isVec(b) ? this.bare.onBase(b) : null;
     if (!at || !this.bare.inside(at)) return no('That is beyond the edge.');
     const j = this.surface.jet(at);
-    this.me = { b: at, look: (look && isVec(look) && unit(this.surface.push(j, this.surface.pull(j, look)))) || unit(j.X1)!, pitch: -0.12 };
+    const round = this.bare.shape.kind === 'sphere' || this.bare.shape.kind === 'torus';
+    this.me = { b: at, look: (look && isVec(look) && unit(this.surface.push(j, this.surface.pull(j, look)))) || unit(j.X1)!, pitch: round ? -0.3 : -0.12 }; // on a round one the ground falls away
     this.trail = [...at];
     this.revision++;
     return OK;
@@ -613,7 +632,7 @@ export class SurfaceSim {
     return (this.challenge && SURFACE_CHALLENGES[this.challenge]?.flag) || null;
   }
 
-  /** Shortest distance between the paths and the flag so far. */
+  /** Shortest distance between the path, as far as it is, and the flag. */
   private missedBy(): number {
     const f = this.flag();
     if (!f) return Infinity;
@@ -636,7 +655,10 @@ export class SurfaceSim {
     }
     if (this.challenge === 'flag') {
       const d = this.missedBy();
-      return { met: d <= FLAG_NEAR, text: `Closest to the flag so far: ${d.toFixed(2)}, needed ${FLAG_NEAR}` };
+      const met = d <= FLAG_NEAR;
+      // rounded up while it is too much, so that it never reads as enough
+      const cm = met ? Math.round(100 * d) : Math.ceil(100 * d);
+      return { met, text: `This path passes the flag at ${(cm / 100).toFixed(2)} m, at most ${FLAG_NEAR} m are needed` };
     }
     return { met: false, text: '' };
   }
@@ -714,7 +736,7 @@ export class SurfaceSim {
 
   resume(run: unknown): boolean {
     const r = run as Partial<SurfaceRun> | null;
-    if (!r || typeof r !== 'object' || !Number.isSafeInteger(r.stepIndex) || !Number.isSafeInteger(r.loopBorn)) return false;
+    if (!r || typeof r !== 'object' || !Number.isSafeInteger(r.stepIndex) || r.stepIndex! < 0 || !Number.isSafeInteger(r.loopBorn)) return false;
     if (!Array.isArray(r.born) || r.born.length !== this.launches.length || !r.born.every(Number.isSafeInteger)) return false;
     if (!(r.trail instanceof Float64Array) || r.trail.length % 3 !== 0 || r.trail.length > 3 * MAX_TRAIL || !r.trail.every(Number.isFinite)) return false;
     const me = r.me ?? null;

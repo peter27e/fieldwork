@@ -361,6 +361,7 @@ export class App {
   /** `id` may come from a URL or a saved file: an unknown id is ignored (it would wipe the undo history). */
   private switchScene(id: string): void {
     if (!this.mode || this.mode.currentScene() === id || !hasScene(this.mode, id)) return;
+    this.toastHost.replaceChildren(); // they are about the scene that goes
     void this.keeper.keep();
     this.mode.setScene(id);
     this.clock.reset();
@@ -584,8 +585,8 @@ export class App {
     } else if (k === 'Delete' || k === 'Backspace') {
       m.edit('delete');
     } else if (k === 'Escape') {
-      this.ui.toggleShortcuts(false);
-      m.edit('deselect');
+      // one thing at a time: what lies on top goes first
+      if (!this.ui.closeShortcuts()) m.edit('deselect');
     } else if (k === 'i' || k === 'I') {
       this.ui.toggleInfo();
     } else if (k === 'g' || k === 'G') {

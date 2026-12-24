@@ -49,7 +49,7 @@ export class MapPanel extends FlatPanel {
     g.putImageData(image, 0, 0);
   }
 
-  draw(sim: SurfaceSim, o: { turned: boolean }): void {
+  draw(sim: SurfaceSim, o: { turned: boolean; axes: boolean }): void {
     this.paint(sim);
     this.clear();
     const { g } = this;
@@ -65,12 +65,15 @@ export class MapPanel extends FlatPanel {
     g.beginPath();
     g.rect(cx - f.w, cy - f.h, 2 * f.w, 2 * f.h);
     g.clip();
-    const steps = round ? 6 : f.u / 0.5;
-    for (let i = 1; i < 2 * steps; i++) {
-      const x = cx - f.w + (i * f.w) / steps;
+    // the same lines as on the ground: every half metre, or every second one of those 15° apart
+    const step = round ? Math.PI / 6 : 0.5;
+    for (let i = -Math.ceil(f.u / step) + 1; i * step < f.u - 1e-9; i++) {
+      const x = cx + ((i * step) / f.u) * f.w;
       this.line([[x, cy - f.h], [x, cy + f.h]], '#aebccb', 1, 0.13);
-      const y = cy - f.h + (i * f.w) / steps;
-      if (y < cy + f.h) this.line([[cx - f.w, y], [cx + f.w, y]], '#aebccb', 1, 0.13);
+    }
+    for (let i = -Math.ceil(f.v / step) + 1; i * step < f.v - 1e-9; i++) {
+      const y = cy - ((i * step) / f.v) * f.h;
+      this.line([[cx - f.w, y], [cx + f.w, y]], '#aebccb', 1, 0.13);
     }
     /** A curve, cut where it leaves the map on one side and comes back on the other. */
     const curve = (points: Iterable<Vec3>, color: string, width: number, alpha = 1): void => {
@@ -106,7 +109,7 @@ export class MapPanel extends FlatPanel {
       for (let i = 0; i < sim.trail.length; i += 3) way.push([sim.trail[i]!, sim.trail[i + 1]!, sim.trail[i + 2]!]);
       curve(way, TRAIL_COLOR, 1.6);
     }
-    this.dot(at(sim.place), 2.6, '#ffffff');
+    if (o.axes) this.dot(at(sim.place), 2.6, '#ffffff');
     if (sim.me) {
       const j = sim.surface.jet(sim.me.b);
       const d = sim.surface.pull(j, sim.me.look);
@@ -122,6 +125,7 @@ export class MapPanel extends FlatPanel {
     const [u, v] = sim.bare.coords(b);
     const deg = (x: number): string => (round ? `${((x * 180) / Math.PI).toFixed(0)}°` : fmt(x, 2));
     const angle = o.turned ? sim.turned() : null;
-    this.numbers(sim.me ? 'you' : 'axes', `u ${deg(u)}`, `v ${deg(v)}`, angle === null ? '' : `loop ${degrees(angle)}`);
+    const where = sim.me ? ['you', `u ${deg(u)}`, `v ${deg(v)}`] : o.axes ? ['axes', `u ${deg(u)}`, `v ${deg(v)}`] : [];
+    this.numbers(...where, ...(angle === null ? [] : [`loop ${degrees(angle)}`]));
   }
 }

@@ -152,6 +152,18 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
 - For one frame after flying in, the enlarged preview was drawn instead of the scene (`App.frame` drew the home screen once more). Fixed; `transition.spec.ts` now also looks at that one frame.
 - Tensors: a drag is dropped when its object goes away under it (undo, preset, Delete); releasing after that crashed the curved surface.
 
+### 2026-12-24, Tensors: corrections from five Sonnet agents (review of the code, two try-outs, a check of the Learn chapter, browser tests)
+- Physics: over the narrowest and steepest ground that the scene allows, paths were off by up to 3·10⁻² and the sums of curvature by up to 3·10⁻², above the limits shown. Steps get shorter near narrow hills
+  (`Surface.parts`, `stride`), sums are divided where needed (`adaptiveCells`). Now below 10⁻⁶ and 10⁻⁸, pinned by tests.
+- Curved surface: the clock runs from 0 until nothing moves any more (it counted on for ever, so that running backwards showed nothing for a long time, and below 0 new paths did not start). The camera stays above a ground
+  with an edge. Presets and challenges start with the view from the front. Arrows are seen faintly through a hill. The ring shows paths that are gathered outside and driven apart inside. [C] instead of [O] for the loop.
+- Stress: steps of the cells follow the strength of the material, up to its limit; rounding noise is written as 0; pull and push have a colour each in the legend. Inertia: joints of the cubes drawn in the material (gaps thinner
+  than a pixel broke into dots), smooth way of a fast axis, a stronger poke, a note when the motor has switched itself off.
+- All modes: each scene has its own progress in the guide (it kept the steps of the scene before), messages of a scene go with it, Esc closes the shortcuts first, hints of the tools lie above other panels.
+- Learn: six statements that were wrong or true only with a condition (Mohr's circle holds in one plane; chalk breaks under pull, steel slips under shear; Mercator's map), and many smaller ones in wording.
+- Browser tests: `tensors*.spec.ts` (51 tests with a real mouse), Tensors in the guide, layout, saves and transition specs.
+- Vectors: the lead "the Gauss flux misses a ball just outside a large surface" was checked and is no fault (worst of 3000 places 10⁻¹³); a test pins it.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -202,7 +214,8 @@ Decisions taken while you were away that you should check.
    - Surface: plane 6 m across, saddle 5.2 m, ball 2 m in radius, ring 2 m + 0.85 m; at most 24 hills, up to 1.2 m high; paths of 40 m at most. Too steep or too deep is refused with a message.
      The colour scale of the curvature ends at 10 /m².
    - On foot: eyes 16 cm above the ground, 80 cm per second. The clock can stand still while you walk.
-   - Six challenges instead of the three of the brief (two per scene). A shear below 3 %, a quarter turn to within 0.5°, the flag to within 10 cm.
+   - Six challenges instead of the three of the brief (two per scene). A shear below 3 %, a quarter turn to within 1°, the flag to within 10 cm.
+   - A path or loop that is alone on the ground starts the clock at 0. A preset or challenge of the curved surface also sets the camera back (Undo brings your view back); in the other scenes your view stays.
    - Keys: E main axes in all three scenes; the letters differ from scene to scene, because M, P, F, H and others belong to the whole program.
 
 ## Repository map

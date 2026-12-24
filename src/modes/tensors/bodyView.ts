@@ -2,6 +2,7 @@
  * The body of cubes as one group placed by the sim's region (1 unit = 10 cm), y up. The point that stays put is the origin. Arrows for ω and L grow with the cube root of
  * their size, so that slow and fast spins can both be read.
  */
+import { float, fwidth, max, min, uv, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { fmt } from '../../physics/core/format';
 import { norm, type Vec3 } from '../../physics/core/vec3';
@@ -18,6 +19,25 @@ import { AXIS_COLORS, L_COLOR, MAIN_COLOR, OMEGA_COLOR, PIVOT_COLOR, POKE_COLOR,
 import { MAX_CUBES } from './sim/bodyModel';
 import type { BodySim } from './sim/bodySim';
 import { axisOf } from './sim/common';
+
+// TSL's node types do not follow arithmetic
+type AnyNode = any;
+
+/**
+ * Dark lines where cubes meet, as a factor on their colour. Drawn in the material and not as gaps: a gap seen at a flat angle is thinner than a pixel and breaks into dots.
+ * The line is averaged over the pixel, so that it fades in the distance instead.
+ */
+function joints(): AnyNode {
+  const across = (x: AnyNode): AnyNode => {
+    const pixel = fwidth(x).max(1e-5);
+    const edge = min(x, x.oneMinus());
+    return float(JOINT).sub(edge).div(pixel).add(0.5).clamp(0, 1).mul(float(2 * JOINT).div(pixel).min(1));
+  };
+  const at: AnyNode = uv();
+  return vec3(max(across(at.x), across(at.y)).mul(0.6).oneMinus());
+}
+/** Half the width of a joint, in edges of a cube. */
+const JOINT = 0.015;
 
 export interface BodyDisplay {
   ellipsoid: boolean;
@@ -75,8 +95,9 @@ export class BodyView {
   constructor(overlay: HTMLElement, region: BodySim['region']) {
     this.labels = new LabelLayer(overlay);
     placeRoot(this.root, region);
-    const cube = new THREE.BoxGeometry(0.97, 0.97, 0.97);
-    this.cubes = colouredInstances(cube, new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.15 }), MAX_CUBES);
+    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.15 });
+    mat.colorNode = joints();
+    this.cubes = colouredInstances(new THREE.BoxGeometry(1, 1, 1), mat, MAX_CUBES);
     this.cubes.frustumCulled = false;
     this.ghost = new THREE.Mesh(new THREE.BoxGeometry(1.01, 1.01, 1.01), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.45, depthWrite: false }));
     this.blob = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshStandardMaterial({ color: MAIN_COLOR, transparent: true, opacity: 0.22, roughness: 0.6, depthWrite: false }));
@@ -197,8 +218,24 @@ export class BodyView {
     for (let i = 1; i <= n; i++) {
       const [a, b] = [at(i - 1), at(i)];
       const f = 0.1 + 0.9 * (i / n) ** 2;
-      pos.push(TRACE * a[0], TRACE * a[1], TRACE * a[2], TRACE * b[0], TRACE * b[1], TRACE * b[2]);
-      for (let k = 0; k < 2; k++) col.push(c.r * f, c.g * f, c.b * f);
+      // a fast spin leaves its points far apart: a smooth curve through them and their neighbours (Catmull–Rom), on the sphere
+      const gap = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      const parts = gap > 0.12 ? Math.min(8, Math.ceil(gap / 0.08)) : 1;
+      const [before, after] = parts > 1 ? [at(Math.max(0, i - 2)), at(Math.min(n, i + 1))] : [a, b];
+      let from = a;
+      for (let k = 1; k <= parts; k++) {
+        let to = b;
+        if (k < parts) {
+          const t = k / parts;
+          const [p, q, r, s] = [-0.5 * t + t * t - 0.5 * t ** 3, 1 - 2.5 * t * t + 1.5 * t ** 3, 0.5 * t + 2 * t * t - 1.5 * t ** 3, -0.5 * t * t + 0.5 * t ** 3];
+          const m = [0, 1, 2].map((j) => p * before[j]! + q * a[j]! + r * b[j]! + s * after[j]!) as Vec3;
+          const l = norm(m);
+          to = [m[0] / l, m[1] / l, m[2] / l];
+        }
+        pos.push(TRACE * from[0], TRACE * from[1], TRACE * from[2], TRACE * to[0], TRACE * to[1], TRACE * to[2]);
+        for (let j = 0; j < 2; j++) col.push(c.r * f, c.g * f, c.b * f);
+        from = to;
+      }
     }
     // the axis itself
     pos.push(0, 0, 0, TRACE * now[0], TRACE * now[1], TRACE * now[2]);

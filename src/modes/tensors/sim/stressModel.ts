@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../physics/core/vec3';
+import { normalize, type Vec3 } from '../../../physics/core/vec3';
 import { identity3, type Mat3 } from '../../../physics/matrices/mat3';
 import type { Elastic } from '../../../physics/tensors/stress';
 import type { Sym3 } from '../../../physics/tensors/symmetric';
@@ -70,7 +70,7 @@ export const STRESS_CHALLENGES: Record<string, StressExperiment & { title: strin
     title: 'A cut without shear',
     goal: 'The load is fixed. Turn the cut until the force on it is a pure pull or push: less than 3 % of the largest shear in the block may be left. The main directions are hidden.',
     sigma: [110, -50, 20, 45, -60, 50],
-    cut: [0, 0, 1],
+    cut: normalize([-1, 2, 0]), // the ball n stands free in the first view
   },
   squeeze: {
     ...rest,
