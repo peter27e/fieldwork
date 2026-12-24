@@ -64,7 +64,7 @@ for (const id of ['vectors', 'matrices', 'quantum', 'relativity']) {
   });
 }
 
-for (const id of ['vectors', 'matrices', 'quantum', 'relativity']) {
+for (const id of ['vectors', 'matrices', 'quantum', 'relativity', 'tensors']) {
   test(`${id}: the portal shows the scene itself, so landing changes nothing in the picture`, async ({ page }) => {
     await page.clock.install();
     await open(page);
@@ -94,6 +94,10 @@ for (const id of ['vectors', 'matrices', 'quantum', 'relativity']) {
     const through = await grab(page);
     await page.clock.fastForward(200);
     expect(await fw(page, (f) => f.state())).toBe('mode');
+    // the one picture drawn at the moment of landing: it once showed the enlarged preview for a sixtieth of a second
+    const moment = await grab(page);
+    dump(`landing-${id}-moment`, moment);
+    expect(changed(through, moment), 'the picture at the moment of landing').toBeLessThan(MIN_CHANGED);
     await page.clock.fastForward(50);
     const landed = await grab(page);
     dump(`landing-${id}-through`, through);

@@ -609,19 +609,23 @@ export class App {
     this.quality.frame(now - this.last);
     this.last = now;
     const m = this.mode;
+    let alpha = 0;
     if (m && this.state !== 'home') {
       const t = m.time();
-      const { steps, alpha } = this.clock.advance(realDt, t.stepsPerSecond, t.reversible, t.maxStepsPerFrame);
+      const { steps, alpha: part } = this.clock.advance(realDt, t.stepsPerSecond, t.reversible, t.maxStepsPerFrame);
       const n = Math.abs(steps);
       const dt = Math.sign(steps) * t.dt;
       for (let i = 0; i < n; i++) m.step(dt);
+      alpha = part;
       m.render(alpha);
       if (n > 0) this.keeper.ran(now);
       this.keeper.tick(now);
     }
     if (this.state !== 'mode') {
       this.home.update(realDt, now / 1000);
-      this.home.render();
+      // landed just now: the scene was drawn for the portal, which is gone, so it is drawn again, on the screen
+      if ((this.state as AppState) === 'mode') m?.render(alpha);
+      else this.home.render();
       // the scene's labels are HTML above the canvas: show them only where the portal shows the scene
       const seen = this.home.portalWindow();
       this.overlay.style.clipPath = seen?.clip ?? '';

@@ -185,9 +185,11 @@ export class SurfaceScene extends SceneBase implements ModeScene {
         display.selected = { kind: 'hill', i: i ?? sim.hills.length - 1 };
         this.pull(display.selected.i, ray, i === null);
       } else if (active === 'path') {
-        if (!this.told(sim.challenge === 'flag' ? sim.setLaunch(0, { dir: sim.directionAt(sim.launches[0]!.at, 0) }) : sim.addLaunch(b, sim.directionAt(b, 0)))) return true;
+        // in the challenge there is one path, and its start is fixed
+        const fresh = sim.challenge !== 'flag';
+        if (fresh && !this.told(sim.addLaunch(b, sim.directionAt(b, 0)))) return true;
         display.selected = { kind: 'path', i: sim.launches.length - 1 };
-        this.grab = { kind: 'aim', i: sim.launches.length - 1, moved: true };
+        this.grab = { kind: 'aim', i: sim.launches.length - 1, moved: fresh };
       } else if (active === 'loop') {
         display.sketch = [b];
         this.grab = { kind: 'draw', moved: false };
@@ -232,7 +234,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
 
   protected onDrag(ray: THREE.Ray, e: PointerEvent): void {
     const { sim, view, grab: g } = this;
-    if (!g) return;
+    if (!g || this.gone(g)) return;
     if (g.kind === 'look') {
       const perPixel = (this.eye.fov / DEG) / this.ctx.canvas.clientHeight;
       sim.lookBy((e.clientX - g.x) * perPixel, (e.clientY - g.y) * perPixel);
@@ -277,7 +279,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     const { sim, display, grab: g, ctx } = this;
     this.grab = null;
     ctx.canvas.style.cursor = '';
-    if (!g || g.kind === 'look') return;
+    if (!g || g.kind === 'look' || this.gone(g)) return;
     if (g.kind === 'height') {
       if (g.fresh && !g.moved && !sim.setHill(g.i, { height: CLICK_HEIGHT }).ok) sim.setHill(g.i, { height: 0.5 * CLICK_HEIGHT });
       sim.settle();
@@ -296,6 +298,12 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     } else if (g.kind === 'aim' || g.kind === 'start') this.done('Send a path', 'launch');
     else if (g.kind === 'loop' || g.kind === 'radius') this.done('Change the loop', 'paint');
     else this.done('Move the axes', 'axes');
+  }
+
+  /** What was held is no longer there: an undo, a preset or Delete came in the middle of the drag. */
+  private gone(g: Grab): boolean {
+    const { hills, launches, loop } = this.sim;
+    return ((g.kind === 'hill' || g.kind === 'height') && !hills[g.i]) || ((g.kind === 'start' || g.kind === 'aim') && !launches[g.i]) || ((g.kind === 'loop' || g.kind === 'radius') && !loop) || (g.kind === 'draw' && !this.display.sketch);
   }
 
   private done(label: string, did: Parameters<SceneHost['ctx']['did']>[0]): void {
@@ -639,6 +647,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
 
   /** The picture as a preset or challenge starts. */
   private fresh(): void {
+    this.grab = null;
     this.display = { axes: true, knobs: true, selected: null, turned: true, emphasis: null, sketch: null };
     this.map = true;
     this.active = 'hand';
@@ -686,6 +695,7 @@ export class SurfaceScene extends SceneBase implements ModeScene {
     const s = state as { view?: Record<string, unknown> | null; camera?: unknown; run?: { walked?: unknown } };
     Object.assign(this.display, { axes: s.view?.axes !== false, knobs: s.view?.knobs !== false, selected: null, sketch: null });
     this.map = s.view?.map !== false;
+    this.grab = null;
     applyPose(this.camera, this.orbit, s.camera);
     if (s.run !== undefined) {
       if (this.sim.resume(s.run)) this.walked = typeof s.run?.walked === 'number' && s.run.walked >= 0 ? s.run.walked : 0;

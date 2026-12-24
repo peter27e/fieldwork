@@ -434,6 +434,7 @@ export class BodyScene extends SceneBase implements ModeScene {
   }
 
   private fresh(): void {
+    this.grabbed = null;
     this.display = { ellipsoid: false, main: false, path: true, axes: false, emphasis: null, ghost: null, push: null };
     this.sphere = true;
     this.active = 'hand';
@@ -479,6 +480,7 @@ export class BodyScene extends SceneBase implements ModeScene {
     if (!r.ok) throw new Error(r.reason);
     const s = state as { view?: Record<string, unknown> | null; camera?: unknown; run?: unknown };
     const v = s.view ?? {};
+    this.grabbed = null; // another setup in the middle of a drag: what was held is gone
     Object.assign(this.display, { ellipsoid: v.ellipsoid === true, main: v.main === true, path: v.path !== false, axes: v.axes === true, ghost: null, push: null });
     this.sphere = v.sphere !== false;
     if (typeof v.stuff === 'string' && STUFF_ORDER.includes(v.stuff)) this.stuff = v.stuff;

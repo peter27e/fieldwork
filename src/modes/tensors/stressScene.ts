@@ -139,6 +139,12 @@ export class StressScene extends SceneBase implements ModeScene {
     this.ctx.did(what === 'cut' ? 'cut' : what.startsWith('face') ? 'move' : 'axes');
   }
 
+  /** Another setup came in the middle of a drag: what was held is gone. */
+  private letGo(): void {
+    this.grabbed = null;
+    this.view.release();
+  }
+
   tools(): ToolSpec[] {
     const hidden = this.sim.challenge === 'noshear';
     return [
@@ -365,6 +371,7 @@ export class StressScene extends SceneBase implements ModeScene {
   }
 
   private fresh(): void {
+    this.letGo();
     this.display = { zoom: this.sim.material.zoom, main: false, parts: true, emphasis: null };
     this.mohr = true;
     this.bump();
@@ -408,6 +415,7 @@ export class StressScene extends SceneBase implements ModeScene {
     if (!r.ok) throw new Error(r.reason);
     const s = state as { view?: { zoom?: unknown; main?: unknown; parts?: unknown; mohr?: unknown } | null; camera?: unknown; run?: unknown };
     const zoom = s.view?.zoom;
+    this.letGo();
     this.display.zoom = typeof zoom === 'number' && zoom >= 1 && zoom <= 1000 ? zoom : this.sim.material.zoom;
     this.display.main = s.view?.main === true;
     this.display.parts = s.view?.parts !== false;
