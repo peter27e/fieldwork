@@ -174,6 +174,8 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
   up, or stayed lit; Undo or Delete in the middle of a drag went on with the drag; holding X flipped the sign again and again; a wire without a current or a charge of 0 hid the lines of a uniform field; four wrong statements in
   the explanation. Tests: `tests/e2e/vectors-objects.spec.ts`, `tests/unit/fieldCompute.test.ts`.
 - Legends: the words next to a coloured dot are in the normal text colour in every mode (a dark colour made them unreadable), and dark dots have a rim.
+- Test pass on `be580e7`, Tensors and these leftovers together: physics and unit 1308/1308, GPU and browser 327 passed, 0 failed (8 run only on request), build and typecheck clean, no console errors, no GPU leak in any
+  mode. All pictures of Tensors and Vectors looked at.
 - The middle tick of a signed logarithmic legend is right: all such scales in the program go from −x to +x.
 
 ## Needs your review
