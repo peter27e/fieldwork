@@ -96,6 +96,10 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   order in Φ/c², c slowed to 250 km/s). Modes with several scenes extend `MultiSceneMode` and `SceneBase` (`src/modes/`). The warp around a fast player is a shader part for any mesh (`src/render/warp.ts`), made for the game.
   Contract: `docs/contracts/milestone4-physics.md`; choices made: item 7 of "Needs your review" in PROGRESS.md.
 - Near the horizon integrate only what is regular there and add the logarithm in closed form (`Timed` in `photon.ts`); every search and every adaptive step has a limit, so none can run forever.
+- Tensors (milestone 5): three scenes behind one mode: stress (MPa, cm; the stress is set, not solved for), inertia (cubes of 10 cm, SI), curved surface (metres; hills as formulas on a plane, saddle, sphere or torus).
+  The surface moves paths and arrows in space, never in u, v, which break down at the poles; its mesh is built on the CPU from `Surface.jet`, so no formula exists twice. Contract:
+  `docs/contracts/milestone5-physics.md`; choices made: item 8 of "Needs your review" in PROGRESS.md.
+- Keys: `onKey` in `src/app/app.ts` lists the global letters; a mode gets a key first (except `H` and `?`), so a tool on a global letter hides that function. Free: a c d e j k n o q s t u v w x y z.
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow
@@ -107,6 +111,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - With a normal budget: one Opus agent writes the physics tests from the contract, a second one implements the solvers without
   touching the tests, each in its own git worktree; the main session reviews and merges.
 - Work marked "hardest: for Fable 5.2" in the blueprint: ask the user whether credits for it are available before starting it.
+- One Vite dev server per folder (Vite refuses a second one): run browser tests against a running one with `FW_PORT=<its port>`, or give agents a worktree of their own.
 - Name models by family (Opus, Sonnet) in instructions and agent calls, so they always mean the newest version.
 - Debug hook in the running app: `window.__fieldwork` (enter/home/preset/challenge/serialize/memory …),
   used by the Playwright specs.

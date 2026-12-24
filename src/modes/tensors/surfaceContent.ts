@@ -75,7 +75,7 @@ export const SURFACE_TERMS: Record<string, string> = {
   metric: 'The metric at the place of your axes, in your axes.',
   arrow: 'The components of the white arrow in your axes.',
   length: 'Its length, from the metric and the components. It does not depend on the axes.',
-  gamma: 'How your axes turn from place to place.',
+  gamma: 'The Christoffel symbols: how your axes turn and stretch as you move on. On the bare plane they are 0. They are no tensor: with other axes from place to place they can be made 0 at any one point.',
   path: 'Straight ahead without turning.',
   carry: 'By how much the arrow comes back turned.',
   K: 'The curvature: the product of the strongest and the weakest bending.',

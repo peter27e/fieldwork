@@ -4,8 +4,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { fmt } from '../../physics/core/format';
-import { dot, type Vec3 } from '../../physics/core/vec3';
-import { apply } from '../../physics/tensors/symmetric';
+import { addScaled, dot, type Vec3 } from '../../physics/core/vec3';
+import { apply, principal } from '../../physics/tensors/symmetric';
 import { traction } from '../../physics/tensors/stress';
 import { SolidArrow } from '../../render/arrow';
 import { writeAttribute, sphereOf } from '../../render/buffers';
@@ -271,6 +271,35 @@ export class StressView {
       { id: 'cut', at: this.tip, reach: 0.9 },
       ...this.grip.map((at, k) => ({ id: `face-${k}` as StressHandle, at, reach: 0.8 })),
     ]);
+  }
+
+  /** What a ray meets first of the half that is left: the normal of a face of the block, or of the cut. */
+  surfaceAt(ray: THREE.Ray, sim: StressSim, zoom: number): Vec3 | null {
+    const r = localRay(this.root, ray);
+    // back to the block before it was deformed: x = (1 + zoom·ε)·p
+    const { values, axes } = principal(sim.strain());
+    const back = (v: Vec3): Vec3 => {
+      const out: Vec3 = [0, 0, 0];
+      for (let i = 0; i < 3; i++) {
+        const e = axisOf(axes, i);
+        addScaled(out, e, dot(e, v) / (1 + zoom * values[i]!), out);
+      }
+      return out;
+    };
+    if (values.some((e) => 1 + zoom * e <= 0)) return null;
+    const [o, d] = [back(r.origin.toArray()), back(r.direction.toArray())];
+    let [near, far] = [0, Infinity];
+    let hit: Vec3 | null = null;
+    // the block and the half behind the cut: seven half-spaces m·p ≤ h
+    const walls: [Vec3, number][] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap((m) => [[m as Vec3, HALF], [m.map((x) => -x) as Vec3, HALF]] as [Vec3, number][]);
+    for (const [m, h] of [...walls, [sim.cut(), 0] as [Vec3, number]]) {
+      const [slope, gap] = [dot(m, d), h - dot(m, o)];
+      if (slope === 0) {
+        if (gap < 0) return null;
+      } else if (slope < 0 && gap / slope > near) [near, hit] = [gap / slope, m];
+      else if (slope > 0) far = Math.min(far, gap / slope);
+    }
+    return near < far ? hit : null;
   }
 
   /** New direction of a dragged axis tip or of the normal. */

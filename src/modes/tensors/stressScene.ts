@@ -2,7 +2,7 @@ import type * as THREE from 'three/webgpu';
 import { fmt } from '../../physics/core/format';
 import { identity3 } from '../../physics/matrices/mat3';
 import { invariants, matToSym, symToMat } from '../../physics/tensors/symmetric';
-import { normalize, type Vec3 } from '../../physics/core/vec3';
+import { distance, normalize, type Vec3 } from '../../physics/core/vec3';
 import { applyPose, poseOf } from '../../render/cameraPose';
 import type {
   ChallengeSpec, ChallengeStatus, Diagnostic, FormulaSpec, GuideStep, InfoContent, LegendSpec, PaletteItem, ParamGroup, ParamSpec, PresetSpec, ProbeReading, TimeInfo, ToolSpec,
@@ -350,8 +350,13 @@ export class StressScene extends SceneBase implements ModeScene {
     ];
   }
 
-  probe(): ProbeReading | null {
-    return null;
+  probe(clientX: number, clientY: number): ProbeReading | null {
+    if (this.grabbed !== null) return null;
+    const n = this.view.surfaceAt(this.rayAt(clientX, clientY), this.sim, this.display.zoom);
+    if (!n) return null;
+    const { normal, tau } = this.sim.traction(n);
+    const cut = distance(n, this.sim.cut()) < 1e-9;
+    return { title: cut ? 'On the cut' : 'On this face', rows: [{ label: normal < 0 ? 'Push' : 'Pull', value: `${fmt(Math.abs(normal) < 1e-9 ? 0 : Math.abs(normal), 3)} MPa` }, { label: 'Shear', value: `${fmt(tau < 1e-9 ? 0 : tau, 3)} MPa` }] };
   }
 
   // ------------------------------------------------------------------ presets and challenges

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { fmt } from '../../physics/core/format';
-import { norm, scale, type Vec3 } from '../../physics/core/vec3';
+import { cross, norm, scale, type Vec3 } from '../../physics/core/vec3';
 import { identity3 } from '../../physics/matrices/mat3';
 import { toBody } from '../../physics/tensors/rigidBody';
 import { invariants, matToSym, symToMat } from '../../physics/tensors/symmetric';
@@ -16,7 +16,7 @@ import { BodyView, type BodyDisplay, type BodyHandle, type Facet } from './bodyV
 import { L_COLOR, MAIN_COLOR, OMEGA_COLOR, STUFF_COLOR, TRACE_COLOR } from './colors';
 import { GLYPHS } from './glyphs';
 import {
-  BODY_CHALLENGES, BODY_CHALLENGE_ORDER, BODY_DT, BODY_PRESETS, BODY_PRESET_ORDER, BODY_STEPS_PER_SECOND, MAX_GRAVITY, MAX_PUSH, MAX_SPEED, MAX_TORQUE, MOTOR_SPEED, STUFF, STUFF_ORDER,
+  cubeMass, EDGE, BODY_CHALLENGES, BODY_CHALLENGE_ORDER, BODY_DT, BODY_PRESETS, BODY_PRESET_ORDER, BODY_STEPS_PER_SECOND, MAX_GRAVITY, MAX_PUSH, MAX_SPEED, MAX_TORQUE, MOTOR_SPEED, STUFF, STUFF_ORDER,
   type SpinAxis,
 } from './sim/bodyModel';
 import { BODY_REGION, BodySim } from './sim/bodySim';
@@ -418,8 +418,14 @@ export class BodyScene extends SceneBase implements ModeScene {
     ];
   }
 
-  probe(): ProbeReading | null {
-    return null;
+  probe(clientX: number, clientY: number): ProbeReading | null {
+    if (this.grabbed !== null) return null;
+    const { sim } = this;
+    const f = this.view.facet(this.rayAt(clientX, clientY), sim);
+    const brick = f && sim.brickAt(f.cube);
+    if (!brick) return null;
+    const v = cross(sim.omega(), scale(sim.place(f.point), EDGE));
+    return { title: STUFF[brick.stuff]!.name, rows: [{ label: 'Mass of the cube', value: `${fmt(cubeMass(brick.stuff), 3)} kg` }, { label: 'Speed here', value: `${fmt(norm(v), 3)} m/s` }] };
   }
 
   // ------------------------------------------------------------------ presets and challenges

@@ -100,6 +100,14 @@ more feedback welcome.
 - Scales: light at 20 m/s (flight), GM/c² as the unit (hole, any mass), light at 250 km/s and stars drawn 60 times too large (masses). A world that shows two of them needs signs for both.
 - Cost: on ultra at 1440 × 812 @2x (M3, Safari's engine, 2026-12-24) the hole takes 4 to 6 ms per frame, the warp run 2 ms, masses 6 to 11 ms (up to five stars). Hole and masses are per-pixel; in a small part of the view they cost that part.
 
+### Game readiness (milestone 5, Tensors), as of 2026-12-24
+- Reuse as is: `StressSim`, `BodySim`, `SurfaceSim` (`src/modes/tensors/sim/`) run headless in a `Region`, step, judge their challenges, save and load exactly.
+- Curved ground: `Surface.hit` (ray against ground), `SurfaceSim.groundAtWorld` (the ground above the nearest point of the bare shape, its normal and curvature), `enter` / `go` / `lookBy` / `leave` (a player who stands on it, "up" is the normal of the
+  ground). Walking without turning is a straightest path, so a small planet leads you back to where you started. Pulling hills up while someone stands on them works: they are lifted along.
+- Bodies: `BodySim.poke` (a push at a point) and `velocityAtWorld` (speed of the body at a point, for touching it). Missing for a game: bodies that move along, fall, collide and rub.
+- Stress: `stressAtWorld`, `forceOn(n, area)` ("what is the force on this patch?"), `share` (1 = it gives way). The stress is the same everywhere in the block; a bridge that bends needs an elasticity solver.
+- Scales: block 10 cm, cubes 10 cm, ground 6 m across or 4 m in diameter, eyes 16 cm above it. Exaggerated only by named settings: deformation of the block (×150 for steel), arrows ω and L (cube root).
+
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
 2. Every scene is screenshotted, the screenshots are looked at, and visual problems are fixed.
@@ -182,6 +190,17 @@ Decisions taken while you were away that you should check.
    - Challenges: 4 s younger than the twin at home; both lamps at the same moment; light around the hole 1.5 times (the map hides the circle of light until then); a clock in orbit at 80 %; the Einstein ring (the view has to stand still for 0.7 s).
    - The spacetime diagram grows with the flight, up to 6 times, then follows you and leaves the flashes behind (T sends new ones).
 
+8. Tensors (milestone 5), choices made while you were away. Constants at the top of `stressModel.ts`, `bodyModel.ts`, `surfaceModel.ts` in `src/modes/tensors/sim/`:
+   - Stress: at most 4 times the strength of the material can be set. Past the yield strength the scene warns and goes on drawing Hooke's law. Deformation drawn ×150 for steel, ×20 to ×250 for the other metals, ×1.5 for rubber (a slider).
+     Time only turns the cut or your axes; there is nothing else here that takes time.
+   - Inertia: cubes of 10 cm, 60 at most, the body has to hang together. It stays in place (a push moves only its rotation) and never hits its stand or the floor. A motor drives up to 50 rad/s.
+   - A cube added or taken away during the spin: L stays as it is, ω changes.
+   - Surface: plane 6 m across, saddle 5.2 m, ball 2 m in radius, ring 2 m + 0.85 m; at most 24 hills, up to 1.2 m high; paths of 40 m at most. Too steep or too deep is refused with a message.
+     The colour scale of the curvature ends at 10 /m².
+   - On foot: eyes 16 cm above the ground, 80 cm per second. The clock can stand still while you walk.
+   - Six challenges instead of the three of the brief (two per scene). A shear below 3 %, a quarter turn to within 0.5°, the flag to within 10 cm.
+   - Keys: E main axes in all three scenes; the letters differ from scene to scene, because M, P, F, H and others belong to the whole program.
+
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
 - `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
@@ -225,6 +244,10 @@ Decisions taken while you were away that you should check.
   Shaders: `src/render/warp.ts` (any mesh as a fast observer sees it), `src/render/starlight.ts` (blackbody colours, starry sky), `src/gpu/lightTable.ts` (light around the hole, read from the table of `src/physics/relativity/lightTable.ts`), `src/gpu/weakLens.ts` (lens of many masses).
 - `src/modes/relativity/`: `relativityMode.ts`; scenes `flight*` (with `spacetimePanel.ts`, `lookControls.ts`), `hole*` (`holeEye.ts` what the eye sees, `holeMap.ts` the map), `masses*` (`massesSky.ts` the lensed picture);
   sims in `sim/` (`flightSim`, `holeSim` + `holeSight`, `massesSim`, each with its `*Model`: presets, challenges, limits).
+- `src/physics/tensors/`: `symmetric` (symmetric 3 × 3 tensors, principal axes, invariants), `stress` (cut, von Mises, Hooke), `rigidBody` (inertia of cubes, Euler's equation by splitting), `surface` (hills on
+  base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
+- `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
+  `flatPanel.ts` (the flat view beside the scene), `learn/`; sims in `sim/`. Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).

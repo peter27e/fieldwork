@@ -527,7 +527,14 @@ export class SurfaceScene extends SceneBase implements ModeScene {
           return String.raw`\htmlData{term=arrow}{\begin{pmatrix}${n(a.components[0])}\\${n(a.components[1])}\end{pmatrix}},\quad \htmlData{term=length}{\sqrt{\textstyle\sum g'_{ij}\,a^i a^j} = ${n(a.length)}\,\text{m}}`;
         },
       },
-      { id: 'geodesic', title: 'Straight ahead', terms, tex: () => String.raw`\htmlData{term=path}{\ddot u^k} + \sum_{i,j}\htmlData{term=gamma}{\Gamma^k_{ij}}\,\dot u^i\,\dot u^j = 0` },
+      {
+        id: 'geodesic', title: 'Straight ahead', terms,
+        tex: () => {
+          const c = sim.metric().gamma;
+          const table = (i: number): string => String.raw`\begin{pmatrix}${n(c[i]!, 2)} & ${n(c[i + 1]!, 2)}\\ ${n(c[i + 1]!, 2)} & ${n(c[i + 2]!, 2)}\end{pmatrix}`;
+          return String.raw`\begin{gathered}\htmlData{term=path}{\ddot u^k} + \sum_{i,j}\htmlData{term=gamma}{\Gamma^k_{ij}}\,\dot u^i\,\dot u^j = 0\\ \scriptsize \htmlData{term=gamma}{\Gamma^{u'}} = ${table(0)}\quad \htmlData{term=gamma}{\Gamma^{v'}} = ${table(3)}\end{gathered}`;
+        },
+      },
       ...(sim.loop ? [{
         id: 'carry', title: 'Once around the loop', terms,
         tex: () => {
