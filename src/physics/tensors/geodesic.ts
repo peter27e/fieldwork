@@ -3,7 +3,7 @@
  * geodesic equation and parallel transport without coordinates. Contract: docs/contracts/milestone5-physics.md.
  */
 import { add, addScaled, cross, dot, norm, normalize, perpendicular, scale, sub, type Vec3 } from '../core/vec3';
-import { gaussLegendre } from '../core/quadrature';
+import { adaptiveCells } from '../core/quadrature';
 import { components, type Jet, type Surface } from './surface';
 
 export interface Walker {
@@ -43,19 +43,26 @@ export function walk(s: Surface, w: Walker, dt: number): void {
   w.a = a && flat(j, sum(a, k1.a!, k2.a!, k3.a!, k4.a!));
 }
 
+/** A step dt along a straightest path, in as many parts as the ground needs there (`Surface.parts`). It depends only on where the step begins, so the same start gives the same path. */
+export function stride(s: Surface, w: Walker, dt: number): void {
+  const n = s.parts(w.b, norm(w.v) * Math.abs(dt));
+  for (let i = 0; i < n; i++) walk(s, w, dt / n);
+}
+
 /** The tangent vector v turned by an angle, anticlockwise seen from the side of n. */
 export const turn = (j: Jet, v: Vec3, angle: number): Vec3 => addScaled(scale(v, Math.cos(angle)), cross(j.n, v), Math.sin(angle));
 
 /** Signed angle in (−π, π] from a to c, anticlockwise seen from the side of n. */
 export const angleFrom = (j: Jet, a: Vec3, c: Vec3): number => Math.atan2(dot(j.n, cross(a, c)), dot(flat(j, a), flat(j, c)));
 
-/** Carry the arrow a along the curves `between` successive base points. Returns the arrow at each of them. */
+/** Carry the arrow a along the curves `between` successive base points, in steps no longer than `step` on the base, shorter near narrow hills. Returns the arrow at each of them. */
 export function carry(s: Surface, path: readonly Vec3[], a: Vec3, step = 0.02): Vec3[] {
   const out: Vec3[] = [[...a]];
   let now: Vec3 = [...a];
   for (let i = 0; i + 1 < path.length; i++) {
     const [p, q] = [path[i]!, path[i + 1]!];
-    const n = Math.max(1, Math.ceil(norm(s.between(p, q, 0).db) / step));
+    const length = norm(s.between(p, q, 0).db);
+    const n = Math.max(1, Math.ceil(length / step), s.parts(p, length));
     const h = 1 / n;
     // ȧ = II(ẋ, a)·n is linear in a
     const at = (t: number): ((x: Vec3) => Vec3) => {
@@ -81,12 +88,8 @@ export function carry(s: Surface, path: readonly Vec3[], a: Vec3, step = 0.02): 
   return out;
 }
 
-const RULE = gaussLegendre(6);
-
-/** Calls `f` with nodes and weights on [0, 1], in `panels` equal parts of six Gauss points each. */
-function each(panels: number, f: (x: number, w: number) => void): void {
-  for (let p = 0; p < panels; p++) for (let i = 0; i < 6; i++) f((p + 0.5 + 0.5 * RULE.nodes[i]!) / panels, (0.5 * RULE.weights[i]!) / panels);
-}
+/** Error allowed in each cell of ∬K dA: a loop has up to a few thousand cells, and the sum is shown against a limit of 1e-5. */
+const CELL_TOL = 1e-9;
 
 /**
  * ∬K dA inside the closed loop through the points, anticlockwise positive, each part counted as often as the loop goes round it. The area is cut into triangles that
@@ -95,34 +98,39 @@ function each(panels: number, f: (x: number, w: number) => void): void {
 export function enclosedCurvature(s: Surface, loop: readonly Vec3[]): number | null {
   if (loop.length < 3) return 0;
   const { shape } = s;
-  // a hill is resolved by panels as long as its width
-  const panel = s.finest();
+  // first cells in which no hill can hide; they are divided where the ground bends more sharply
+  const cell = 2 * s.finest();
   const density = (b: Vec3): number => {
     const j = s.jet(b);
     return j.K * Math.sqrt(j.g[0] * j.g[2] - j.g[1] * j.g[1]);
   };
+  const cells = (length: number): number => Math.max(1, Math.ceil(length / cell));
   let sum = 0;
   if (shape.kind === 'sphere') {
     const { R } = shape;
     const c = middle(loop, R);
+    /** From the middle c outwards to b: distance as an angle and the direction there. */
+    const out = (b: Vec3): { sin: number; angle: number; e: Vec3 } => {
+      const e = scale(b, 1 / R);
+      const sin = norm(cross(c, e));
+      return { sin, angle: Math.atan2(sin, dot(c, e)), e };
+    };
     loop.forEach((p, i) => {
       const q = loop[(i + 1) % loop.length]!;
       const length = norm(s.between(p, q, 0).db);
       if (length === 0) return;
-      each(Math.ceil(length / panel), (t, wt) => {
+      sum += adaptiveCells((t) => {
         const { b, db } = s.between(p, q, t);
-        // from the middle c outwards to b: the point at the angle x·angle, area element R²·sin(x·angle)·angle·dx·dφ
-        const e = scale(b, 1 / R);
-        const sin = norm(cross(c, e));
-        const angle = Math.atan2(sin, dot(c, e));
-        if (sin < 1e-9) return;
+        const { sin, angle, e } = out(b);
+        if (sin < 1e-9) return () => 0;
+        // the point at the angle x·angle, area element R²·sin(x·angle)·angle·dx·dφ
         const dphi = dot(c, cross(e, db)) / R / (sin * sin);
         const m = scale(addScaled(e, c, -dot(c, e)), 1 / sin);
-        each(Math.ceil((angle * R) / panel), (x, wx) => {
+        return (x) => {
           const a = x * angle;
-          sum += wt * wx * dphi * angle * Math.sin(a) * R * R * density(scale(add(scale(c, Math.cos(a)), scale(m, Math.sin(a))), R));
-        });
-      });
+          return dphi * angle * Math.sin(a) * R * R * density(scale(add(scale(c, Math.cos(a)), scale(m, Math.sin(a))), R));
+        };
+      }, cells(length), cells(R * Math.max(out(p).angle, out(q).angle)), CELL_TOL);
     });
     return sum;
   }
@@ -136,14 +144,14 @@ export function enclosedCurvature(s: Surface, loop: readonly Vec3[]): number | n
     const [du, dv] = [u1 - u0, v1 - v0];
     const length = size(du, dv);
     if (length === 0) return;
-    each(Math.ceil(length / panel), (t, wt) => {
+    sum += adaptiveCells((t) => {
       const [x, y] = [u0 + du * t - c[0]!, v0 + dv * t - c[1]!];
-      each(Math.max(1, Math.ceil(size(x, y) / panel)), (r, wr) => {
+      return (r) => {
         const [u, v] = [c[0]! + r * x, c[1]! + r * y];
         const area = shape.kind === 'torus' ? shape.r * (shape.R + shape.r * Math.cos(v)) : 1;
-        sum += wt * wr * r * (x * dv - y * du) * area * density(s.fromCoords(u, v));
-      });
-    });
+        return r * (x * dv - y * du) * area * density(s.fromCoords(u, v));
+      };
+    }, cells(length), cells(Math.max(size(u0 - c[0]!, v0 - c[1]!), size(u1 - c[0]!, v1 - c[1]!))), CELL_TOL);
   });
   return sum;
 }

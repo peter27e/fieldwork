@@ -250,7 +250,10 @@ export class StressSim {
     if (this.challenge === 'noshear') {
       const left = this.traction().tau / maxShear(this.sigma);
       const text = `Shear left: ${(100 * left).toFixed(1)} % of the largest one, at most ${100 * CLEAN} %`;
-      if (!sameNumbers(this.sigma, STRESS_CHALLENGES.noshear!.sigma) || this.materialId !== 'steel') return { met: false, text: 'The load was changed. Start the challenge again.' };
+      const given = STRESS_CHALLENGES.noshear!.sigma;
+      // each change of the material rounds the load twice, 2.2e-16 each time: 1e-12 is over two thousand changes, and far less than any change a hand can make
+      const same = this.sigma.every((x, i) => Math.abs(x - given[i]!) <= 1e-12 * MATERIALS.steel!.limit);
+      if (!same || this.materialId !== 'steel') return { met: false, text: 'The load was changed. Start the challenge again.' };
       if (this.turning === 'cut') return { met: false, text: `${text} · the cut has to stand still` };
       return { met: left <= CLEAN, text };
     }

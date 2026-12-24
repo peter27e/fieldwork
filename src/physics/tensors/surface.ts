@@ -3,7 +3,7 @@
  * Gaussian hills. All derivatives are formulas. Contract: docs/contracts/milestone5-physics.md.
  */
 import { add, addScaled, cross, dot, norm, normalize, perpendicular, scale, sub, type Vec3 } from '../core/vec3';
-import { gaussLegendre } from '../core/quadrature';
+import { adaptiveCells } from '../core/quadrature';
 
 export type Shape =
   | { kind: 'plane'; half: number }
@@ -74,6 +74,8 @@ export class Surface {
   private readonly reach: number;
   /** Upper bound for the slope of f. */
   private readonly slope: number;
+  /** For each hill the length over which the ground bends there, with everything that stands on the same spot. */
+  private readonly bends: readonly number[];
 
   constructor(readonly shape: Shape, hills: readonly Hill[] = []) {
     this.hills = hills.map((h) => ({ at: [...h.at] as Vec3, height: h.height, width: h.width }));
@@ -84,6 +86,15 @@ export class Surface {
     const steep = s.kind === 'saddle' ? (Math.SQRT2 * s.half) / Math.abs(s.a) : 0;
     // a hill is steepest at the distance of its width: height/width·e^(−1/2)
     this.slope = steep + this.hills.reduce((q, h) => q + (Math.abs(h.height) / h.width) * Math.exp(-0.5), 0);
+    const round = s.kind === 'sphere' ? s.R : s.kind === 'torus' ? s.r : Infinity;
+    this.bends = this.hills.map((h) => {
+      const here = this.hills.filter((x) => norm(sub(x.at, h.at)) < 2 * (x.width + h.width));
+      const depth = here.reduce((q, x) => q + Math.max(0, -x.height), 0);
+      // a dent in a round base lies nearer to its middle, where everything is narrower
+      const width = h.width * Math.max(0.1, 1 - depth / round);
+      // and a steep hill bends within less than its width
+      return width / Math.sqrt(1 + (here.reduce((q, x) => q + (Math.abs(x.height) * h.width) / x.width, 0) / width) ** 2);
+    });
   }
 
   // ------------------------------------------------------------------ the base shape
@@ -342,40 +353,53 @@ export class Surface {
   /** ∬K dA over the whole surface. */
   totalCurvature(): number {
     const s = this.shape;
-    const finest = this.finest();
-    const count = (length: number): number => Math.min(400, Math.max(24, Math.ceil((5 * length) / finest)));
-    let sum = 0;
-    const part = (b: Vec3, weight: number): void => {
+    // first cells in which no hill can hide; they are divided where the ground bends more sharply
+    const count = (length: number): number => Math.max(2, Math.ceil(length / (2 * this.finest())));
+    const at = (b: Vec3, weight: number): number => {
       const j = this.jet(b);
-      sum += weight * j.K * Math.sqrt(j.g[0] * j.g[2] - j.g[1] * j.g[1]);
+      return weight * j.K * Math.sqrt(j.g[0] * j.g[2] - j.g[1] * j.g[1]);
     };
-    if (s.kind === 'plane' || s.kind === 'saddle') {
-      const { nodes, weights } = gaussLegendre(count(2 * s.half));
-      nodes.forEach((x, i) => nodes.forEach((z, k) => part([s.half * x, 0, s.half * z], weights[i]! * weights[k]! * s.half * s.half)));
+    const tol = 1e-10; // for each of up to some thousand cells
+    if (s.kind === 'sphere') {
+      // the six sides of a cube blown up into the sphere: no poles, where coordinates would bunch up
+      const n = count((Math.PI / 2) * s.R);
+      let sum = 0;
+      for (let k = 0; k < 3; k++) for (const side of [-1, 1]) {
+        sum += adaptiveCells((x) => (y) => {
+          const p: Vec3 = [0, 0, 0];
+          [p[k], p[(k + 1) % 3], p[(k + 2) % 3]] = [side, 2 * x - 1, 2 * y - 1];
+          const l = norm(p);
+          return at(scale(p, s.R / l), (4 * s.R * s.R) / l ** 3);
+        }, n, n, tol);
+      }
       return sum;
     }
-    // around: equal steps, which is exact to rounding for a smooth periodic function
-    const nu = count(2 * Math.PI * (s.kind === 'sphere' ? s.R : s.R + s.r));
-    const du = (2 * Math.PI) / nu;
-    if (s.kind === 'sphere') {
-      const { nodes, weights } = gaussLegendre(count(Math.PI * s.R));
-      nodes.forEach((y, k) => {
-        for (let i = 0; i < nu; i++) part(this.fromCoords(i * du, Math.asin(y)), weights[k]! * du * s.R * s.R);
-      });
-    } else {
-      const nv = count(2 * Math.PI * s.r);
-      const dv = (2 * Math.PI) / nv;
-      for (let k = 0; k < nv; k++) for (let i = 0; i < nu; i++) part(this.fromCoords(i * du, k * dv), du * dv * s.r * (s.R + s.r * Math.cos(k * dv)));
+    if (s.kind === 'torus') {
+      const turn = 2 * Math.PI;
+      return adaptiveCells((x) => (y) => at(this.fromCoords(turn * x, turn * y), turn * turn * s.r * (s.R + s.r * Math.cos(turn * y))), count(turn * (s.R + s.r)), count(turn * s.r), tol);
     }
-    return sum;
+    const n = count(2 * s.half);
+    return adaptiveCells((x) => (z) => at([s.half * (2 * x - 1), 0, s.half * (2 * z - 1)], 4 * s.half * s.half), n, n, tol);
   }
 
   /** Length over which the surface changes: the narrowest hill, or the base shape. */
   finest(): number {
     const s = this.shape;
     const base = s.kind === 'sphere' ? s.R : s.kind === 'torus' ? s.r : s.kind === 'saddle' ? Math.abs(s.a) : s.half;
-    // a steep hill bends within less than its width
-    return Math.min(base, ...this.hills.map((h) => h.width / Math.sqrt(1 + (h.height / h.width) ** 2)));
+    return Math.min(base, ...this.hills.map((h) => h.width));
+  }
+
+  /**
+   * How many equal parts a step of this length from b has to be cut into. RK4 in steps of h over ground that bends within ℓ is off by about 0.005·(h/ℓ)⁵ for each hill it
+   * crosses (measured: 2·10⁻⁶ for h = 0.01, ℓ = 0.05); h ≤ ℓ/9 keeps that below 10⁻⁷. Only near hills: the bare shapes bend within 0.85 or more.
+   */
+  parts(b: Vec3, length: number): number {
+    let n = 1;
+    this.hills.forEach((h, i) => {
+      const need = Math.ceil((9 * length) / this.bends[i]!);
+      if (need > n && norm(sub(h.at, b)) < 4 * h.width + length) n = need;
+    });
+    return n;
   }
 
   /** Coordinates of a closed loop on the unrolled torus, or null if it does not close there. */

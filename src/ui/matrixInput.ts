@@ -1,16 +1,20 @@
-import type { MatrixSpec } from '../modes/mode';
+import type { MatrixSpec, ParamSpec } from '../modes/mode';
 import { h } from './dom';
 import { fmt } from '../physics/core/format';
 import { parseTypedValue, type SliderHandle } from './slider';
 
-const STEP = 0.1;
-const FINE = 0.01;
-/** Pixels of sideways drag per STEP. */
+/** Pixels of sideways drag per step. */
 const PX_PER_STEP = 8;
 
-const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
-/** Dragged and nudged entries stay on the 0.01 grid, so 0.1 + 0.2 reads 0.3. */
-const tidy = (x: number): number => Math.round(x * 100) / 100;
+/**
+ * The cell's number after some steps from `from`: a fine step is the spec's `step`, a normal one ten of them. It stays on the grid of fine steps, so 0.1 + 0.2 reads 0.3, and within the limits;
+ * a number typed beyond them can come back step by step, but not go further out.
+ */
+export function nudged(p: Pick<ParamSpec, 'min' | 'max' | 'step' | 'get'>, from: number, steps: number, fine: boolean): number {
+  const { step = 0.01 } = p;
+  const to = Number((Math.round((from + steps * step * (fine ? 1 : 10)) / step) * step).toPrecision(12));
+  return Math.min(Math.max(p.max, from), Math.max(Math.min(p.min, from), to));
+}
 
 /** A 3 × 3 grid of number cells. Commits once per finished change (for undo). */
 export function createMatrixInput(m: MatrixSpec, commit: (label: string) => void): SliderHandle {
@@ -57,7 +61,7 @@ export function createMatrixInput(m: MatrixSpec, commit: (label: string) => void
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         typed = false;
-        p.set(clamp(tidy(p.get() + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? FINE : STEP)), p.min, p.max));
+        p.set(nudged(p, p.get(), e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
         paint();
         commit(`Change ${p.label}`);
       }
@@ -76,8 +80,7 @@ export function createMatrixInput(m: MatrixSpec, commit: (label: string) => void
           input.blur();
           input.classList.add('drag');
         }
-        const unit = ev.shiftKey ? FINE : STEP;
-        p.set(clamp(tidy(v0 + Math.round(dx / PX_PER_STEP) * unit), p.min, p.max));
+        p.set(nudged(p, v0, Math.round(dx / PX_PER_STEP), ev.shiftKey));
         paint();
       };
       const up = (): void => {

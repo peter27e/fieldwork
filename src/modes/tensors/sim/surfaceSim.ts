@@ -1,7 +1,7 @@
 import type { Region } from '../../../physics/core/region';
 import { toLocal, toWorld } from '../../../physics/core/region';
 import { addScaled, cross, distance, dot, norm, scale, sub, type Vec3 } from '../../../physics/core/vec3';
-import { angleFrom, carry, enclosedCurvature, turn, walk, type Walker } from '../../../physics/tensors/geodesic';
+import { angleFrom, carry, enclosedCurvature, turn, stride, walk, type Walker } from '../../../physics/tensors/geodesic';
 import { changeCoords, components, Surface, type Hill, type Jet, type Metric } from '../../../physics/tensors/surface';
 import { clamp, entry, isCount, isNumber, isVec, no, OK, unit, type ActionResult } from './common';
 import {
@@ -178,6 +178,7 @@ export class SurfaceSim {
   /** Another base shape: bare, with nothing on it. */
   setShape(id: string): ActionResult {
     if (!entry(SHAPES, id)) return no('This shape does not exist.');
+    if (id === this.shapeId) return OK; // chosen once more: what stands on it stays
     if (this.challenge) return no('The shape has to stay as it is in this challenge.');
     const flat = id === 'plane' || id === 'saddle';
     this.setUp({ shape: id, hills: [], launches: [], loop: null, place: BARE[id]!.fromCoords(flat ? 0 : -1.2, flat ? 0 : 0.5), J: [1, 0, 0, 1] });
@@ -206,7 +207,8 @@ export class SurfaceSim {
   /** One step of a ray, or its end. `dt` larger than a step only for the rough picture while dragging. */
   private advance(r: Ray, dt = SURFACE_DT): void {
     const w: Walker = { b: r.now.b, v: r.now.v, a: r.now.a };
-    walk(this.surface, w, dt);
+    if (this.rough) walk(this.surface, w, dt);
+    else stride(this.surface, w, dt);
     if (!this.surface.inside(w.b)) {
       r.ended = true;
       return;
@@ -361,7 +363,7 @@ export class SurfaceSim {
     return this.surface.shape.kind === 'plane' || this.surface.shape.kind === 'saddle' ? null : this.sum('all', `${this.ground} ${this.shapeId}`, () => this.surface.totalCurvature());
   }
 
-  /** These sums take up to 100 ms with many narrow hills, so they are kept until something changes. */
+  /** These sums take up to 200 ms with many narrow hills, so they are kept until something changes. */
   private sum(id: string, of: string, f: () => number | null): number | null {
     const old = this.sums.get(id);
     if (old?.of === of) return old.value;
@@ -541,7 +543,7 @@ export class SurfaceSim {
     let free = true;
     for (let i = 0; i < n && free; i++) {
       const before = { ...w };
-      walk(this.surface, w, seconds / n);
+      stride(this.surface, w, seconds / n);
       free = this.surface.inside(w.b);
       if (!free) Object.assign(w, before);
     }

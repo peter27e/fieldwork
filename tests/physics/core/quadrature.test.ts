@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adaptiveGK, gaussLegendre, integrateGL } from '../../../src/physics/core/quadrature';
+import { adaptiveCells, adaptiveGK, gaussLegendre, integrateGL } from '../../../src/physics/core/quadrature';
 import { EPS, expectNear, expectRel, mulberry32 } from '../helpers';
 
 /** Legendre P_n(x) and P_n′(x) by the three-term recurrence (independent of the module). */
@@ -219,5 +219,39 @@ describe('adaptiveGK', () => {
     const smooth = adaptiveGK(Math.exp, 0, 1, 1e-8).evaluations;
     const peaked = adaptiveGK((x: number) => 1 / (eps + (x - 0.3) ** 2), 0, 1, 1e-8).evaluations;
     expect(peaked).toBeGreaterThan(3 * smooth);
+  });
+});
+
+describe('adaptiveCells', () => {
+  /** ∫₀¹ exp(−(x − c)²/(2w²)) dx. */
+  const bell = (c: number, w: number): number => integrateGL((x) => Math.exp(-((x - c) ** 2) / (2 * w * w)), Math.max(0, c - 9 * w), Math.min(1, c + 9 * w), 60);
+
+  it('is exact for polynomials up to degree 11 in each direction', () => {
+    // six Gauss points a side; 1e-15 per term, 36 terms
+    expectNear(adaptiveCells((x) => (y) => x ** 11 * y ** 11, 1, 1, 1e-12), 1 / 144, 1e-14, 'x¹¹·y¹¹');
+    expectNear(adaptiveCells((x) => (y) => 1 + x * y ** 2, 3, 2, 1e-12), 1 + 1 / 6, 1e-14, '1 + x·y²');
+  });
+
+  it.each([[0.5, 0.5, 0.1], [0.5, 0.5, 0.02], [0.31, 0.77, 0.02], [0.25, 0.125, 0.03], [0.999, 0.4, 0.02]])('finds a narrow bell at (%f, %f) of width %f', (cx, cy, w) => {
+    let calls = 0;
+    const got = adaptiveCells((x) => (y) => (calls++, Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * w * w))), 8, 8, 1e-10);
+    // each cell is good to its tolerance; about a hundred cells hold something
+    expectNear(got, bell(cx, w) * bell(cy, w), 1e-8, 'bell');
+    // a uniform grid as fine as the bell needs would take (6/(3·w))² ≥ 10 000 points for w = 0.02
+    expect(calls).toBeLessThan(40_000);
+  });
+
+  it('a function that changes in one direction only is refined in that direction only', () => {
+    let calls = 0;
+    const got = adaptiveCells((x) => () => (calls++, Math.exp(-((x - 0.4) ** 2) / (2 * 0.01 ** 2))), 4, 1, 1e-10);
+    expectNear(got, bell(0.4, 0.01), 1e-8, 'ridge');
+    expect(calls).toBeLessThan(36 * 60);
+  });
+
+  it('ends also for a function no refinement can resolve', () => {
+    let calls = 0;
+    const got = adaptiveCells((x) => (y) => (calls++, Math.sin(1e9 * x + 1e8 * y)), 1, 1, 1e-14, 500);
+    expect(Number.isFinite(got)).toBe(true);
+    expect(calls).toBeLessThanOrEqual(36 * 2000); // each of 500 divisions makes at most four cells
   });
 });

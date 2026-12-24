@@ -274,6 +274,16 @@ describe('stress: a cut without shear', () => {
     }
   });
 
+  it('trying another material and coming back to steel does not count as a changed load', () => {
+    for (const id of MATERIAL_ORDER) {
+      const { sim, passed } = start();
+      for (let i = 0; i < 20; i++) { sim.setMaterial(id); sim.setMaterial('steel'); }
+      sim.setCut(sim.principal().axes.slice(0, 3) as Vec3);
+      expect(sim.status(), id).toMatchObject({ met: true });
+      expect(passed, id).toEqual(['noshear']);
+    }
+  });
+
   it('the same load with a cut 3° off a main direction leaves too much shear', () => {
     const { sim, passed } = start();
     const { axes } = sim.principal();

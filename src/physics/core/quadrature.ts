@@ -159,3 +159,60 @@ export function adaptiveGK(
   }
   return { value, error, evaluations };
 }
+
+/** Legendre polynomials P₄ and P₅ at the six Gauss points, times weight and (2n + 1)/2: they give the highest coefficients of a function known at these points. */
+const HIGH = (() => {
+  const { nodes, weights } = gaussLegendre(6);
+  return [
+    Array.from(nodes, (x, i) => 4.5 * weights[i]! * ((35 * x ** 4 - 30 * x * x + 3) / 8)),
+    Array.from(nodes, (x, i) => 5.5 * weights[i]! * ((63 * x ** 5 - 70 * x ** 3 + 15 * x) / 8)),
+  ] as const;
+})();
+
+/**
+ * ∫₀¹∫₀¹ f(x)(y) dy dx: nx · ny equal cells with 6 × 6 Gauss points each, divided where f is not smooth enough. What the rule leaves out begins with the Legendre coefficient of
+ * degree 12; it is estimated from those of degree 4 and 5, taking the coefficients to fall like a geometric series. A cell is divided while that estimate is above `tol`, in the
+ * direction(s) in which f changes. Something narrower than about a third of a first cell can be missed: choose nx and ny for it. Stops after `most` divisions.
+ */
+export function adaptiveCells(f: (x: number) => (y: number) => number, nx: number, ny: number, tol: number, most = 20_000): number {
+  const { nodes, weights } = gaussLegendre(6);
+  const v = new Float64Array(36);
+  const cells: number[] = [];
+  for (let i = nx - 1; i >= 0; i--) for (let k = ny - 1; k >= 0; k--) cells.push((i + 0.5) / nx, (k + 0.5) / ny, 0.5 / nx, 0.5 / ny);
+  let sum = 0;
+  let left = most;
+  while (cells.length > 0) {
+    const [ry, rx, y, x] = [cells.pop()!, cells.pop()!, cells.pop()!, cells.pop()!];
+    let part = 0;
+    let top = 0;
+    for (let i = 0; i < 6; i++) {
+      const g = f(x + rx * nodes[i]!);
+      for (let k = 0; k < 6; k++) {
+        const value = g(y + ry * nodes[k]!);
+        v[6 * i + k] = value;
+        part += weights[i]! * weights[k]! * value;
+        top = Math.max(top, Math.abs(value));
+      }
+    }
+    const area = 4 * rx * ry;
+    let [hx, hy] = [0, 0];
+    for (const high of HIGH) for (let i = 0; i < 6; i++) {
+      let [cx, cy] = [0, 0];
+      for (let k = 0; k < 6; k++) {
+        cx += high[k]! * v[6 * k + i]!;
+        cy += high[k]! * v[6 * i + k]!;
+      }
+      hx = Math.max(hx, Math.abs(cx));
+      hy = Math.max(hy, Math.abs(cy));
+    }
+    const high = Math.max(hx, hy);
+    if (left <= 0 || top === 0 || !(area * top * (high / top) ** (12 / 4.5) > tol)) {
+      sum += rx * ry * part;
+      continue;
+    }
+    left--;
+    const [dx, dy] = [hx > high / 4 ? rx / 2 : 0, hy > high / 4 ? ry / 2 : 0];
+    for (const a of dx > 0 ? [-dx, dx] : [0]) for (const b of dy > 0 ? [-dy, dy] : [0]) cells.push(x + a, y + b, dx || rx, dy || ry);
+  }
+  return sum;
+}

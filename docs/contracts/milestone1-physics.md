@@ -48,6 +48,8 @@ export function integrateGL(f: (x: number) => number, a: number, b: number, n: n
 /** Adaptive Gauss–Kronrod (G7/K15), global error target tol (absolute). */
 export function adaptiveGK(f: (x: number) => number, a: number, b: number, tol: number):
   { value: number; error: number; evaluations: number };
+/** ∫₀¹∫₀¹ f(x)(y) dy dx from nx · ny cells of 6 × 6 Gauss points, divided where f is not smooth enough; `tol` per cell. (Added for milestone 5.) */
+export function adaptiveCells(f: (x: number) => (y: number) => number, nx: number, ny: number, tol: number, most?: number): number;
 ```
 `fft.ts`
 ```ts

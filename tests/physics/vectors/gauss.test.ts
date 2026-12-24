@@ -272,6 +272,20 @@ describe('electricFlux (Gauss’s law)', () => {
     expectNear(electricFlux(S0, sources([near]), OUR_UNIVERSE, tol).flux, 0, tol, 'charge just outside');
   });
 
+  it('the largest surface (R = 10): a ball just outside or inside is never missed, though its peak is narrow in (θ, φ)', () => {
+    const big: ClosedSurface = { center: [0, 0, 0], radius: 10, axes: [1, 1, 1], bumps: [] };
+    const golden = Math.PI * (3 - Math.sqrt(5)); // spread over the sphere, poles included
+    for (let i = 0; i < 120; i++) {
+      const z = 1 - (2 * i) / 119;
+      const dir: Vec3 = [Math.sqrt(1 - z * z) * Math.cos(golden * i), Math.sqrt(1 - z * z) * Math.sin(golden * i), z];
+      const inside = i % 2 === 0;
+      const gap = [0.3, 0.05, 0.01][i % 3]!;
+      const ball: PointCharge = { pos: scale(dir, inside ? 10 - gap - 0.05 : 10 + gap + 0.05), q: 1, radius: 0.05 };
+      const { flux } = electricFlux(big, sources([ball]), OUR_UNIVERSE, tol);
+      expectNear(flux, inside ? 1 / OUR_UNIVERSE.eps0 : 0, tol, `ball ${i}, gap ${gap}, ${inside ? 'inside' : 'outside'}`);
+    }
+  });
+
   it('an off-centre charge just inside (gap 0.08), also near the parameter pole, gives q/ε₀', () => {
     const cs: PointCharge[] = [
       { pos: add(S0.center, scale(normalize([-1, 0.5, 0.2]), 1.4)), q: -2.2, radius: 0.02 },

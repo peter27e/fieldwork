@@ -104,6 +104,13 @@ describe('surface: bad input', () => {
     expect(sim.me).toEqual(me);
   });
 
+  it('choosing the shape it already has leaves everything on it', () => {
+    const { sim } = make('hill');
+    const before = all(sim);
+    expect(sim.setShape(sim.shapeId).ok).toBe(true);
+    expect(all(sim)).toEqual(before);
+  });
+
   it('keeps the limits of hills and paths', () => {
     const { sim } = make('hill');
     for (let i = 0; i < MAX_HILLS - 1; i++) expect(sim.addHill([-2.5 + (i % 6), 0, -2 + Math.floor(i / 6)], 0.1, 0.3).ok).toBe(true);
@@ -171,13 +178,47 @@ describe('surface: conserved quantities', () => {
     for (const id of SURFACE_PRESET_ORDER) {
       const { sim } = make(id);
       run(sim, 1500);
-      // RK4 with the step h = 0.01 over features of length ℓ: (h/ℓ)⁴ per length ℓ, over 15 units of path
+      // RK4 with the step h = 0.01 over features of length ℓ: (h/ℓ)⁴ per length ℓ, over 15 units of path; and never above the warning limit of the diagnostics
       const l = sim.surface.finest();
-      expect(sim.pathError(), id).toBeLessThan((SURFACE_DT / l) ** 4 * (15 / l));
+      expect(sim.pathError(), id).toBeLessThan(Math.min(1e-6, (SURFACE_DT / l) ** 4 * (15 / l)));
       const total = sim.total();
-      // Gauss–Legendre and periodic sums with five points per narrowest hill are good to better than 1e-6
+      // cells good to 1e-10 each, at most a few thousand of them
       if (total !== null) expect(Math.abs(total - (sim.shapeId === 'sphere' ? 4 * Math.PI : 0)), id).toBeLessThan(1e-6);
     }
+  });
+
+  // the hardest ground the sim allows: narrow, steep, and hills on top of each other
+  const HARD: [string, string, [number, number, number, number][]][] = [
+    ['the steepest hill', 'plane', [[0, 0, 0.8, 0.2]]],
+    ['two on top of each other', 'plane', [[0, 0, 0.8, 0.2], [0.05, 0, 0.8, 0.2]]],
+    ['a hill next to a dent', 'plane', [[0, 0, 0.8, 0.2], [0.25, 0, -0.8, 0.2]]],
+    ['a needle on a wide hill', 'plane', [[0, 0, 1.2, 0.8], [0.3, 0, 0.55, 0.2]]],
+    ['a dent in the ball', 'sphere', [[0.4, 0.2, -0.8, 0.2]]],
+    ['a dent in the ring', 'torus', [[0.4, 0.2, -0.6, 0.2]]],
+    ['on the saddle', 'saddle', [[0.4, 0.2, 0.8, 0.2]]],
+  ];
+  it.each(HARD)('narrow and steep ground keeps to the limits shown on screen: %s', (_, shape, hills) => {
+    const { sim } = make();
+    expect(sim.setShape(shape === 'plane' ? 'saddle' : 'plane').ok).toBe(true); // another shape starts bare
+    expect(sim.setShape(shape).ok).toBe(true);
+    const bare = BARE[shape]!;
+    for (const [u, v, height, width] of hills) expect(sim.addHill(bare.fromCoords(u, v), height, width).ok).toBe(true);
+    // a row of paths across the hills, a little beside their middle: straight over a top nothing would bend sideways
+    const [u, v] = [hills[0]![0], hills[0]![1]];
+    const from = bare.fromCoords(u - 0.6, v + 0.013);
+    expect(sim.addLaunch(from, sub(bare.fromCoords(u, v + 0.013), from), 13, 0.03).ok).toBe(true);
+    run(sim, 400);
+    expect(sim.pathLength()).toBeCloseTo(4, 9);
+    // the warning limits of the diagnostics (surfaceScene.ts): a legal setup must not raise them
+    expect(sim.pathError()).toBeLessThan(1e-6);
+    expect(sim.removeLaunch(0).ok).toBe(true);
+    for (const radius of [0.12, 0.3, 0.6]) {
+      expect(sim.setLoop({ kind: 'circle', at: bare.fromCoords(u, v + 0.1), radius }).ok).toBe(true);
+      const off = sim.enclosed()! - sim.turned()!;
+      expect(Math.abs(off - 2 * Math.PI * Math.round(off / (2 * Math.PI))), `radius ${radius}`).toBeLessThan(1e-5);
+    }
+    const total = sim.total();
+    if (total !== null) expect(Math.abs(total - (shape === 'sphere' ? 4 * Math.PI : 0))).toBeLessThan(1e-6);
   });
 
   it('the arrow comes back turned by ∬K dA', () => {
