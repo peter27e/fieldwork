@@ -2,6 +2,7 @@ import { QUANTUM_CHAPTER } from './quantum/learn';
 import { QuantumMode } from './quantum/quantumMode';
 import { RelativityMode } from './relativity/relativityMode';
 import { RELATIVITY_CHAPTER } from './relativity/learn/learn';
+import { TENSORS_CHAPTER } from './tensors/learn/learn';
 import { TensorsMode } from './tensors/tensorsMode';
 import type { Mode, ModeId } from './mode';
 import { VectorsMode } from './vectors/vectorsMode';
@@ -23,7 +24,7 @@ export interface ModeEntry {
 export const MODES: ModeEntry[] = [
   { id: 'vectors', title: 'VECTORS', tagline: 'fields and forces', built: true, create: () => new VectorsMode(), learn: VECTORS_CHAPTER },
   { id: 'matrices', title: 'MATRICES', tagline: 'space as clay', built: true, create: () => new MatricesMode(), learn: MATRICES_CHAPTER },
-  { id: 'tensors', title: 'TENSORS', tagline: 'what does not depend on your axes', built: true, create: () => new TensorsMode() },
+  { id: 'tensors', title: 'TENSORS', tagline: 'what does not depend on your axes', built: true, create: () => new TensorsMode(), learn: TENSORS_CHAPTER },
   { id: 'relativity', title: 'RELATIVITY', tagline: 'light, clocks and curved paths', built: true, create: () => new RelativityMode(), learn: RELATIVITY_CHAPTER },
   { id: 'quantum', title: 'QUANTUM', tagline: 'waves of probability', built: true, create: () => new QuantumMode(), learn: QUANTUM_CHAPTER },
   { id: 'strings', title: 'STRINGS', tagline: 'an unconfirmed framework', built: false },

@@ -37,7 +37,7 @@ an answer to "what is the force on this patch?".
   in 3D), never in u, v.
 - Straightest paths (geodesics), one or a row of them, with an arrow carried along; loops drawn by hand, or a circle; the arrow comes back turned by ∬K dA (checked live).
 - Colour: Gaussian curvature K. On a closed shape ∬K dA over all of it stays 4π or 0, whatever is sculpted (checked live).
-- The picture is made in the shader from the same formulas, so it is smooth from up close; cross-checked against the CPU.
+- The mesh is computed on the CPU from the formulas of `src/physics/tensors/surface.ts` themselves (first planned: a second copy of them in a shader), so there is nothing to cross-check; the grid lines are drawn in the shader and stay sharp from up close.
 - Walk on it (user's choice): the eye stands on the surface, "up" is its normal, and walking without turning is a straightest path.
 
 ## Challenges (two per scene)

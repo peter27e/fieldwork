@@ -136,6 +136,10 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
 - The mesh of the surface is computed from `Surface.jet` on the CPU, not by a second copy of the formulas in a shader as first planned: one source, nothing to cross-check.
 - Shared parts taken out of the spin view: `src/render/arrow.ts`, `src/render/dragging.ts`. `FatLines` has an option for lines that lie on a surface.
 
+### 2026-12-24, Tensors: Learn chapter
+- Eight pages (`src/modes/tensors/learn/`): an arrow and its numbers, the force on a cut, Mohr's circle, inertia, the wing nut, the top, lengths on a map, an arrow that comes back turned.
+  Each has a demo run by the solvers of the scenes, two goals and three questions; `tests/unit/learnTensors.test.ts` checks the demos against formulas worked out on their own.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

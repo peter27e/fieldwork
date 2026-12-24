@@ -103,6 +103,33 @@ test('Relativity', async ({ page }) => {
   }
 });
 
+test('Tensors', async ({ page }) => {
+  await page.setViewportSize(SCENE);
+  // steps until the thing can be seen: a wing nut half way over, one round of the top, paths that have crossed
+  for (const [scene, list] of [['stress', [['pull', 0], ['bend', 250]]], ['body', [['wingnut', 1500], ['top', 2600]]], ['surface', [['hill', 640], ['planet', 420]]]] as const) {
+    await open(page, `#/tensors/${scene}`);
+    await waitState(page, 'mode');
+    await fw(page, (f) => f.quality('high'));
+    await fw(page, (f) => (f.clock.paused.value = true));
+    await page.mouse.move(5, 5);
+    await page.addStyleTag({ content: '.toast-host { visibility: hidden }' });
+    for (const [id, steps] of list) {
+      await preset(page, id);
+      await fw(page, (f) => f.ui.collapse(true));
+      if (scene === 'stress') await fw(page, (f) => f.camera([4.6, 3.6, 8.6], [0.4, 0, 0]));
+      await stepBy(page, steps);
+      if (id === 'planet') {
+        await page.keyboard.press('w');
+        await page.mouse.click(560, 330);
+        await page.mouse.move(5, 5);
+      }
+      await settle(page);
+      await page.waitForTimeout(500);
+      await shot(page, `tensors/learn/${id}`);
+    }
+  }
+});
+
 test('Quantum: the dots behind two slits', async ({ page }) => {
   await page.setViewportSize(SCENE);
   await open(page);
