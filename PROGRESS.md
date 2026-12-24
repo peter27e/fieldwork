@@ -23,7 +23,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 5 (Tensors) is running** since 2026-12-24, on the branch `tensors`: stress, inertia, curved surface. Design (approved by the user) in
+**Milestone 5 (Tensors) is built and tested (2026-12-24) and waits for the user's try-out**: stress, inertia, curved surface. Design (approved by the user) in
 `docs/plans/2026-12-24-tensors-design.md`, contract in `docs/contracts/milestone5-physics.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -107,6 +107,7 @@ more feedback welcome.
 - Bodies: `BodySim.poke` (a push at a point) and `velocityAtWorld` (speed of the body at a point, for touching it). Missing for a game: bodies that move along, fall, collide and rub.
 - Stress: `stressAtWorld`, `forceOn(n, area)` ("what is the force on this patch?"), `share` (1 = it gives way). The stress is the same everywhere in the block; a bridge that bends needs an elasticity solver.
 - Scales: block 10 cm, cubes 10 cm, ground 6 m across or 4 m in diameter, eyes 16 cm above it. Exaggerated only by named settings: deformation of the block (×150 for steel), arrows ω and L (cube root).
+- Cost: 1.7 to 2.2 ms per frame on ultra in every preset of the three scenes (WebKit on the user's Mac, quiet GPU, running).
 
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
@@ -163,6 +164,17 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
 - Learn: six statements that were wrong or true only with a condition (Mohr's circle holds in one plane; chalk breaks under pull, steel slips under shear; Mercator's map), and many smaller ones in wording.
 - Browser tests: `tensors*.spec.ts` (51 tests with a real mouse), Tensors in the guide, layout, saves and transition specs.
 - Vectors: the lead "the Gauss flux misses a ball just outside a large surface" was checked and is no fault (worst of 3000 places 10⁻¹³); a test pins it.
+
+### 2026-12-24, leftovers in Vectors (allowed by the user for after Tensors)
+- ∇·E and ∇×B on the slice: where the plane cuts a charge or a wire, the cut is outlined and drawn on top of the source, with ρ/ε₀ or μ₀·J·ŷ next to it; the legend says that it is exactly 0 everywhere else, or
+  that nothing is cut at this height. A level wire says that its current runs along the slice. The probe reads the value at the pointer itself (∇·E and ∇×B from Gauss's and Ampère's laws: exactly 0 in empty space, no rounding noise) and no longer at the nearest of 192 × 192
+  points. Charges do not shine while ∇·E is shown, or their glow would hide it.
+- The review of `vectorsMode.ts`, `vectorsView.ts`, `presets.ts` and `content.ts`, cut off before, is finished (Sonnet agent; each finding checked in the code, tests written first). Fixed: a moved Gauss surface or loop
+  was still drawn at its old place, and a turned loop in its old plane; a level wire had no field lines in work-plane mode; the speed handle of a particle turned round close to it; a selected Gauss surface did not light
+  up, or stayed lit; Undo or Delete in the middle of a drag went on with the drag; holding X flipped the sign again and again; a wire without a current or a charge of 0 hid the lines of a uniform field; four wrong statements in
+  the explanation. Tests: `tests/e2e/vectors-objects.spec.ts`, `tests/unit/fieldCompute.test.ts`.
+- Legends: the words next to a coloured dot are in the normal text colour in every mode (a dark colour made them unreadable), and dark dots have a rim.
+- The middle tick of a signed logarithmic legend is right: all such scales in the program go from −x to +x.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -251,7 +263,7 @@ Decisions taken while you were away that you should check.
   - `vectorsMode.ts`: adapter (camera, orbit controls, scene, worker, pointer editing, selection,
     controls, formulas, legends, diagnostics, UI side of challenges).
   - `vectorsView.ts`: `VectorsView`, a `THREE.Group` placed by the region with every visual.
-    `fieldWorker.ts`: runs `fieldCompute` in a Web Worker. `sliceOverlay.ts`: heat maps. `content.ts`: explanation texts.
+    `fieldWorker.ts`: runs `fieldCompute` in a Web Worker. `sliceOverlay.ts`: heat maps, and the cuts through charges and wires (`src/physics/vectors/crossSections.ts`). `content.ts`: explanation texts.
 - `src/physics/quantum/`: units, FFT, split step on the CPU, wave packets, barrier formula, detector, hydrogen, atom sampling, spin. Contract: `docs/contracts/milestone3-physics.md`.
   `src/gpu/waveSolver.ts`: the same split step on the GPU.
 - `src/modes/quantum/`: `quantumMode.ts` passes everything on to the open scene; per scene a sim in `sim/` (`waveSim`, `atomSim`, `spinSim`, presets and challenges in `*Model`), `*View`, `*Scene`, `*Content`;
@@ -312,8 +324,6 @@ Decisions taken while you were away that you should check.
   `Readonly<Region>` is shallow; the v1 round-trip test has no challenge scene; a stray
   `QualityState` literal for the default detail in `vectorsMode.ts`.
 - Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
-- The ∇·E / ∇×B slices are honest but sparse: nonzero only inside the charges and wires, a few
-  pixels at the default sizes (a bigger ball or wire shows more).
 - E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
 - All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show). Relativity on ultra: "fps is good" (user, 2026-12-24).
 - Times taken in Chromium are too good for Safari: its engine needed up to three times as long for the same shaders on the same Mac. Measure in WebKit too (how: `docs/progress-log.md`, 2026-12-24).
@@ -346,7 +356,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 5 (Tensors), in this order: physics tests from the contract, solvers in `src/physics/tensors/`, headless sims in `src/modes/tensors/sim/`, views and scenes, Learn chapter,
-   browser tests and screenshots, try-out and review. Then stop and let the user try it. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
-2. Finish the open agent work in `docs/plans/open-agent-tasks.md` (fuller ∇·E / ∇×B slices; three review leads), following the agent workflow in `CLAUDE.md`.
-3. Look at the deferred review minors under "Known bugs".
+1. Milestone 5 (Tensors) waits for the user: try-out, fps, item 8 of "Needs your review". Fix what comes back, then the user closes it. Do not start Strings before that.
+   Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
+2. Look at the deferred review minors under "Known bugs".

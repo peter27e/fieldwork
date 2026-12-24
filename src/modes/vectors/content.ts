@@ -5,7 +5,7 @@ import type { GuideStep, InfoContent } from '../mode';
 export const VECTORS_INFO: InfoContent = {
   title: 'Fields and forces',
   badge: 'NUMERICAL',
-  badgeDetail: String.raw`The fields themselves are exact: charges and wires are summed in closed form, so $\vec E$ and $\vec B$ at any point carry no discretisation error. What is numerical is everything built on top of them. Test particles are advanced with the relativistic Boris method at a fixed step of about 8.3 ps (64-bit), the GPU beams do the same in 32-bit, and the flux and circulation readouts are adaptive Gauss–Kronrod quadrature with a live error estimate. The energy and orbit drift of the particles and the quadrature error of the surface and loop are shown in the diagnostics panel.`,
+  badgeDetail: String.raw`The fields themselves are exact: charges and wires are summed in closed form, so $\vec E$ and $\vec B$ at any point carry no discretisation error. What is numerical is everything built on top of them. Test particles are advanced with the relativistic Boris method at a fixed step of about 8.3 ps (64-bit), the GPU beams do the same in 32-bit, and the flux and circulation readouts are adaptive Gauss–Kronrod quadrature with a live error estimate. The energy drift of the particles and the quadrature error of the surface and loop are shown in the diagnostics panel.`,
   levels: {
     intuition: String.raw`A **field** is a rule that assigns an arrow to every point in space: "if you put a unit charge here, this is the push it would feel." The sandbox draws it for you. Solid lines are the electric field $\vec E$, dashed lines are the magnetic field $\vec B$. At every point a line runs along the arrow, and the lines are drawn so that their **density is proportional to the field strength**: a fixed number of lines leaves each nanocoulomb, so crowded lines mean a strong field and sparse lines a weak one.
 
@@ -21,7 +21,7 @@ Things to try:
 
 - Place two equal charges, then flip one to negative and watch the lines reconnect.
 - Fire electrons at different speeds through a uniform $\vec B$: the faster one draws a bigger circle, but both take the same time per lap.
-- Put a Gauss surface around one charge, drag its handles into a strange shape, and watch the flux readout hold still.`,
+- Put a Gauss surface around one charge, Alt-drag on it to pull it into a strange shape, and watch the flux readout hold still.`,
     equation: String.raw`The electric field of point charges $q_i$ at positions $\vec r_i$ is
 
 $$\vec E(\vec r) = \sum_i \frac{q_i\,(\vec r - \vec r_i)}{4\pi\varepsilon_0\,|\vec r - \vec r_i|^3}$$
@@ -83,9 +83,10 @@ The rotation is exactly orthogonal, so it leaves $|\vec u|$ unchanged and in a p
     'Flow tracers (the moving dots) show only the direction of the field. They are an illustration, not particles: they have no mass and do not obey the Lorentz force. Test particles and guns are the real thing.',
     'Single test particles are integrated in 64-bit on the CPU. Beams from guns use 32-bit floats on the GPU, so large beams show slightly more numerical scatter after long runs.',
     'Colours carry meaning. Field-line colour is the logarithm of $|\\vec E|$ or $|\\vec B|$ on a perceptually uniform map. Charges are coloured by sign. Slice heat maps of signed quantities (potential, divergence, curl) use a diverging map centred on zero.',
-    'The divergence, curl and gradient heat maps use central finite differences with a small step, so very sharp features (the edge of a charge ball) are slightly smeared at that scale.',
+    'The divergence, curl and gradient heat maps use central finite differences with a step of 0.03 cm, so very sharp features (the edge of a charge ball) are slightly smeared at that scale.',
+    'Where a slice for the divergence or the curl cuts a charge or a wire, the cut is outlined and drawn on top of the source, with the value from Gauss’s or Ampère’s law next to it. The curl shown is its upward part: a level wire has none.',
     'The workspace is a cube of ±12 cm. Particles that leave it are removed, so a trap that leaks will lose its particle.',
-    'Field lines drawn "in plane" are a cut of the 3D picture through the work plane. Lines that leave the plane in 3D are not shown there, so the density there is only an indicator, not a count.',
+    'With "Work plane", field lines start only in the horizontal plane through each source and are then followed in all three dimensions. How densely they lie is therefore only an indicator of the strength, not a count. With "3D" they start all around each source.',
   ],
 };
 
@@ -162,7 +163,7 @@ export const PRESET_TEXT: Record<string, { title: string; description: string }>
   },
   wires: {
     title: 'Two wires and a loop',
-    description: 'Two antiparallel wires with an Ampère loop. Look at the circulation as you move the loop so that it encircles one wire, both, or neither.',
+    description: 'Two antiparallel wires with an Ampère loop. Look at the circulation as you move and resize the loop so that it encircles one wire, both, or neither.',
   },
   cyclotron: {
     title: 'Cyclotron',

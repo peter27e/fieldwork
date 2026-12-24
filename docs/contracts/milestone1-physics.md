@@ -123,6 +123,28 @@ export function divergenceFD(F: (p: Vec3, out: Vec3) => Vec3, p: Vec3, h: number
 export function curlFD(F: (p: Vec3, out: Vec3) => Vec3, p: Vec3, h: number, out?: Vec3): Vec3;
 ```
 
+## Where the sources cut a level plane (`src/physics/vectors/crossSections.ts`)
+Gauss's and Ampère's laws in differential form: ∇·E = ρ/ε₀ inside the charged balls, ∇×B = μ₀·J inside the wires, exactly 0 everywhere else.
+```ts
+/** ρ/ε₀ at p: the sum over the balls that hold p. */
+export function chargeDensity(src: FieldSources, k: Constants, p: Vec3): number;
+/** μ₀·J at p: the sum over the wires that hold p. */
+export function currentDensity(src: FieldSources, k: Constants, p: Vec3, out?: Vec3): Vec3;
+export interface CrossSection {
+  /** Its outline in the plane, x and z in order, cut off at the edge of the square |x|, |z| ≤ half. */
+  outline: [number, number][];
+  /** A point inside: the centroid of the outline. */
+  center: Vec3;
+  /** Balls: ρ/ε₀ there. Wires: (μ₀·J)·ŷ there. */
+  value: number;
+  /** A wire that runs along the plane: its curl lies in the plane and has no ŷ part. */
+  along: boolean;
+}
+/** Where the plane y = height cuts the balls (circles) and the wires (ellipses; a strip for a level wire). Sources that only touch the plane are left out. */
+export function cutCharges(src: FieldSources, k: Constants, height: number, half: number): CrossSection[];
+export function cutWires(src: FieldSources, k: Constants, height: number, half: number): CrossSection[];
+```
+
 ## Gauss surface (`src/physics/vectors/gauss.ts`)
 Surface shape: see `ClosedSurface` in types.ts. Flux is computed by adaptive quadrature over (θ, φ),
 not from the enclosed charge.

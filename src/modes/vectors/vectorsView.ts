@@ -153,8 +153,8 @@ export class VectorsView {
     this.root.add(this.particleDots);
     this.root.add(this.makeBoundsBox());
     // created in this order before the split too (Three breaks sorting ties by creation order)
-    this.slice = new SliceOverlayView(192, this.L);
-    this.root.add(this.slice.mesh);
+    this.slice = new SliceOverlayView(ctx.overlay, 192, this.L);
+    this.root.add(this.slice.object);
     // Both GPU systems are sized for simScale = 1; setQuality scales the side by √simScale.
     this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: this.lut('sequential'), bounds: this.L });
     this.tracers = new FlowTracers(ctx.renderer, { side: TRACER_SIDE, bounds: this.L });
@@ -220,6 +220,7 @@ export class VectorsView {
     this.labels.prune(labelKeep);
   }
 
+  /** What is built into an object's geometry; where it is, is set by `placeVisual`. */
   private shapeKey(o: VObject): string {
     switch (o.kind) {
       case 'charge':
@@ -227,7 +228,7 @@ export class VectorsView {
       case 'surface':
         return `s${o.radius}|${o.axes.join(',')}|${JSON.stringify(o.bumps)}`;
       case 'loop':
-        return `l${o.radius}|${o.stretch.join(',')}|${JSON.stringify(o.bumps)}`;
+        return `l${o.radius}|${o.normal.join(',')}|${o.stretch.join(',')}|${JSON.stringify(o.bumps)}`;
       case 'gate':
         return `g${o.radius}`;
       case 'particle':
@@ -350,16 +351,16 @@ export class VectorsView {
         break;
       }
       case 'surface': {
-        const mesh = this.surfaceMesh(o);
+        const mesh = this.surfaceMesh({ ...o, center: [0, 0, 0] });
         mesh.name = 'surface';
         tag(mesh);
-        const wire = this.surfaceWire(o);
+        const wire = this.surfaceWire({ ...o, center: [0, 0, 0] });
         wire.name = 'wire';
         group.add(mesh, wire);
         break;
       }
       case 'loop': {
-        const tube = this.loopMesh(o);
+        const tube = this.loopMesh({ ...o, center: [0, 0, 0] });
         tube.name = 'tube';
         tag(tube);
         vis.handle = this.handleMesh(o.id);
@@ -396,6 +397,9 @@ export class VectorsView {
     return vis;
   }
 
+  /** Charges shine. Not while the ∇·E slice shows what is inside them; takes effect with the next `syncObjects`. */
+  glow = true;
+
   private placeVisual(o: VObject, vis: Visual, selected: boolean): void {
     const g = vis.group;
     const sel = selected ? 1 : 0;
@@ -403,9 +407,11 @@ export class VectorsView {
       case 'charge': {
         g.position.copy(v3(o.pos));
         const r = Math.max(o.radius, 0.2);
-        const core = g.getObjectByName('core') as THREE.Mesh;
+        const core = g.getObjectByName('core') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
         core.scale.setScalar(r);
+        core.material.color.copy(signColor(o.q)).multiplyScalar(this.glow ? 1.6 : 0.3);
         const halo = g.getObjectByName('halo') as THREE.Sprite;
+        halo.visible = this.glow;
         halo.scale.setScalar(r * (5 + Math.min(4, Math.abs(o.q))) * (1 + 0.25 * sel));
         break;
       }
@@ -450,14 +456,14 @@ export class VectorsView {
         break;
       }
       case 'surface': {
-        g.position.set(0, 0, 0);
+        g.position.copy(v3(o.center));
         const wire = g.getObjectByName('wire') as THREE.LineSegments;
-        (wire.material as THREE.LineBasicMaterial).opacity = selected ? 0.5 : 0.22;
+        (wire.material as THREE.LineBasicMaterial).opacity = wire.userData.baseOpacity = selected ? 0.5 : 0.22; // `emphasize` dims from the base value
         break;
       }
       case 'loop': {
-        g.position.set(0, 0, 0);
-        vis.handle!.position.copy(v3(o.center).add(v3(o.normal).normalize().multiplyScalar(o.radius * 0.8 + 0.8)));
+        g.position.copy(v3(o.center));
+        vis.handle!.position.copy(v3(o.normal).normalize().multiplyScalar(o.radius * 0.8 + 0.8));
         vis.handle!.visible = selected;
         break;
       }
@@ -979,6 +985,7 @@ export class VectorsView {
   /** Pin the DOM labels to their objects as seen by `camera`. */
   updateLabels(camera: THREE.Camera): void {
     this.labels.update(camera, this.width, this.height);
+    this.slice.labels.update(camera, this.width, this.height);
   }
 
   /** Colormap texture for a legend or shader. */

@@ -3,6 +3,7 @@ import { applyPose, poseOf } from '../../render/cameraPose';
 import { onCameraUse } from '../../render/orbitUse';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { signal } from '../../ui/signals';
+import { CUT_COLOR, NOTHING } from './sliceOverlay';
 import { fmt, fmtSI } from '../../physics/core/format';
 import type { GuideStep,
   ChallengeSpec, ChallengeStatus, Diagnostic, FormulaSpec, InfoContent, LegendSpec, Mode, ModeContext,
@@ -211,6 +212,7 @@ export class VectorsMode implements Mode {
   private afterLoad(view: Partial<ViewSettings>): void {
     this.settings = viewWith(view);
     this.selected = null;
+    this.dropDrag();
     this.afterSimChange();
     this.bump();
   }
@@ -260,6 +262,11 @@ export class VectorsMode implements Mode {
       this.sliceDirty = false;
       this.lastSliceAt = now;
       this.view.slice.update(this.settings.slice, this.settings.sliceHeight, this.sim.src, this.sim.k);
+      const glow = this.settings.slice !== 'div';
+      if (this.view.glow !== glow) {
+        this.view.glow = glow;
+        this.objectsDirty = true;
+      }
     }
     if (this.frameNo % 6 === 0) this.sim.checkEnergies();
     this.view.updateParticles([...this.sim.sims.values()], this.sim.src, this.sim.k, this.settings, this.sim.stepIndex === 0, this.sim.objects, this.selected);
@@ -470,7 +477,7 @@ export class VectorsMode implements Mode {
       else if (o.kind === 'loop') o.normal = dv;
       else if (o.kind === 'particle') {
         o.dir = dv;
-        o.speed = clampSpeed(((len - 0.6) / 2.4) ** 2);
+        o.speed = clampSpeed((Math.max(0, len - 0.6) / 2.4) ** 2);
       }
     } else {
       p.add(d.offset);
@@ -478,6 +485,14 @@ export class VectorsMode implements Mode {
       setAnchor(o, np);
     }
     this.touch();
+  }
+
+  /** The object under the pointer has gone or was replaced (undo, a preset, Delete): the rest of the drag does nothing. */
+  private dropDrag(): void {
+    if (!this.drag) return;
+    this.drag = null;
+    this.orbit.enabled = true;
+    this.ctx.canvas.style.cursor = '';
   }
 
   private onUp(e: PointerEvent): void {
@@ -596,6 +611,7 @@ export class VectorsMode implements Mode {
     if (command === 'delete') {
       this.sim.remove(o.id);
       this.selected = null;
+      this.dropDrag();
       this.afterSimChange();
       this.bump();
       this.ctx.commit(`Delete ${kindName(o.kind)}`);
@@ -939,7 +955,16 @@ export class VectorsMode implements Mode {
     if (this.sim.objects.some((o) => o.kind === 'loop')) out.push({ id: 'circ', title: 'B·t̂ along the loop: against · along', kind: 'diverging' });
     const sl = this.view.slice.legend;
     // The slice heat map covers the whole work plane, so its legend goes first (the legend panel scrolls).
-    if (sl && s.slice !== 'none') out.unshift({ id: 'slice', title: `${sl.title}, h = ${fmt(this.view.slice.h, 2)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
+    if (sl && s.slice !== 'none') out.unshift({ id: 'slice', title: `${sl.title.replace(' (slice)', '')} at y = ${fmt(s.sliceHeight, 3)} cm`, kind: sl.kind, scale: sl.scale, unit: sl.unit, min: r2(sl.min), max: r2(sl.max) });
+    if (sl && (s.slice === 'div' || s.slice === 'curl')) {
+      const [source, law] = s.slice === 'div' ? ['charge', '∇·E = ρ/ε₀'] : ['wire', '∇×B = μ₀·J'];
+      out.splice(1, 0, {
+        id: 'slice-cuts', title: 'On the slice', kind: 'swatches',
+        swatches: this.view.slice.cuts
+          ? [{ color: CUT_COLOR, label: `cut through a ${source}: ${law}` }, { color: NOTHING, label: 'everywhere else exactly 0' }]
+          : [{ color: NOTHING, label: `exactly 0 everywhere: no ${source} at this height` }],
+      });
+    }
     return out;
   }
 
@@ -1015,7 +1040,7 @@ export class VectorsMode implements Mode {
       const pt = this.view.planePoint(ray, this.settings.sliceHeight);
       const L = this.sim.region.halfSize;
       if (!pt || Math.abs(pt.x) > L || Math.abs(pt.z) > L) return null;
-      p = [pt.x, pt.y, pt.z];
+      p = [pt.x, this.settings.sliceHeight, pt.z];
       title = 'Field at the slice plane';
     }
     const { E, B, phi } = this.sim.fieldAt(p);
@@ -1144,6 +1169,7 @@ export class VectorsMode implements Mode {
     if (!o || o.locked) return false;
     // X flips the sign of the selected charge or current (Cmd/Ctrl+X is cut, not ours)
     if ((e.key === 'x' || e.key === 'X') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.repeat) return true;
       if (o.kind === 'charge') o.q = -o.q;
       else if (o.kind === 'wire') o.current = -o.current;
       else return false;

@@ -97,7 +97,8 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   Contract: `docs/contracts/milestone4-physics.md`; choices made: item 7 of "Needs your review" in PROGRESS.md.
 - Near the horizon integrate only what is regular there and add the logarithm in closed form (`Timed` in `photon.ts`); every search and every adaptive step has a limit, so none can run forever.
 - Tensors (milestone 5): three scenes behind one mode: stress (MPa, cm; the stress is set, not solved for), inertia (cubes of 10 cm, SI), curved surface (metres; hills as formulas on a plane, saddle, sphere or torus).
-  The surface moves paths and arrows in space, never in u, v, which break down at the poles; its mesh is built on the CPU from `Surface.jet`, so no formula exists twice. Contract:
+  The surface moves paths and arrows in space, never in u, v, which break down at the poles; its mesh is built on the CPU from `Surface.jet`, so no formula exists twice.
+  Steps on real ground go through `stride`, which cuts them up near narrow hills, not through a bare `walk`. Contract:
   `docs/contracts/milestone5-physics.md`; choices made: item 8 of "Needs your review" in PROGRESS.md.
 - Keys: `onKey` in `src/app/app.ts` lists the global letters; a mode gets a key first (except `H` and `?`), so a tool on a global letter hides that function. Free: a c d e j k n o q s t u v w x y z.
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.

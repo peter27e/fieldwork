@@ -138,7 +138,7 @@ function computeELines(req: FieldRequest): LineBundle | null {
     if (direction < 0 && line.end === 'source') continue;
     lines.push(line);
   }
-  if (src.charges.length === 0) {
+  if (src.charges.every((c) => c.q === 0)) {
     for (const s of uniformSeeds(src.uniformE, bounds, req.lineMode === 'plane')) {
       lines.push(traceFieldLine(src, k, s, opts(1)), traceFieldLine(src, k, s, opts(-1)));
     }
@@ -156,25 +156,28 @@ function computeBLines(req: FieldRequest): LineBundle | null {
     for (const s of seedMagneticLines(src, per)) lines.push(traceFieldLine(src, k, s, opts(1)));
   } else {
     for (const w of src.wires) {
-      // Seeds in the horizontal plane through the wire's crossing point, geometrically spaced r₀·qⁱ:
+      // Seeds in the horizontal plane through the wire's crossing point (for a wire that is nearly level: beside its own
+      // point, across it, since it meets the work plane far away or nowhere), geometrically spaced r₀·qⁱ:
       // the flux per unit height between neighbours, ∫ μ₀I/(2πρ) dρ = μ₀I/(2π)·ln q, is then the same
       // for every pair. Fixing that flux per line (set by the density slider) gives ln q ∝ 1/(|I|·density):
       // a stronger wire gets denser circles. Calibrated so 1 unit (≈ 30 A) at density 8 gives q ≈ 1.9,
       // about seven circles out to the box; q is clamped to [1.15, 4] to keep the count sane.
       const dy = w.dir[1];
-      if (Math.abs(dy) < 0.2) continue;
-      const t = -w.point[1] / dy;
-      const c: Vec3 = [w.point[0] + w.dir[0] * t, 0, w.point[2] + w.dir[2] * t];
+      const level = Math.abs(dy) < 0.2;
+      const t = level ? 0 : -w.point[1] / dy;
+      const c: Vec3 = [w.point[0] + w.dir[0] * t, level ? w.point[1] : 0, w.point[2] + w.dir[2] * t];
+      const flat = Math.hypot(w.dir[0], w.dir[2]);
+      const [ex, ez] = level ? [-w.dir[2] / flat, w.dir[0] / flat] : [1, 0];
       const lnQ = Math.min(Math.log(4), Math.max(Math.log(1.15), (0.65 * 8) / (Math.max(1e-9, Math.abs(w.current)) * req.lineDensity)));
       const rMax = 0.8 * bounds;
       for (let i = 0; i < 32; i++) {
         const r = w.radius * 1.5 * Math.exp(lnQ * i);
         if (r > rMax) break;
-        lines.push(traceFieldLine(src, k, [c[0] + r, 0, c[2]], opts(1)));
+        lines.push(traceFieldLine(src, k, [c[0] + r * ex, c[1], c[2] + r * ez], opts(1)));
       }
     }
   }
-  if (src.wires.length === 0) {
+  if (src.wires.every((w) => w.current === 0)) {
     for (const s of uniformSeeds(src.uniformB, bounds, req.lineMode === 'plane')) {
       lines.push(traceFieldLine(src, k, s, opts(1)), traceFieldLine(src, k, s, opts(-1)));
     }

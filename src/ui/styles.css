@@ -885,6 +885,7 @@ select.quality {
   height: 10px;
   border-radius: 50%;
   box-shadow: 0 0 6px currentColor;
+  outline: 1px solid rgb(255 255 255 / 0.22); /* a dark one must show too */
 }
 
 /* ---------- time bar ---------- */

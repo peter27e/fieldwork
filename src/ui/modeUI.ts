@@ -1064,7 +1064,7 @@ function legendItem(l: LegendSpec): HTMLElement {
   const el = h('div.legend-item');
   if (l.kind === 'swatches') {
     const sw = h('div.swatches');
-    for (const s of l.swatches ?? []) sw.append(h('span.swatch', { style: `color:${s.color}` }, h('i', { style: `background:${s.color}` }), s.label));
+    for (const s of l.swatches ?? []) sw.append(h('span.swatch', {}, h('i', { style: `background:${s.color};color:${s.color}` }), s.label));
     el.append(h('div.lt', {}, h('span', {}, l.title)), sw);
     return el;
   }
@@ -1085,6 +1085,7 @@ function legendItem(l: LegendSpec): HTMLElement {
   }
   const ticks = h('div.ticks');
   if (l.min !== undefined && l.max !== undefined) {
+    // signed logarithmic scales always go from −x to +x, with 0 in the middle
     const mid = l.scale === 'log' ? Math.sqrt(l.min * l.max) : (l.min + l.max) / 2;
     // Two significant digits throughout, so a log midpoint reads 4.3·10⁴ rather than 42661.
     const tick = (x: number) => (x !== 0 && (Math.abs(x) >= 1e4 || Math.abs(x) < 1e-2) ? fmtSci(x) : fmt(x, 2));

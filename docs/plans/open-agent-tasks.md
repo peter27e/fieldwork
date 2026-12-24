@@ -20,7 +20,7 @@ its own git worktree, and the main session reviews and merges every branch.
 - Don't edit `PROGRESS.md` (the main session owns it). End with a report: commits, bugs fixed,
   found but not fixed (file:line, why), tests you think are wrong, final test results.
 
-## 1. Fuller ∇·E / ∇×B slices (not started; nothing was changed)
+## 1. Fuller ∇·E / ∇×B slices: **done 2026-12-24** (outlined cuts with their values; `crossSections.ts`). The task was:
 `src/modes/vectors/sliceOverlay.ts` paints the slice at y = h with n = 192 texels over 24 cm
 (0.125 cm per texel). ∇·E = ρ/ε₀ is nonzero only inside a charged ball that the plane cuts (default
 R = 0.25 cm, so about 2 texels), and (∇×B)·ŷ = μ₀·J_y only inside a vertical wire (R = 0.12 cm,
@@ -48,6 +48,6 @@ that time were removed on 2026-12-24.)
   small surface; the peak is about R times narrower in (θ, φ) on a large one.
   **Settled 2026-12-24: no fault.** Worst error over 3000 places at R = 10 is 9·10⁻¹⁴; pinned in `tests/physics/vectors/gauss.test.ts`.
 - UI: the legend's middle tick for 'asinh' scales is (min + max)/2, right only for a symmetric range
-  (`src/ui/modeUI.ts`).
+  (`src/ui/modeUI.ts`). **Settled 2026-12-24:** every such scale goes from −x to +x.
 - Vectors mode: the review was in progress (after the Cmd+X fix); `vectorsMode.ts`,
-  `vectorsView.ts`, `presets.ts`, `content.ts` were not reported as finished.
+  `vectorsView.ts`, `presets.ts`, `content.ts` were not reported as finished. **Done 2026-12-24:** eight findings, all fixed (log in PROGRESS.md).
