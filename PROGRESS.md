@@ -124,6 +124,12 @@ Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its ent
   seeing the solvers, all green. One of them had widened a tolerance: undone, the principal axes are now straightened once at the end instead (8ε).
 - Gauss and Bonnet as a cross-check of everything together: on all four shapes with hills an arrow comes back turned by ∬K dA to 1e-8, and ∬K dA over a sculpted sphere is 4π to 13 digits.
 
+### 2026-12-24, Tensors: the three sims without a view
+- `src/modes/tensors/sim/`: a block under stress, a body of cubes that is thrown or held, a surface to sculpt with paths, a carried arrow and a walker. Presets, six challenges, saves.
+- A Sonnet agent wrote 90 tests and found 13 faults, all fixed: among them the motor and a lighter material could spin a body without limit (the motor now switches itself off at 50 rad/s, and a run
+  backwards undoes that), start directions of the ring and planet presets were not quite along the surface, names such as `constructor` passed as a material, a refused cube counted as a change.
+- Dragging a hill in the heaviest scene (24 narrow hills, 45 paths of 40 units) takes 40 ms instead of 400.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

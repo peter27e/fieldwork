@@ -131,6 +131,10 @@ export class Surface {
    *  Torus: u around the axis, v around the tube, b = ((R + r·cos v)·cos u, r·sin v, −(R + r·cos v)·sin u). */
   coords(b: Vec3): [number, number];
   fromCoords(u: number, v: number): Vec3;
+  /** ∂b/∂u and ∂b/∂v of the bare base. */
+  tangents(u: number, v: number): [Vec3, Vec3];
+  /** Length over which the surface changes: the narrowest hill, or the base shape. */
+  finest(): number;
   /** Singular at the poles of the sphere. */
   metric(u: number, v: number): Metric;
   /** First point of the surface on a ray (`dir` a unit vector), within `max`. */

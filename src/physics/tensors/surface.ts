@@ -65,6 +65,8 @@ interface Full extends Jet {
 }
 
 const Y: Vec3 = [0, 1, 0];
+/** Beyond d² = FAR·width² a hill is lower than e^(−40) ≈ 4·10⁻¹⁸ of its height, less than the rounding of a coordinate, and is left out. */
+const FAR = 80;
 
 export class Surface {
   readonly hills: readonly Hill[];
@@ -142,7 +144,8 @@ export class Surface {
     let f = s.kind === 'saddle' ? (b[0] * b[0] - b[2] * b[2]) / (2 * s.a) : 0;
     for (const { at, height, width } of this.hills) {
       const [x, y, z] = [b[0] - at[0], b[1] - at[1], b[2] - at[2]];
-      f += height * Math.exp((-0.5 * (x * x + y * y + z * z)) / (width * width));
+      const q = (x * x + y * y + z * z) / (width * width);
+      if (q < FAR) f += height * Math.exp(-0.5 * q);
     }
     return f;
   }
@@ -169,7 +172,9 @@ export class Surface {
     for (const { at, height, width } of this.hills) {
       const [x, y, z] = [b[0] - at[0], b[1] - at[1], b[2] - at[2]];
       const w = 1 / (width * width);
-      const F = height * Math.exp(-0.5 * (x * x + y * y + z * z) * w);
+      const q = (x * x + y * y + z * z) * w;
+      if (q >= FAR) continue;
+      const F = height * Math.exp(-0.5 * q);
       const d1 = -w * (x * t1[0] + y * t1[1] + z * t1[2]);
       const d2 = -w * (x * t2[0] + y * t2[1] + z * t2[2]);
       f += F;
@@ -257,7 +262,7 @@ export class Surface {
   }
 
   /** ∂b/∂u and ∂b/∂v. */
-  private tangents(u: number, v: number): [Vec3, Vec3] {
+  tangents(u: number, v: number): [Vec3, Vec3] {
     const s = this.shape;
     if (s.kind === 'plane' || s.kind === 'saddle') return [[1, 0, 0], [0, 0, -1]];
     const rho = s.kind === 'sphere' ? s.R * Math.cos(v) : s.R + s.r * Math.cos(v);
