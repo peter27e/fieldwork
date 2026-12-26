@@ -107,6 +107,11 @@ class Path {
     return this.next[0]!;
   }
 
+  /** Does the proposed state lead inwards? */
+  get inwards(): boolean {
+    return this.next[1]! >= 0;
+  }
+
   take(h: number): void {
     this.s.set(this.next);
     this.phi += h;
@@ -134,6 +139,8 @@ class Path {
 
 /** Beyond this many turns a path hugs the photon sphere so closely that rounding decides its fate. */
 const MAX_ANGLE = 20 * Math.PI;
+/** No path takes nearly as many steps. The limit is there so that none can run forever, whatever happens to it. */
+const MAX_STEPS = 20_000;
 
 export function traceSight(x: Vec3, n: Vec3, plane?: Vec3, tol = 1e-10): Sight {
   const r = norm(x);
@@ -165,14 +172,16 @@ export function traceSight(x: Vec3, n: Vec3, plane?: Vec3, tol = 1e-10): Sight {
   const crossings: Vec3[] = [];
   const path = new Path(1 / r, -vr / (r * vt), tol);
   let outside = r > 2;
-  while (path.phi < MAX_ANGLE) {
+  for (let i = 0; i < MAX_STEPS && path.phi < MAX_ANGLE; i++) {
     const h = path.propose(nextCross - path.phi);
     const u = path.proposed;
     if (u <= 0) {
       const phi = path.phi + path.stepTo(0, h);
       return { fate: 'sky', sky: at(phi), E, L, crossings };
     }
-    if (outside && u >= 0.5) return hole(crossings);
+    // Inside, every way back leads outwards. One that leads inwards again has been outside for less than this step, or the error has eaten its energy: it belongs to
+    // the hole, and would run into the centre with ever shorter steps.
+    if (u >= 0.5 && (outside || path.inwards)) return hole(crossings);
     if (u < 0.5) outside = true;
     path.take(h);
     if (nextCross - path.phi <= 1e-14) {

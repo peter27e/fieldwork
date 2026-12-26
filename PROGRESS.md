@@ -158,6 +158,17 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - `commit()` ends the write without the page (`src/app/sceneStore.ts`): none lost in 68 and 56 reloads. A new test in `saves.spec.ts` holds the page still after the write while a worker looks; without the fix it fails every time.
 - Test pass on the final code, everything of this day together: physics and unit 1382/1382, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
 
+### 2026-12-26, "it crashes on the fall in preset" (the user, in Safari)
+- The page hung, and it could in any browser. `traceSight` had no exit for light from inside the horizon that leads inwards again, and followed it into the centre with ever shorter steps. That happens to all light with next to
+  no energy: it leaves the horizon and is back within one step of the path. With the coarse steps of `dark()` (the note "Every path of light you look along leads into the hole", five times a second, since `47b819b` of
+  2026-12-24) it was all light with E below 0.005 to 0.02, and each of its five directions passes E = 0 once in a fall. In Safari's engine three of three second falls hung.
+- Such light now belongs to the hole at once, and no path takes more than 20 000 steps (the longest of 6.9 million random ones: 4143). 24 falls in Safari's engine ran through.
+- Why no test had seen it: the one from inside the horizon left out |E| < 0.02, and the browser test goes through the fall in six leaps. The new one goes from E = 10⁻¹⁴ to 1 at three tolerances and compares with the exact
+  criterion b < 3√3.
+- Searched for more of the kind: all 74 presets of the eleven scenes in Safari's engine under a watchdog, at ×1, with random mouse and keys, at ×16; 290 000 random bodies, thrusts and rays in the other loops of Relativity. Nothing
+  else hangs.
+- Test pass: physics and unit 1384/1384, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

@@ -1,10 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '../../../src/physics/core/vec3';
 import { restBeta, seenDirection, seenMap, traceSight } from '../../../src/physics/relativity/photon';
 import { deflection } from '../../../src/physics/relativity/schwarzschild';
 import { EPS, expectNear, expectRel, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
 
 const BC = 3 * Math.sqrt(3);
+
+/** Counts the steps of the paths, so that one without an end breaks off with an error instead of stopping the test run. */
+const steps = vi.hoisted(() => ({ left: Infinity }));
+vi.mock('../../../src/physics/core/ode', async (original) => {
+  const ode = await original<typeof import('../../../src/physics/core/ode')>();
+  const dopri5Step: typeof ode.dopri5Step = (...a) => {
+    if (--steps.left < 0) throw new Error('the path does not come to an end');
+    ode.dopri5Step(...a);
+  };
+  return { ...ode, dopri5Step };
+});
+function limited<T>(most: number, f: () => T): T {
+  steps.left = most;
+  try {
+    return f();
+  } finally {
+    steps.left = Infinity;
+  }
+}
 
 // ---------------------------------------------------------------- independent reference functions
 
@@ -270,6 +289,25 @@ describe('the shadow', () => {
       expect(skies).toBeGreaterThan(5);
       expect(skies).toBeLessThan(tried);
     }
+  });
+
+  it('comes to an end from inside the horizon, also where the light has next to no energy', () => {
+    // Light with E ≈ 0 leaves the horizon by 2/b² in u and is back after an angle of 8/b: less than one step of the path. It belongs to the hole, as b = h/E is far above 3√3.
+    // The step control allows an error of tol·h·|u′| in u′, so 1/b² = u′² + u² − 2u³ drifts by 2·tol·∫u′² dφ ≤ 1.2·tol·u₀^2.5 on the way out from u₀ and by less than tol from
+    // there on. Within three times that of the edge 1/27 the fate is open, but the path has to end there too. The longest one here takes 866 steps, refused ones included.
+    for (const tol of [1e-4, 1e-7, 1e-10]) for (const r of [1.999, 1.9, 1.5, 1, 0.5, 0.1, 0.02]) for (let e = -14; e <= 0; e += 0.05) {
+      const c = (10 ** e - 1) / Math.sqrt(2 / r); // E = 1 + V·c
+      const x: Vec3 = [r, 0, 0];
+      const n: Vec3 = [c, 0, Math.sqrt(1 - c * c)];
+      const name = `tol = ${tol}, r = ${r}, E = 1e${e.toFixed(2)}`;
+      const { fate } = limited(20_000, () => traceSight(x, n, [0, 1, 0], tol));
+      if (Math.abs(impact(x, n) ** -2 - 1 / 27) > 3.6 * tol * (1 + r ** -2.5)) expect(fate, name).toBe(expectedFate(x, n));
+    }
+  });
+
+  it('comes to an end even if asked for more digits than there are', () => {
+    // 1e-30 cannot be reached, so every step shrinks to the shortest there is, 1e-14: without a limit on their number that takes 1e15 steps.
+    limited(1e6, () => traceSight([10, 0, 0], unit([-0.5, 0, 1]), undefined, 1e-30));
   });
 
   it('is continuous across the horizon for a rain observer', () => {

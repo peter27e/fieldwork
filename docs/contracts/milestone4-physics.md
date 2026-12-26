@@ -133,7 +133,8 @@ export interface Sight {
 }
 /** Follow the light seen by a rain observer at x (any r > 0) in direction n backwards. `tol`: relative error per unit of angle (default 1e-10); near the critical impact
  *  parameter it grows like the path itself. Without `plane` (a normal of any length) there are no crossings.
- *  An eye outside sees 'hole' as soon as the way back reaches r = 2. At most 4 crossings are listed. */
+ *  An eye outside sees 'hole' as soon as the way back reaches r = 2, one inside as soon as it leads inwards again (light with E ≈ 0). At most 4 crossings are listed.
+ *  It comes to an end for every direction and every tol: after 10 turns or 20 000 steps the light counts as the hole's. */
 export function traceSight(x: Vec3, n: Vec3, plane?: Vec3, tol?: number): Sight;
 /** Velocity of someone at rest at x relative to the rain, √(2/r)·x/r. Throws a RangeError for r ≤ 2. */
 export function restBeta(x: Vec3): Vec3;
