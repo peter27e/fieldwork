@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { CIRCLE_CHALLENGE_ORDER, CIRCLE_PRESET_ORDER, CIRCLE_PRESETS } from '../../src/modes/strings/sim/circleModel';
 import { CIRCLE_REGION, CircleSim, type CircleSetup } from '../../src/modes/strings/sim/circleSim';
-import { fw, stepBy, waitState } from './helpers';
-import { call, camera, cursor, drag, enter, frames, hover, passed, past, progress, redo, run, settled, setup, toast, undo, values, type Px } from './tensors-helpers';
+import { fw, stepBy } from './helpers';
+import { call, camera, continuesExactly, cursor, drag, enter, frames, hover, passed, past, progress, redo, run, settled, setup, toast, undo, values, type Px } from './tensors-helpers';
 
 /** The hidden circle in the real app: tubes, ladder and diagram with the real mouse, undo, saves, reload, keys. */
 test.describe.configure({ mode: 'parallel' });
@@ -240,38 +239,13 @@ test('both challenges can be solved, not by the ladder', async ({ page }) => {
 });
 
 test('a saved file and a reload continue exactly', async ({ page }) => {
-  page.on('filechooser', () => undefined); // see saves.spec.ts
   const problems = await enter(page, 'circle');
   await call(page, 'preset', 'crown');
   await stepBy(page, 333);
   await page.keyboard.press('t');
   await page.locator('.toggle', { hasText: 'What the mass is made of' }).click();
   await stepBy(page, 120);
-  await settled(page);
-  const save = async (): Promise<{ path: string; contents: unknown }> => {
-    const [d] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('ControlOrMeta+s')]);
-    await toast(page, 'Saved, exactly as it is now');
-    const path = await d.path();
-    return { path, contents: JSON.parse(readFileSync(path, 'utf8')) };
-  };
-  const first = await save();
-  await stepBy(page, 200);
-  const want = { values: await values(page), file: (await save()).contents };
-  await call(page, 'preset', 'wide');
-  const [c] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('ControlOrMeta+o')]);
-  await c.setFiles(first.path);
-  await toast(page, /^Loaded/);
-  await stepBy(page, 200);
-  expect(await values(page)).toEqual(want.values);
-  expect((await save()).contents).toEqual(want.file);
-  // an edit is kept after one second
-  await page.waitForTimeout(1300);
-  const clock = (): Promise<string | null> => page.locator('.timebar .clock').textContent();
-  const now = { clock: await clock(), setup: await setup(page), run: await run(page) };
-  await page.reload();
-  await waitState(page, 'mode');
-  await expect.poll(clock).toBe(now.clock);
-  expect([await setup(page), await run(page)]).toEqual([now.setup, now.run]);
+  await continuesExactly(page, 'wide');
   expect(problems).toEqual([]);
 });
 

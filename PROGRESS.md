@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 **Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string is done and has passed the user's look test; the other two scenes and the intro are being built. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+with the moving string is done and has passed the user's look test; vibrations, hidden circle and hidden shape are done too; the intro and the rest of the Learn chapter are being built. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -229,6 +229,7 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   moved from Tensors to `src/ui/flatPanel.ts`.
 - **The names of the live checks were written only once**, so "Levels left and right" stayed when the string was opened and had only one. They follow the state now, in every mode.
 - 23 unit tests of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests of its own, plus layout, guide and screenshots. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.2 to 2.9 ms.
+
 ### 2026-12-27, the hidden circle, on screen
 - Scene "Hidden circle": a direction of space rolled up, next to its partner with the radius α′/R. Two tubes of glass, both to the same scale, a string on each, and between them the ladder of all masses there are with this circle. Both strings always
   float at the same height, which is their mass, while momentum round the circle (green) and winding (purple) change places. In each tube stands a column of light with the parts of the mass.
@@ -237,6 +238,18 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Two challenges: the radius at which the circle is its own partner, and a string that is wound, vibrates and still has no mass (it exists only at that radius).
 - 21 unit tests of the simulation, written first (77 mistakes made on purpose, 76 noticed, the last one changes nothing: that mass is never negative), 10 browser tests of its own, plus layout, guide, screenshots and a leak test for each scene of Strings.
   Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.9 to 3.0 ms.
+
+### 2026-12-27, the hidden shape, on screen
+- Scene "Hidden shape": the slice z₁⁵ + z₂⁵ = 1 of the quintic Calabi–Yau space as a polished body before the stars. It lies in four dimensions, so one sees its shadow; time, a dial and a slider turn it through the fourth direction. The colour says how
+  far a point is out in the direction that the shadow leaves out. It is a scene of its own, not a second view of the hidden circle as planned: the two have nothing on screen in common.
+- 1 to 25 pieces, with holes and open ends counted from the pieces and the edges where they meet (25 pieces: 6 holes, 5 ends). The pointer reads the point under it, and a flat view shows where it comes from in both complex planes.
+- `[E]` puts a small copy at every point of a lattice of ordinary space: what "hidden dimensions" means.
+- The body is made on the GPU from a fixed net of points; the light uses the exact directions along the surface at every pixel. New physics for it, tests first: `leftOut`, `quinticTangents`, `quinticNet`, `quinticTopology`.
+- Only setting the angle sets it. At first every change wrote the angle just shown into the setup, and Undo made the shape jump.
+- This scene has no challenge (the five of the plan are in the other scenes): the shared interface leaves out the tab "Challenges" then, and the guide does not send you there. With four scenes the top bar was too long for a window 1100 pixels wide:
+  below 1180 pixels only the ring of the name FIELDWORK is left.
+- 10 new tests of the physics and 15 of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests, one of which compares colours in the picture with the formula (38 mistakes in picture and scene, 36 noticed, two
+  change nothing visible). Memory is the same after 1 and 11 rounds. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.6 to 3.4 ms.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -302,6 +315,7 @@ Decisions taken while you were away that you should check.
    - The ball has the place of the Mohr circles in Tensors, not next to the string in space: there it would cover it, and one could not draw on it while the string flies past.
    - Keys: A and D choose the wave to draw, U lets time point up, C the camera.
    - Hidden circle: radius 0.2 to 5 string lengths, momentum and winding up to 4, ladder up to α′M² = 12. Above that the string is held at the top, with an arrow at its number. Swings along the tube are drawn at 15 % and only show that it vibrates.
+   - Hidden shape: it turns by 12° per second at ×1, the net has 40 × 20 cells per piece, and the slice is cut off at |x| = 1. The 5 × 5 × 5 copies in the lattice are drawn far too large and far too few, and the notes say so.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -352,9 +366,9 @@ Decisions taken while you were away that you should check.
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
 - `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
   `spectrum` (masses, numbers of states), `swing` (the classical motion of a state), `circle` (wound strings, T-duality), `quintic` (slice of the Calabi–Yau space). Contract: `docs/contracts/milestone6-physics.md`.
-- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it); the scene `vibration*` with `ladderPanel.ts` (masses and spins); the scene `circle*` with `tube.ts` (glass) and `massPanel.ts` (all masses at every radius); shared: `worldsheet.ts` +
+- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it); the scene `vibration*` with `ladderPanel.ts` (masses and spins); the scene `circle*` with `tube.ts` (glass) and `massPanel.ts` (all masses at every radius); the scene `shape*` with `shapeMesh.ts` (the body on the GPU) and `slicePanel.ts` (both complex planes, the dial); shared: `worldsheet.ts` +
   `sheetTable.ts` (the veil, computed on the GPU from a table of both waves), `thread.ts` (the glowing string); `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`,
-  `vibrationModel`, `vibrationSim`, `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
+  `vibration*`, `circle*`, `shape*` (`…Model`: presets and limits, `…Sim`), `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
   `learn/`; sims in `sim/`. Shared with Strings: `src/ui/flatPanel.ts` (the flat view beside the scene). Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
@@ -429,6 +443,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations and the hidden circle are done. Still to do: the hidden shape (Calabi–Yau, physics done), the veil on the GPU against the CPU, intro,
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle and hidden shape are done. Still to do: the veil on the GPU against the CPU, intro,
    the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

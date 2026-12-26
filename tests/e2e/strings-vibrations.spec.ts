@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { VIBRATION_CHALLENGE_ORDER, VIBRATION_PRESET_ORDER } from '../../src/modes/strings/sim/vibrationModel';
 import { VIBRATION_REGION, VibrationSim, type VibrationSetup } from '../../src/modes/strings/sim/vibrationSim';
 import type { Vec3 } from '../../src/physics/core/vec3';
-import { fw, stepBy, waitState } from './helpers';
-import { call, camera, enter, frames, passed, past, progress, redo, run, settled, setup, toast, undo, values, type Px } from './tensors-helpers';
+import { fw, stepBy } from './helpers';
+import { call, camera, continuesExactly, enter, frames, passed, past, progress, redo, run, settled, setup, toast, undo, values, type Px } from './tensors-helpers';
 
 /** Vibrations as particles in the real app: the pad, the ladder, both pictures, undo, saves, reload, keys. */
 test.describe.configure({ mode: 'parallel' });
@@ -216,37 +215,12 @@ test('the graviton, built by hand', async ({ page }) => {
 });
 
 test('a saved file and a reload continue exactly', async ({ page }) => {
-  page.on('filechooser', () => undefined); // see saves.spec.ts
   const problems = await enter(page, 'vibrations');
   await call(page, 'preset', 'star');
   await field(page, 1, 2).click();
   await field(page, 1, 5).click();
   await stepBy(page, 333);
-  await settled(page);
-  const save = async (): Promise<{ path: string; contents: unknown }> => {
-    const [d] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('ControlOrMeta+s')]);
-    await toast(page, 'Saved, exactly as it is now');
-    const path = await d.path();
-    return { path, contents: JSON.parse(readFileSync(path, 'utf8')) };
-  };
-  const first = await save();
-  await stepBy(page, 200);
-  const want = { values: await values(page), file: (await save()).contents };
-  await call(page, 'preset', 'photon');
-  const [c] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('ControlOrMeta+o')]);
-  await c.setFiles(first.path);
-  await toast(page, /^Loaded/);
-  await stepBy(page, 200);
-  expect(await values(page)).toEqual(want.values);
-  expect((await save()).contents).toEqual(want.file);
-  // an edit is kept after one second
-  await page.waitForTimeout(1300);
-  const clock = (): Promise<string | null> => page.locator('.timebar .clock').textContent();
-  const now = { clock: await clock(), setup: await setup(page), run: await run(page) };
-  await page.reload();
-  await waitState(page, 'mode');
-  await expect.poll(clock).toBe(now.clock);
-  expect([await setup(page), await run(page)]).toEqual([now.setup, now.run]);
+  await continuesExactly(page, 'photon');
   expect(problems).toEqual([]);
 });
 

@@ -18,6 +18,7 @@ const PRESETS = {
   'strings/motion': ['circles', 'ring', 'rod', 'openRod', 'square', 'smooth', 'whip', 'flying'],
   'strings/vibrations': ['clover', 'photon', 'dilaton', 'hidden', 'heavy', 'star', 'chord', 'tachyon', 'tooFew'],
   'strings/circle': ['spiral', 'wound', 'runner', 'crown', 'wide', 'narrow', 'special', 'unaware'],
+  'strings/shape': ['whole', 'one', 'flower', 'everywhere'],
 };
 /** Common laptop and desktop windows, and one narrow one where the bar no longer fits beside the formula. */
 const WIDTHS = [1100, 1280, 1366, 1440, 1536, 1680, 1920];
@@ -37,7 +38,7 @@ const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info'
 const overlap = (a: Box | null, b: Box | null): boolean =>
   !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
-for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'tensors/stress', 'tensors/body', 'tensors/surface', 'strings/motion', 'strings/vibrations', 'strings/circle'] as const) {
+for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'tensors/stress', 'tensors/body', 'tensors/surface', 'strings/motion', 'strings/vibrations', 'strings/circle', 'strings/shape'] as const) {
   test(`${mode}: the playback bar, the formula panel and the right column never cover each other`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -94,7 +95,7 @@ test('the bar and formula keep clear with the rail hidden and survive collapsing
     .toBe(false);
 });
 
-for (const scene of ['strings/motion', 'strings/vibrations', 'strings/circle', 'tensors/stress', 'tensors/body', 'tensors/surface', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
+for (const scene of ['strings/motion', 'strings/vibrations', 'strings/circle', 'strings/shape', 'tensors/stress', 'tensors/body', 'tensors/surface', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
   test(`${scene}: in a small window the top bar stays inside, and no panel on the left covers another`, async ({ page }) => {
     await open(page, `#/${scene}`);
     await waitState(page, 'mode');

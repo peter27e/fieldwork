@@ -1560,6 +1560,15 @@ kbd {
   }
 }
 
+/* narrower still: of the name of the program only the ring is left, which is the way home */
+@media (max-width: 1180px) {
+  .topbar .wordmark {
+    gap: 0;
+    padding: 12px 8px;
+    font-size: 0;
+  }
+}
+
 .formula .panel-head .label {
   white-space: nowrap;
   overflow: hidden;

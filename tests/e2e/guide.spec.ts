@@ -119,8 +119,8 @@ const enterScene = async (page: Page, scene: string, mode = 'relativity'): Promi
   await page.screenshot({ path: `shots/guide-${scene}.png` });
   return problems;
 };
-const allDone = async (page: Page, problems: string[]): Promise<void> => {
-  await expect(guide(page)).toContainText('6 of 6');
+const allDone = async (page: Page, problems: string[], steps = 6): Promise<void> => {
+  await expect(guide(page)).toContainText(`${steps} of ${steps}`);
   await expect(guide(page)).toContainText('That is all you need');
   expect(problems).toEqual([]);
 };
@@ -384,6 +384,28 @@ test('Strings, hidden circle: a new user can follow all six steps', async ({ pag
   await page.mouse.click(c.x + 30 + 128, c.y + 100);
   await ticked(page, 'special');
   await allDone(page, problems);
+});
+
+test('Strings, hidden shape: a new user can follow all five steps', async ({ page }) => {
+  const problems = await enterScene(page, 'shape', 'strings');
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  // the dial, on the panel that stands beside the card
+  const c = (await page.locator('.flat-view canvas').boundingBox())!;
+  await drag(page, c.x + 148 + 23, c.y + 180 - 23, -23, -10);
+  await ticked(page, 'turn');
+  await page.getByRole('slider', { name: 'Pieces', exact: true }).focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Tab');
+  await ticked(page, 'build');
+  await page.mouse.move(800, 420);
+  await page.mouse.move(830, 430, { steps: 4 });
+  await ticked(page, 'point');
+  await page.keyboard.press('e');
+  await ticked(page, 'everywhere');
+  await expect(guide(page)).toContainText('Next: Presets, on the right.');
+  await allDone(page, problems, 5);
 });
 
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {

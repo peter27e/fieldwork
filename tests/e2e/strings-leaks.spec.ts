@@ -62,7 +62,7 @@ test('no GPU leak over 10 rounds through home and the moving string, with knocks
 });
 
 // one test for each of the other scenes, so that they can run side by side: the name of the tab, some presets, the keys of its tools
-for (const [tab, presets, keys] of [['Vibrations', ['photon', 'heavy', 'tooFew'], 'ou'], ['Hidden circle', ['crown', 'wide', 'unaware'], 't']] as const) {
+for (const [tab, presets, keys] of [['Vibrations', ['photon', 'heavy', 'tooFew'], 'ou'], ['Hidden circle', ['crown', 'wide', 'unaware'], 't'], ['Hidden shape', ['one', 'flower', 'everywhere'], 'e']] as const) {
   test(`no GPU leak over 10 rounds through home and Strings, ${tab}, with presets and tools`, async ({ page }) => {
     test.setTimeout(180_000);
     const problems = watchConsole(page);

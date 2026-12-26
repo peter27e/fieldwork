@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { dot, normalize, sub, cross, addScaled, type Vec3 } from '../../src/physics/core/vec3';
 import { BODY_REGION, BodySim } from '../../src/modes/tensors/sim/bodySim';
 import { STRESS_REGION, StressSim, type StressSetup } from '../../src/modes/tensors/sim/stressSim';
 import { SURFACE_REGION, SurfaceSim } from '../../src/modes/tensors/sim/surfaceSim';
-import { fw, open, waitState, watchConsole, type FW } from './helpers';
+import { fw, open, stepBy, waitState, watchConsole, type FW } from './helpers';
 
 /**
  * What the specs of Tensors and Strings share. Handles in the 3D view are found by projecting their places (from a headless copy of the
@@ -11,9 +12,9 @@ import { fw, open, waitState, watchConsole, type FW } from './helpers';
  */
 export type Scene = 'stress' | 'body' | 'surface';
 export const SCENES: readonly Scene[] = ['stress', 'body', 'surface'];
-export type StringScene = 'motion' | 'vibrations' | 'circle';
+export type StringScene = 'motion' | 'vibrations' | 'circle' | 'shape';
 /** Share of the width by which the middle of the picture stands to the right of the window's (`aside` in the scenes). */
-const ASIDE: Record<string, number> = { stress: 0.07, body: 0.07, surface: 0.04, motion: 0.07, vibrations: 0.07, circle: 0.05 };
+const ASIDE: Record<string, number> = { stress: 0.07, body: 0.07, surface: 0.04, motion: 0.07, vibrations: 0.07, circle: 0.05, shape: 0.05 };
 export const TAB: Record<Scene, string> = { stress: 'Stress', body: 'Inertia', surface: 'Curved surface' };
 type Win = { __fieldwork: FW & { scene(): string | null } };
 
@@ -127,4 +128,35 @@ export async function undo(page: Page, want: unknown): Promise<void> {
 export async function redo(page: Page, want: unknown): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect.poll(() => setup(page)).toEqual(want);
+}
+
+/** A file saved now continues to the last digit, and so does a reload. `other`: a preset in between, unlike what is there. */
+export async function continuesExactly(page: Page, other: string): Promise<void> {
+  // Playwright catches a file dialog only while someone listens, and switching that on races with the key press
+  page.on('filechooser', () => undefined);
+  await settled(page);
+  const save = async (): Promise<{ path: string; contents: unknown }> => {
+    const [d] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('ControlOrMeta+s')]);
+    await toast(page, 'Saved, exactly as it is now');
+    const path = await d.path();
+    return { path, contents: JSON.parse(readFileSync(path, 'utf8')) };
+  };
+  const first = await save();
+  await stepBy(page, 200);
+  const want = { values: await values(page), file: (await save()).contents };
+  await call(page, 'preset', other);
+  const [c] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('ControlOrMeta+o')]);
+  await c.setFiles(first.path);
+  await toast(page, /^Loaded/);
+  await stepBy(page, 200);
+  expect(await values(page)).toEqual(want.values);
+  expect((await save()).contents).toEqual(want.file);
+  // an edit is kept after one second
+  await page.waitForTimeout(1300);
+  const clock = (): Promise<string | null> => page.locator('.timebar .clock').textContent();
+  const now = { clock: await clock(), setup: await setup(page), run: await run(page) };
+  await page.reload();
+  await waitState(page, 'mode');
+  await expect.poll(clock).toBe(now.clock);
+  expect([await setup(page), await run(page)]).toEqual([now.setup, now.run]);
 }

@@ -14,6 +14,8 @@ export const VEIL_COLOR = '#6f7dff';
 /** Out in the hidden direction, one way and the other; a string that is not out there at all. */
 export const HIDDEN_COLORS = ['#ff9b3d', '#4f8dff'] as const;
 export const PLAIN_COLOR = '#e4ebff';
+/** Of a body, where it is not out in the hidden direction. */
+export const NEAR_COLOR = '#959cbb';
 /** Spin. */
 export const SPIN_COLOR = '#ffe27a';
 /** The state one has built, on the ladder; and where on it a particle has no mass. */

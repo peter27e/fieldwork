@@ -356,9 +356,11 @@ export class ModeUI {
     ];
     // Pure mathematics has no constants of nature to change: no "What if?" tab then.
     const hasWhatIf = this.mode?.controls().some((g) => g.whatIf) ?? false;
-    if (!hasWhatIf && this.tab === 'whatif') this.tab = 'controls';
+    // Nor has every scene something to solve.
+    const missing: Record<Tab, boolean> = { controls: false, whatif: !hasWhatIf, presets: false, challenges: this.mode?.challenges().length === 0 };
+    if (missing[this.tab]) this.tab = 'controls';
     for (const [id, label] of tabs) {
-      if (id === 'whatif' && !hasWhatIf) continue;
+      if (missing[id]) continue;
       this.tabsBar.append(
         h('button', {
           class: id === this.tab ? 'on' : '',
@@ -770,7 +772,7 @@ export class ModeUI {
         h('span', { style: 'flex:1' }),
         h('button.icon-btn', { title: 'Close (G)', html: '×', onclick: () => this.toggleGuide(false) }),
       ),
-      h('div.gbody', {}, list, g.complete() ? guideText('That is all you need. Next: Presets and Challenges, on the right. [?] lists every key.') : null),
+      h('div.gbody', {}, list, g.complete() ? guideText(`That is all you need. Next: ${this.mode?.challenges().length ? 'Presets and Challenges' : 'Presets'}, on the right. [?] lists every key.`) : null),
     );
     this.guide.style.display = this.showGuide ? '' : 'none';
   }

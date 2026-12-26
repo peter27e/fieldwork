@@ -179,6 +179,14 @@ export function quinticPoint(x: number, y: number, k1: number, k2: number): Vec4
 export function quinticError(z: Vec4): number;
 /** [Re z₁, Re z₂, cos α·Im z₁ + sin α·Im z₂]. */
 export function shadow(z: Vec4, alpha: number): Vec3;
+/** What the shadow leaves out: cos α·Im z₂ − sin α·Im z₁. Together with the shadow it has the length of z. */
+export function leftOut(z: Vec4, alpha: number): number;
+/** Two directions along the surface at z, at right angles and of the same length |z₁|⁴ + |z₂|⁴ under the root: (−z₂⁴, z₁⁴) and i times that. Never zero, also not at the corners, where the formula in ζ has no derivative. */
+export function quinticTangents(z: Vec4): [Vec4, Vec4];
+/** A net over the 25 pieces, k₁ running fastest: per piece (across + 1)·(along + 1) points, x running fastest. `across` even, so that x = 0, where pieces meet, is on the net. */
+export function quinticNet(across: number, along: number): { z: Float64Array /* 4 per point */; at: Float64Array /* x, y per point */; index: Uint32Array; points: number; indices: number /* both per piece */ };
+/** What the first so many pieces make together, counted from the edges that are glued: separate parts, holes, open ends. */
+export function quinticTopology(pieces: number): { parts: number; holes: number; ends: number };
 ```
 The 25 pieces hang together: the edge y = 0, x < 0 of k₂ is the edge y = 0, x > 0 of k₂ + 1, and the edge y = π/2, x > 0 of k₁ is the edge y = π/2, x < 0 of k₁ + 1. Open edges are only at |x| = 1.
 
