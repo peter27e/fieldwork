@@ -3,7 +3,7 @@ import type { Vec3 } from '../../physics/core/vec3';
 import { fmt } from '../../physics/core/format';
 import { colormapLUT } from '../../render/colormapTexture';
 import { CARRY_COLOR, LOOP_COLOR, PATH_COLOR, TARGET_COLOR, TRAIL_COLOR } from './colors';
-import { FlatPanel, PANEL_SIDE, type XY } from './flatPanel';
+import { FlatPanel, PANEL_SIDE, type XY } from '../../ui/flatPanel';
 import { MARK, type SurfaceSim } from './sim/surfaceSim';
 import { tint } from './surfaceMesh';
 import { degrees } from './surfaceView';

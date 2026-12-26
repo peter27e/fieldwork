@@ -341,6 +341,27 @@ test('Strings, moving string: a new user can follow all six steps', async ({ pag
   await allDone(page, problems);
 });
 
+test('Strings, vibrations: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'vibrations', 'strings');
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  await page.locator('[data-cell="0-0"] .cfield').click();
+  await ticked(page, 'build');
+  // the dot for level 1 and spin 1, on a ladder that stands beside the card
+  const c = (await page.locator('.flat-view canvas').boundingBox())!;
+  await page.mouse.click(c.x + 142 + 7.4, c.y + c.height - 59);
+  await ticked(page, 'ladder');
+  await page.keyboard.press('o');
+  await ticked(page, 'open');
+  await page.getByRole('slider', { name: 'Dimensions', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Tab');
+  await ticked(page, 'dimensions');
+  await page.keyboard.press('u');
+  await ticked(page, 'up');
+  await allDone(page, problems);
+});
+
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {
   await open(page, '#/matrices', { newUser: true });
   await expect(guide(page)).toBeVisible();

@@ -5,7 +5,7 @@
 import { fmt } from '../../physics/core/format';
 import { cross, dot, norm, normalize, type Vec3 } from '../../physics/core/vec3';
 import { EDGE_COLOR, L_COLOR, PIVOT_COLOR } from './colors';
-import { FlatPanel, PANEL_SIDE, type XY } from './flatPanel';
+import { FlatPanel, PANEL_SIDE, type XY } from '../../ui/flatPanel';
 import type { BodySim } from './sim/bodySim';
 
 const HEIGHT = 230;

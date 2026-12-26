@@ -548,6 +548,92 @@ select.quality {
   padding: 4px 0;
 }
 
+/* ---------- counters ---------- */
+.counters {
+  display: grid;
+  grid-template-columns: auto repeat(var(--columns), 1fr);
+  gap: 4px;
+  align-items: center;
+  padding: 4px 0 6px;
+  user-select: none;
+}
+
+.counters .cgroup,
+.counters .ccol {
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.counters .ccol {
+  font-size: 14px;
+  line-height: 14px;
+}
+
+.counters .crow {
+  padding-right: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.ccell {
+  position: relative;
+  height: 28px;
+}
+
+.ccell .cfield {
+  width: 100%;
+  height: 100%;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--faint);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.ccell .cfield:hover:not(:disabled),
+.ccell .cfield:focus-visible {
+  color: var(--text);
+  border-color: var(--col);
+}
+
+.ccell .cfield:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ccell.on .cfield {
+  color: #fff;
+  border-color: var(--col);
+  background: color-mix(in srgb, var(--col) 26%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--col) 35%, transparent);
+}
+
+.ccell .cminus {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 100%;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--col);
+}
+
+.ccell.on .cminus {
+  display: block;
+}
+
+.ccell .cminus:hover {
+  color: #fff;
+  background: color-mix(in srgb, var(--col) 45%, transparent);
+}
+
 /* ---------- slider ---------- */
 .slider {
   padding: 6px 0 4px;
@@ -1329,6 +1415,27 @@ kbd {
   background: rgba(3, 5, 9, 0.72);
   padding: 1px 6px;
   border-radius: 3px;
+}
+
+/* the name of the particle one has built (Strings) */
+.scene-label.particle {
+  padding: 3px 10px 4px;
+  text-align: center;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.scene-label.particle b {
+  display: block;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+
+.scene-label.particle.off b {
+  color: var(--warn);
 }
 
 /* ---------- spacetime diagram (Relativity), flat views (Tensors) ---------- */

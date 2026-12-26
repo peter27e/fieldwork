@@ -74,10 +74,26 @@ export interface ActionSpec {
   run(): void;
 }
 
+/** A table of counters: a press adds one, the small minus takes one away. */
+export interface CounterSpec {
+  id: string;
+  label: string;
+  rows: string[];
+  /** Neighbours with the same `group` share a heading. */
+  columns: { label: string; group: string; color: string }[];
+  /** What a field stands for, for its tooltip and for screen readers. */
+  describe(row: number, column: number): string;
+  /** Null: this field cannot be used now. */
+  get(row: number, column: number): number | null;
+  /** False if nothing has changed. */
+  add(row: number, column: number, by: 1 | -1): boolean;
+}
+
 export interface ParamGroup {
   id: string;
   title: string;
   params: ParamSpec[];
+  counters?: CounterSpec[];
   matrices?: MatrixSpec[];
   actions?: ActionSpec[];
   toggles?: ToggleSpec[];
@@ -197,7 +213,8 @@ export type GuideAction =
   | 'axes'
   | 'build'
   | 'poke'
-  | 'walk';
+  | 'walk'
+  | 'open';
 
 export interface GuideStep {
   id: string;

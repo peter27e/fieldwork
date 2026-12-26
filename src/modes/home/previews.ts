@@ -22,6 +22,7 @@ import { FatLines } from '../../render/lines';
 import { starTexture } from '../strings/ball';
 import { SPEED_FROM } from '../strings/colors';
 import { FLASH, glowOf } from '../strings/motionView';
+import { woven } from '../strings/sheetTable';
 import { MOTION_PRESETS, strandOf } from '../strings/sim/motionModel';
 import { Worldsheet } from '../strings/worldsheet';
 
@@ -529,7 +530,7 @@ class StringsPreview implements Preview {
     }
     this.thread.set(pos, col);
     this.shine.set(pos, col);
-    this.veil.sync([{ strand, now: this.time, from: -Infinity, to: Infinity }], 0.15 * L, 0, 0, this.camera.position);
+    this.veil.sync([{ string: woven(strand), now: this.time, from: -Infinity, to: Infinity }], 0.15 * L, 0, 0, this.camera.position);
     const [at, light]: [number[], number[]] = [[], []];
     for (const x of cusps(strand).flashes) {
       const e = nextAt(strand, x, this.time - periodOf(strand) / 2);

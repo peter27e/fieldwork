@@ -7,6 +7,7 @@ import { h, clear } from './dom';
 import { fmt, superscript } from '../physics/core/format';
 import { ICONS } from './icons';
 import { createSlider, type SliderHandle } from './slider';
+import { createCounters } from './counters';
 import { createMatrixInput } from './matrixInput';
 import { renderRichText, renderTex } from './tex';
 import { effect } from './signals';
@@ -109,7 +110,7 @@ export class ModeUI {
   private guideBtn!: HTMLButtonElement;
   private formulaBtn!: HTMLButtonElement;
   private probeBtn!: HTMLButtonElement;
-  private diagRows = new Map<string, { row: HTMLElement; v: HTMLElement; drift: HTMLElement; bar: HTMLElement }>();
+  private diagRows = new Map<string, { row: HTMLElement; k: HTMLElement; v: HTMLElement; drift: HTMLElement; bar: HTMLElement }>();
   private universeEl: HTMLElement | null = null;
   private whatIfParams: ParamSpec[] = [];
   private challengeProgressEl: HTMLElement | null = null;
@@ -492,6 +493,11 @@ export class ModeUI {
       paint();
       this.refreshers.push(paint);
       el.append(box);
+    }
+    for (const c of g.counters ?? []) {
+      const s = createCounters(c, (label) => this.host.commit(label));
+      this.sliders.push(s);
+      el.append(s.el);
     }
     for (const m of g.matrices ?? []) {
       const s = createMatrixInput(m, (label) => {
@@ -895,13 +901,14 @@ export class ModeUI {
       clear(this.diagBody);
       this.diagRows.clear();
       for (const d of ds) {
+        const k = h('span.k');
         const v = h('span.v');
         const bar = h('i');
         const driftText = h('span');
         const drift = h('div.drift', {}, driftText, h('span.bar', {}, bar));
-        const row = h('div.diag-row', { title: d.detail ?? '' }, h('span.k', {}, d.label), v, drift);
+        const row = h('div.diag-row', { title: d.detail ?? '' }, k, v, drift);
         this.diagBody.append(row);
-        this.diagRows.set(d.id, { row, v, drift: driftText, bar });
+        this.diagRows.set(d.id, { row, k, v, drift: driftText, bar });
       }
     }
     for (const d of ds) this.paintDiag(d);
@@ -910,6 +917,7 @@ export class ModeUI {
   private paintDiag(d: Diagnostic): void {
     const r = this.diagRows.get(d.id);
     if (!r) return;
+    if (r.k.textContent !== d.label) r.k.textContent = d.label;
     r.v.textContent = d.value;
     r.row.title = d.detail ?? '';
     const hasDrift = d.drift !== undefined && d.limit !== undefined;

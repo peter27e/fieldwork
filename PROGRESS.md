@@ -219,6 +219,17 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   quantum state has no such definite shape.
 - The tests were tested with 54 mistakes made on purpose. Two got through at first (both gaps in the tests, closed); one is left that changes nothing.
 
+### 2026-12-26, vibrations as particles, on screen
+- Scene "Vibrations": you add quanta one by one on a pad (overtone 1 to 4, turning one way, the other way, or swinging in a hidden direction, on the wave to the left and the one to the right). The string takes the shape that belongs to the state, with
+  its past below it as a column of light, and a star moves on a ladder of masses: a rung for every level with its number of states, a dot for every spin. A press on a dot builds a state that belongs there.
+- `[U]` changes the height from time to the hidden direction, `[O]` opens or closes the string, `[X]` takes all vibrations away. Colour says how far out the string is in the hidden direction; the pointer reads the number.
+- A slider for the dimensions (4 to 30): away from 26 the lowest vibration has a mass, but only as many directions as something without mass. The rung turns red and the name says "Does not fit".
+- Challenge: build the graviton, starting from an open string in 10 dimensions. The ladder does not build it for you there.
+- The veil and the glowing thread of the moving string draw this string too: the veil now takes any string that is two waves with a table (`Woven`). New in the shared interface: a table of counters (`src/ui/counters.ts`); the flat view beside a scene
+  moved from Tensors to `src/ui/flatPanel.ts`.
+- **The names of the live checks were written only once**, so "Levels left and right" stayed when the string was opened and had only one. They follow the state now, in every mode.
+- 23 unit tests of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests of its own, plus layout, guide and screenshots. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.2 to 2.9 ms.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -332,10 +343,11 @@ Decisions taken while you were away that you should check.
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
 - `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
   `spectrum` (masses, numbers of states), `swing` (the classical motion of a state), `circle` (wound strings, T-duality), `quintic` (slice of the Calabi–Yau space). Contract: `docs/contracts/milestone6-physics.md`.
-- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it), `worldsheet.ts` + `sheetTable.ts` (the veil, computed on the GPU from a table of both waves),
-  `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`, `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
+- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it); the scene `vibration*` with `ladderPanel.ts` (masses and spins); shared by both: `worldsheet.ts` +
+  `sheetTable.ts` (the veil, computed on the GPU from a table of both waves), `thread.ts` (the glowing string); `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`,
+  `vibrationModel`, `vibrationSim`, `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
-  `flatPanel.ts` (the flat view beside the scene), `learn/`; sims in `sim/`. Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
+  `learn/`; sims in `sim/`. Shared with Strings: `src/ui/flatPanel.ts` (the flat view beside the scene). Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).
@@ -408,6 +420,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, the physics of the other two scenes too. Still to do: vibrations as particles, hidden dimensions, the veil on the GPU against the CPU, intro,
-   the other three challenges, the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations as particles are done. Still to do: hidden dimensions (physics done), the veil on the GPU against the CPU, intro,
+   the last two challenges, the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

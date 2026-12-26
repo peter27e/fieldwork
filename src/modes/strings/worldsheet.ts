@@ -9,10 +9,9 @@ import * as THREE from 'three/webgpu';
 import { Vec4Buffer } from '../../gpu/gpgpu';
 import { readOnly } from '../../gpu/waveSolver';
 import { addScaled, type Vec3 } from '../../physics/core/vec3';
-import type { Strand } from '../../physics/strings/strand';
 import { setDotCount } from '../../render/dots';
 import { LEFT_COLOR, RIGHT_COLOR, VEIL_COLOR } from './colors';
-import { SHEET, sheetTable } from './sheetTable';
+import { SHEET, type Woven } from './sheetTable';
 
 // TSL's node types do not follow arithmetic
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,7 +28,7 @@ const GAIN = 0.13;
 
 /** A string in the trail: its own time now, and from when to when it was there on its own clock (±Infinity: always). */
 export interface Swept {
-  strand: Strand;
+  string: Woven;
   now: number;
   from: number;
   to: number;
@@ -43,7 +42,7 @@ export class Worldsheet {
   /** Per string: place and time now; from, to, first cell, table; drift and period; weight. */
   private readonly state = new Vec4Buffer(SLOTS * 4);
   private readonly rows = new Float32Array(SLOTS * 16);
-  private slots: (Strand | null)[] = new Array<Strand | null>(SLOTS).fill(null);
+  private slots: (object | null)[] = new Array<object | null>(SLOTS).fill(null);
   private readonly u = { eye: uniform(new THREE.Vector3()), reach: uniform(1), up: uniform(0), lift: uniform(0) };
 
   constructor() {
@@ -139,27 +138,25 @@ export class Worldsheet {
     u.reach.value = reach;
     u.up.value = up;
     u.lift.value = lift;
-    for (let i = 0; i < SLOTS; i++) if (this.slots[i] && !shown.some((s) => s.strand === this.slots[i])) this.slots[i] = null;
+    for (let i = 0; i < SLOTS; i++) if (this.slots[i] && !shown.some((s) => s.string.key === this.slots[i])) this.slots[i] = null;
     let deep = 1;
     shown.forEach((s, i) => {
-      const { strand } = s;
-      let slot = this.slots.indexOf(strand);
+      const { key, open, period: P, mean, at: start } = s.string;
+      let slot = this.slots.indexOf(key);
       if (slot < 0) {
         slot = this.slots.indexOf(null);
-        this.slots[slot] = strand;
-        this.tables.upload(sheetTable(strand), slot * 4 * SHEET);
+        this.slots[slot] = key;
+        this.tables.upload(s.string.table(), slot * 4 * SHEET);
       }
       // float32 knows places only near the start of a clock: whole periods of the waves are taken out here
-      const P = strand.left.period;
-      const mean = strand.left.mean;
       const whole = Math.floor(s.now / P) * P;
-      const at = addScaled(strand.at, mean, whole) as Vec3;
+      const at = addScaled(start, mean, whole) as Vec3;
       const now = s.now - whole;
       const h = P / SHEET;
       const first = Math.floor((2 * (now - Math.min(reach, P / 2))) / h) - 2;
       deep = Math.max(deep, Math.min(DEEP, Math.ceil((2 * Math.min(reach, P / 2)) / h) + 5));
       const held = (x: number): number => Math.min(1e6, Math.max(-1e6, x));
-      rows.set([...at, now, held(s.from - whole), held(s.to - whole), first, slot, ...mean, P, strand.open ? 0.5 : 1, 0, 0, 0], 16 * i);
+      rows.set([...at, now, held(s.from - whole), held(s.to - whole), first, slot, ...mean, P, open ? 0.5 : 1, 0, 0, 0], 16 * i);
     });
     this.state.upload(rows);
     this.geometry.setDrawRange(0, 6 * deep);

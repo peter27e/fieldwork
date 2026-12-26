@@ -2,7 +2,7 @@
 import { fmt } from '../../physics/core/format';
 import { traction } from '../../physics/tensors/stress';
 import { AXIS_COLORS, EDGE_COLOR, MAIN_COLOR, OBJECT_COLOR } from './colors';
-import { FlatPanel, PANEL_SIDE, type XY } from './flatPanel';
+import { FlatPanel, PANEL_SIDE, type XY } from '../../ui/flatPanel';
 import { AXIS_NAMES } from './axesHandle';
 import { axisOf, rotated } from './sim/common';
 import type { StressSim } from './sim/stressSim';

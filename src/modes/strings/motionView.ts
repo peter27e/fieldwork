@@ -16,7 +16,8 @@ import { Ball, starTexture, type BallMarks } from './ball';
 import { CUSP_COLOR, PUSH_COLOR, SPEED_FROM } from './colors';
 import { DT, type Life } from './sim/film';
 import type { MotionSim } from './sim/motionSim';
-import { outlineOf } from './sheetTable';
+import { outlineOf, woven } from './sheetTable';
+import { Thread } from './thread';
 import { Worldsheet } from './worldsheet';
 
 export interface MotionDisplay {
@@ -54,9 +55,7 @@ export class MotionView {
   private readonly star = starTexture();
   private readonly labels: LabelLayer;
   private readonly sheet = new Worldsheet();
-  /** The string: a thin core in the colour of its speed, and its light. */
-  private readonly thread = new FatLines({ width: 1.5, deep: true });
-  private readonly shine = new FatLines({ width: 15, deep: true, glow: true, opacity: 0.55 });
+  private readonly thread = new Thread(3);
   private readonly stretch = new FatLines({ width: 26, deep: true, glow: true });
   private readonly axis = new FatLines({ width: 1, opacity: 0.6 });
   private readonly flashes = new Dots({ size: 5.2, attenuate: true, vertexColors: true, additive: true, map: this.star });
@@ -78,11 +77,9 @@ export class MotionView {
     this.sheet.object.renderOrder = 1;
     this.axis.object.renderOrder = 2;
     this.stretch.object.renderOrder = 3;
-    this.shine.object.renderOrder = 3;
-    this.thread.object.renderOrder = 4;
     this.flashes.object.renderOrder = 6;
     this.spot.object.renderOrder = 7;
-    this.root.add(new THREE.HemisphereLight('#ffffff', '#506080', 1.6), this.sheet.object, this.axis.object, this.stretch.object, this.shine.object, this.thread.object, this.flashes.object, this.spot.object, this.momentum.object, this.push.object);
+    this.root.add(new THREE.HemisphereLight('#ffffff', '#506080', 1.6), this.sheet.object, this.axis.object, this.stretch.object, ...this.thread.objects, this.flashes.object, this.spot.object, this.momentum.object, this.push.object);
   }
 
   // ------------------------------------------------------------------ what follows the sim
@@ -106,15 +103,14 @@ export class MotionView {
       this.cusps(sim, life, part, d.trail ? reach : 0, drawn, flash, stars);
     }
     const from = this.root.localToWorld(new THREE.Vector3(...drawn(sim.centre(part)))).distanceTo(camera.position);
-    this.thread.set(pos, col);
-    this.shine.set(pos, col);
-    for (const x of [this.thread, this.shine, this.stretch]) x.setDepth(from);
+    this.thread.set(pos, col, from);
+    this.stretch.setDepth(from);
     this.flashes.set(flash.flatMap((f) => f.at), flash.flatMap((f) => [f.light, f.light, f.light]));
 
     const eye = this.root.worldToLocal(camera.position.clone());
     const window = sim.film.between(Math.floor(now - reach / DT), Math.ceil(now)).map((l) => {
       const at = sim.film.own(l, sim.stepIndex, part);
-      return { strand: l.strand, now: at, from: at + (l.from - now) * DT, to: at + (l.to - now) * DT };
+      return { string: woven(l.strand), now: at, from: at + (l.from - now) * DT, to: at + (l.to - now) * DT };
     });
     this.sheet.sync(d.trail ? window : [], reach, this.lift, height, eye);
 
@@ -295,6 +291,6 @@ export class MotionView {
     this.ball.dispose();
     this.sheet.dispose();
     this.star.dispose();
-    for (const x of [this.thread, this.shine, this.stretch, this.axis, this.flashes, this.spot, this.momentum, this.push]) x.dispose();
+    for (const x of [this.thread, this.stretch, this.axis, this.flashes, this.spot, this.momentum, this.push]) x.dispose();
   }
 }

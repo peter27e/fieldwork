@@ -1,5 +1,5 @@
 /** The second, flat view beside a scene: a canvas with a title and a line of numbers below it. */
-import { h } from '../../ui/dom';
+import { h } from './dom';
 
 export const PANEL_SIDE = 296;
 export type XY = [number, number];
@@ -7,7 +7,7 @@ export type XY = [number, number];
 export class FlatPanel {
   readonly root: HTMLElement;
   readonly g: CanvasRenderingContext2D;
-  private readonly canvas: HTMLCanvasElement;
+  protected readonly canvas: HTMLCanvasElement;
   private readonly read = h('div.st-read.mono');
 
   constructor(overlay: HTMLElement, title: string, readonly height: number) {
