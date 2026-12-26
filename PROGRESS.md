@@ -23,7 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 6 (Strings) comes next and has not begun**: it starts with a design that the user approves. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+**Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
+with the moving string comes first and stops for a look test by the user; the other two scenes follow after it. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -168,6 +169,11 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Searched for more of the kind: all 74 presets of the eleven scenes in Safari's engine under a watchdog, at ×1, with random mouse and keys, at ×16; 290 000 random bodies, thrusts and rays in the other loops of Relativity. Nothing
   else hangs.
 - Test pass: physics and unit 1384/1384, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
+
+### 2026-12-26, milestone 6 (Strings) begins
+- The user approved the plan, with three decisions: a string can be knocked; cutting it comes later, but the basis allows for it and for anything else that acts on a string; the intro is a zoom.
+  Their wish for the look of the game, cool and spacey, is in `VISION.md`.
+- Written: design and physics contract. A string is two curves of unit vectors (directions of movement) on a sphere, made of great-circle arcs: exact at any time, and it can hold corners, drift, knocks and later cuts.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -344,5 +350,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): write a design and let the user approve it. Do not start before the user says so.
+1. Milestone 6 (Strings, the last mode of the brief): solvers and scene of the moving string, in the spacey look; then **stop and show it to the user** (look test, their decision). After that: vibrations as particles,
+   hidden dimensions, intro, challenges, Learn chapter, review, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

@@ -15,6 +15,9 @@ effect, that game's simulation engine.
   obstacles and the player's tools, not decoration.
 - Phenomena may be exaggerated so that they can be seen, felt and played with at human scale.
 
+The look should be cool and spacey, so that the game is unique and entertaining (user, 2026-12-26). Strings gets that look
+first; the finished modes follow in the polish milestone. Its details stay open.
+
 Story, goals, progression, world structure and art direction are undecided. They will be discussed
 once the environments and the behaviour of objects are simulated correctly. Until then, don't
 design or build any of them, and don't guess at them in the code.

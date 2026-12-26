@@ -1,0 +1,146 @@
+# Contract: physics of Strings (milestone 6)
+
+Pure TypeScript, float64, in `src/physics/strings/`. `Vec3` from `src/physics/core/vec3.ts`. Functions do not change their arguments unless stated. c = 1; the tension is T₀ = 1, so a length along the string
+(measured by its energy) is an energy.
+
+## Waves (`wave.ts`)
+What runs along a string in one direction is a periodic function of one length u whose values are unit vectors: directions of movement. It is a chain of arcs. It may jump between two arcs: a corner of the string.
+```ts
+/** A turn from one unit vector to another on the great circle between them (less than half a turn), at constant speed, over the length `length` of u. */
+export interface Arc { from: Vec3; to: Vec3; length: number }
+export class Wave {
+  /** RangeError without arcs, for a length that is not positive, for vectors that are not of length 1 (to 1e-9), and for opposite ends. */
+  constructor(arcs: readonly Arc[]);
+  readonly count: number;
+  readonly period: number;
+  arc(i: number): Arc;
+  /** u where arc i begins; start(count) = period. */
+  start(i: number): number;
+  /** At any real u. At a jump: the value after it. */
+  value(u: number, out?: Vec3): Vec3;
+  /** ∫₀ᵘ value, a closed formula. */
+  integral(u: number, out?: Vec3): Vec3;
+  /** Mean of the value over a period; |mean| ≤ 1. */
+  readonly mean: Vec3;
+  /** Mean over a period of integral(u) − u·mean. */
+  readonly middle: Vec3;
+  /** ∫ integral × value over the period from 0. */
+  readonly area: Vec3;
+  /** Where the value jumps by more than `angle` (radians, default 0.02). */
+  corners(angle?: number): number[];
+}
+/** The arcs from u0 to u1 > u0 (any reals), the outer ones cut. */
+export function slice(w: Wave, u0: number, u1: number): Arc[];
+/** w(−u). */
+export function mirrored(w: Wave): Wave;
+/** Closed chain of great circles through the points, the same angle per length everywhere. RangeError if they do not make a curve. */
+export function waveThrough(points: readonly Vec3[], period: number): Wave;
+/** The one arc with a given integral and length whose ends differ in the direction of `along`: the integral is met to rounding. |integral| ≤ length. */
+export function arcWith(integral: Vec3, length: number, along: Vec3): Arc;
+/** The wave seen from a frame that moves with velocity v, |v| < 1. (1, value)·du is a light-like four-vector, so du′ = γ·(1 − v·value)·du. Integral and period transform to rounding; the values in
+ *  between are arcs again and off by less than 1e-4. */
+export function boosted(w: Wave, v: Vec3): Wave;
+/** The wave seen from the frame in which its mean is zero, stretched to the same period. RangeError if it is a single direction. */
+export function balanced(w: Wave): Wave;
+```
+
+## One string (`strand.ts`)
+Called `Strand` because `String` is taken. With the waves l (to smaller σ) and r (to larger σ), and L(v) = ∫₀ᵛ l, R(u) = ∫₀ᵘ r:
+X(t, σ) = at + ½·[L(σ + t) − R(σ − t)], Ẋ = ½·[l(σ + t) + r(σ − t)], X′ = ½·[l(σ + t) − r(σ − t)].
+In the brief's notation l = b′ and r = −a′ (closed), l(u) = F′(u) and r(u) = F′(−u) (open). Then Ẋ·X′ = ¼·(|l|² − |r|²) = 0 and Ẋ² + X′² = ½·(|l|² + |r|²) = 1.
+```ts
+export interface Strand {
+  readonly open: boolean;
+  /** Period: the length of a closed string, twice the length of an open one. */
+  readonly left: Wave; readonly right: Wave;
+  /** X(0, 0). */
+  readonly at: Vec3;
+}
+/** RangeError unless both waves have the same period and the same mean (to 1e-9): otherwise the string would not close. */
+export function closedStrand(left: Wave, right: Wave, at?: Vec3): Strand;
+/** Free ends: r(u) = l(−u). */
+export function openStrand(left: Wave, at?: Vec3): Strand;
+/** Length and energy. σ runs from 0 to it. */
+export function lengthOf(s: Strand): number;
+/** Velocity of the whole string: the mean of either wave. Momentum = drift · length. */
+export function driftOf(s: Strand): Vec3;
+/** After this time the string has the same shape again: half its length (closed), its length (open). */
+export function periodOf(s: Strand): number;
+export function position(s: Strand, t: number, sigma: number, out?: Vec3): Vec3;
+export function velocity(s: Strand, t: number, sigma: number, out?: Vec3): Vec3;
+/** X′. */
+export function tangent(s: Strand, t: number, sigma: number, out?: Vec3): Vec3;
+/** Centre of energy. */
+export function centre(s: Strand, t: number): Vec3;
+/** ∫ X × Ẋ dσ about the origin. The same at every time. */
+export function angularMomentum(s: Strand): Vec3;
+/** Momentum and angular momentum summed along the string as it is at time t: what the scene compares with the formulas. */
+export function measured(s: Strand, t: number): { momentum: Vec3; angular: Vec3 };
+
+export interface Cusp { /** in [0, periodOf) */ t: number; /** in [0, L) */ sigma: number; at: Vec3; /** direction in which it moves at c */ dir: Vec3 }
+/** Points that reach c for a moment: crossings of the two curves on the sphere. `lasting`: the curves run along each other for a stretch (a flat string), so that points move at c for longer; those are not
+ *  listed. The ends of an open string always move at c and are not listed either. */
+export function cusps(s: Strand): { flashes: Cusp[]; lasting: boolean };
+/** Shift of a cusp to the first time it happens at or after t. */
+export function nextAt(s: Strand, c: Cusp, t: number): Cusp;
+
+/** The spot closest to a point. */
+export function nearest(s: Strand, t: number, p: Vec3): { sigma: number; distance: number };
+/** The spot closest to a ray (`dir` a unit vector); `along`: how far along the ray. */
+export function nearestToRay(s: Strand, t: number, origin: Vec3, dir: Vec3): { sigma: number; distance: number; along: number };
+```
+
+## Knock (`knock.ts`)
+A blow so short that nothing moves meanwhile adds momentum j(σ) per length. Along itself a string cannot be pushed, so only j⊥ = j − (j·X′)·X′/X′² counts. With ε = |l + j⊥| = |r + j⊥| = √(1 + 2·Ẋ·j⊥ + j⊥²),
+the new string has l* = (l + j⊥)/ε and r* = (r + j⊥)/ε, and what was the length dσ is now ε·dσ. The shape at that moment stays, both constraints hold again, energy and momentum grow by what the blow gave.
+```ts
+export interface Blow { /** middle */ sigma: number; /** momentum offered, all parts together */ impulse: Vec3; /** half the stretch that is hit */ width: number }
+/** The string after a blow at time t. Its own time begins at the blow: position(after, 0, …) lies on position(s, t, …). j falls off smoothly from the middle and is 0 beyond `width`; there the waves stay as they are to
+ *  rounding. `taken`: the momentum the string has really taken in. null if the string would get more than `MOST_ARCS` arcs. */
+export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken: Vec3 } | null;
+```
+Closure, the places of the string at the moment of the blow and the balance of momentum hold to rounding, because every new arc is made to have the right integral (`arcWith`).
+
+## Spectrum (`spectrum.ts`)
+α′·M², bosonic, D dimensions of spacetime, critical for D = 26.
+```ts
+/** N − (D − 2)/24. */
+export function openMass2(N: number, D?: number): number;
+/** 2·(N + Ñ) − (D − 2)/6, for N = Ñ. */
+export function closedMass2(N: number, Nt: number, D?: number): number;
+/** Number of states with level N when the string can swing in d directions: the coefficient of q^N in ∏ₙ (1 − qⁿ)^(−d). */
+export function statesAt(N: number, d: number): number;
+```
+
+## A circle as extra dimension (`circle.ts`)
+ρ := R/√α′.
+```ts
+/** n: momentum, w: winding, N and Ñ: levels. */
+export interface Wound { n: number; w: number; N: number; Nt: number }
+/** N − Ñ = n·w (the sign is a convention). */
+export function allowed(s: Wound): boolean;
+/** α′·M² = (n/ρ)² + (w·ρ)² + 2·(N + Ñ − 2). */
+export function woundMass2(s: Wound, rho: number): number;
+/** The state with n and w exchanged: the same mass at the radius 1/ρ. */
+export function dual(s: Wound): Wound;
+/** All masses α′·M² ≤ most at ρ, the smallest first, with their allowed states (|n|, |w| ≤ 6). */
+export function woundSpectrum(rho: number, most: number): { mass2: number; states: Wound[] }[];
+```
+
+## Slice of the quintic (`quintic.ts`)
+```ts
+/** Point [Re z₁, Im z₁, Re z₂, Im z₂] of z₁⁵ + z₂⁵ = 1: z₁ = e^(2πik₁/5)·(cosh ζ)^(2/5), z₂ = e^(2πik₂/5)·(−i·sinh ζ)^(2/5), ζ = x + iy, |x| ≤ 1, 0 ≤ y ≤ π/2, k₁, k₂ ∈ {0, …, 4}. */
+export function quinticPoint(x: number, y: number, k1: number, k2: number): [number, number, number, number];
+/** [Re z₁, Re z₂, cos α·Im z₁ + sin α·Im z₂]. */
+export function shadow(z: readonly [number, number, number, number], alpha: number): Vec3;
+```
+
+## For the tests
+- Two uniform great circles, once round, normals at the angle ψ: `stringPosition` of `src/physics/previews/stringLoop.ts` is the same string (exact formula).
+- Rotating rod, open: F′ once round a great circle in the period 2L. Length of the rod 2L/π, J = L²/(2π) = α′E² with α′ = 1/(2π·T₀). Closed, the same rod folded double (r(u) = l(−u) once round in the period L): J = L²/(4π) = α′E²/2.
+- Ring at rest (r(u) = −l(u)), radius L/(2π): it shrinks as (L/2π)·|cos(2πt/L)| and is a point after L/4.
+- Square at rest with the side s = L/4: corners split and run at c; at t = s/2 it is a square turned by 45°, at t = s a point. (Each side moves inwards only where a corner has passed.)
+- Knock of a string at rest: energy after it √(1 + j²) per length, so ΔE = ∫(√(1 + j⊥²) − 1)dσ. A blow along a straight stretch changes nothing.
+- Boost of a loop at rest by v: energy γ·L, momentum −γ·v·L. The world surface is the same: a point X(t, σ), transformed, lies on the string of the other frame.
+- States for d = 24: 1, 24, 324, 3200, 25650, 176256, 1073720. d = 1: the partitions 1, 1, 2, 3, 5, 7, 11.
+- Graviton N = Ñ = 1: M² = 0; tachyon −4/α′ (closed), −1/α′ (open). At ρ = 1 the state n = w = 1, N = 1, Ñ = 0 has no mass.
