@@ -8,7 +8,7 @@ export const VIBRATION_GUIDE: GuideStep[] = [
   { id: 'build', on: ['build'], title: 'Add a vibration', text: 'Press a field of the pad on the right: one quantum more. The small minus takes one away. Left and right wave have to reach the same level, or it is no particle.' },
   { id: 'ladder', on: ['object'], title: 'Climb the ladder', text: 'The star shows how heavy your state is and how it spins. Press any dot of the ladder, and the program builds a state that belongs there.' },
   { id: 'open', on: ['open'], title: 'Cut it open', text: '[O] turns a closed string into an open one and back. Open strings hold photons, closed ones gravitons.' },
-  { id: 'dimensions', on: ['slider', 'number'], title: 'Take away dimensions', text: 'Move the slider from 26 to 10 and watch the green line: the lowest vibration is no longer without mass, and the theory contradicts itself.' },
+  { id: 'dimensions', on: ['slider', 'number'], title: 'Take away dimensions', text: 'Move the slider from 26 to 10 and watch the dashed line of no mass: the lowest vibration is no longer without mass, and the theory contradicts itself.' },
   { id: 'up', on: ['view'], title: 'Look into the hidden direction', text: '[U] shows it as the height, instead of time. In this direction a string can swing without anyone seeing it move.' },
 ];
 

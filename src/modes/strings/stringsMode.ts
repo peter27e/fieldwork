@@ -1,5 +1,7 @@
 import { MultiSceneMode } from '../multiScene';
+import { CircleScene } from './circleScene';
 import { MotionScene } from './motionScene';
+import { CIRCLE_PRESETS } from './sim/circleModel';
 import { MOTION_PRESETS } from './sim/motionModel';
 import { VIBRATION_PRESETS } from './sim/vibrationModel';
 import { VibrationScene } from './vibrationScene';
@@ -11,6 +13,7 @@ export class StringsMode extends MultiSceneMode {
     super('strings', 'Strings', [
       { id: 'motion', title: 'Moving string', presets: Object.keys(MOTION_PRESETS), open: (h) => new MotionScene(h) },
       { id: 'vibrations', title: 'Vibrations', presets: Object.keys(VIBRATION_PRESETS), open: (h) => new VibrationScene(h) },
+      { id: 'circle', title: 'Hidden circle', presets: Object.keys(CIRCLE_PRESETS), open: (h) => new CircleScene(h) },
     ]);
   }
 }

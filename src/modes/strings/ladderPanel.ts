@@ -1,7 +1,7 @@
 /** The ladder of masses: a rung for every level, on it a dot for every spin there is, and a star for the state one has built. A press on a dot builds a state that belongs there. */
 import { fmt } from '../../physics/core/format';
 import { FlatPanel, PANEL_SIDE, type XY } from '../../ui/flatPanel';
-import { LEFT_COLOR, RIGHT_COLOR, SPIN_COLOR, STATE_COLOR } from './colors';
+import { LEFT_COLOR, MASSLESS_COLOR, RIGHT_COLOR, SPIN_COLOR, STATE_COLOR } from './colors';
 import { CRITICAL } from './sim/vibrationModel';
 import type { Rung, VibrationSim } from './sim/vibrationSim';
 
@@ -9,7 +9,6 @@ const HEIGHT = 238;
 const MIDDLE = 142;
 const DIM = '#8c96a3';
 const FAINT = '#5f6a78';
-const ZERO = '#8dffb0';
 const WARN = '#ff8a7a';
 
 /** 24, 104 976, 1.15·10¹² */
@@ -111,8 +110,8 @@ export class LadderPanel extends FlatPanel {
     }
     // where a particle has no mass: on a rung only in 26 dimensions
     const zero = row((dimensions - 2) / 24);
-    this.line([[from, zero], [to, zero]], ZERO, 1, 0.75, [2, 4]);
-    this.text('no mass', [from + 2, zero + (dimensions > CRITICAL ? -5 : 11)], ZERO);
+    this.line([[from, zero], [to, zero]], MASSLESS_COLOR, 1, 0.75, [2, 4]);
+    this.text('no mass', [from + 2, zero + (dimensions > CRITICAL ? -5 : 11)], MASSLESS_COLOR);
     if (this.hover) {
       g.strokeStyle = SPIN_COLOR;
       g.lineWidth = 1.2;

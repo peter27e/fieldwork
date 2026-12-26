@@ -1,4 +1,5 @@
 import { test, type Page } from '@playwright/test';
+import { CIRCLE_CHALLENGE_ORDER, CIRCLE_PRESET_ORDER } from '../../src/modes/strings/sim/circleModel';
 import { MOTION_CHALLENGE_ORDER, MOTION_PRESET_ORDER } from '../../src/modes/strings/sim/motionModel';
 import { VIBRATION_CHALLENGE_ORDER, VIBRATION_PRESET_ORDER } from '../../src/modes/strings/sim/vibrationModel';
 import { fw, open, stepBy, waitState, type FW } from './helpers';
@@ -70,6 +71,36 @@ test('screenshots of Strings: vibrations', async ({ page }) => {
     await shot(`challenge-${id}`);
   }
   await call(page, 'preset', 'clover');
+  await fw(page, (f) => f.ui.info(true));
+  await shot('info');
+  await fw(page, (f) => f.ui.info(false));
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await shot('small');
+});
+
+test('screenshots of Strings: hidden circle', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, '#/strings/circle');
+  await waitState(page, 'mode');
+  await fw(page, (f) => f.quality('high'));
+  await fw(page, (f) => (f.clock.paused.value = true));
+  await page.mouse.move(10, 890);
+  const shot = async (name: string): Promise<void> => {
+    await settle(page);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `shots/s-circle-${name}.png` });
+  };
+  for (const id of CIRCLE_PRESET_ORDER) {
+    await call(page, 'preset', id);
+    await stepBy(page, 300);
+    await shot(id);
+  }
+  await page.getByRole('button', { name: 'Challenges' }).click();
+  for (const id of CIRCLE_CHALLENGE_ORDER) {
+    await call(page, 'challenge', id);
+    await shot(`challenge-${id}`);
+  }
+  await call(page, 'preset', 'spiral');
   await fw(page, (f) => f.ui.info(true));
   await shot('info');
   await fw(page, (f) => f.ui.info(false));

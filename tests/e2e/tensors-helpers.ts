@@ -11,9 +11,9 @@ import { fw, open, waitState, watchConsole, type FW } from './helpers';
  */
 export type Scene = 'stress' | 'body' | 'surface';
 export const SCENES: readonly Scene[] = ['stress', 'body', 'surface'];
-export type StringScene = 'motion' | 'vibrations';
+export type StringScene = 'motion' | 'vibrations' | 'circle';
 /** Share of the width by which the middle of the picture stands to the right of the window's (`aside` in the scenes). */
-const ASIDE: Record<string, number> = { stress: 0.07, body: 0.07, surface: 0.04, motion: 0.07, vibrations: 0.07 };
+const ASIDE: Record<string, number> = { stress: 0.07, body: 0.07, surface: 0.04, motion: 0.07, vibrations: 0.07, circle: 0.05 };
 export const TAB: Record<Scene, string> = { stress: 'Stress', body: 'Inertia', surface: 'Curved surface' };
 type Win = { __fieldwork: FW & { scene(): string | null } };
 

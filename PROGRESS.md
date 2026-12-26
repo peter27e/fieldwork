@@ -229,6 +229,14 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   moved from Tensors to `src/ui/flatPanel.ts`.
 - **The names of the live checks were written only once**, so "Levels left and right" stayed when the string was opened and had only one. They follow the state now, in every mode.
 - 23 unit tests of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests of its own, plus layout, guide and screenshots. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.2 to 2.9 ms.
+### 2026-12-27, the hidden circle, on screen
+- Scene "Hidden circle": a direction of space rolled up, next to its partner with the radius α′/R. Two tubes of glass, both to the same scale, a string on each, and between them the ladder of all masses there are with this circle. Both strings always
+  float at the same height, which is their mass, while momentum round the circle (green) and winding (purple) change places. In each tube stands a column of light with the parts of the mass.
+- Drag a tube wider or narrower, press a rung to take a state with its mass (again for the next one), `[T]` changes sides. In the flat view: every mass at every radius, a picture that is its own mirror image. It stays at R = √α′ when you come near.
+- A change of a slider never makes the string jump: it goes on from where it is, and time runs back exactly.
+- Two challenges: the radius at which the circle is its own partner, and a string that is wound, vibrates and still has no mass (it exists only at that radius).
+- 21 unit tests of the simulation, written first (77 mistakes made on purpose, 76 noticed, the last one changes nothing: that mass is never negative), 10 browser tests of its own, plus layout, guide, screenshots and a leak test for each scene of Strings.
+  Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.9 to 3.0 ms.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -293,6 +301,7 @@ Decisions taken while you were away that you should check.
    - The veil shows the last 15 % of L/c in space and the last 40 % with time pointing up (a slider). The camera flies along with the string ([C] switches it off).
    - The ball has the place of the Mohr circles in Tensors, not next to the string in space: there it would cover it, and one could not draw on it while the string flies past.
    - Keys: A and D choose the wave to draw, U lets time point up, C the camera.
+   - Hidden circle: radius 0.2 to 5 string lengths, momentum and winding up to 4, ladder up to α′M² = 12. Above that the string is held at the top, with an arrow at its number. Swings along the tube are drawn at 15 % and only show that it vibrates.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -343,7 +352,7 @@ Decisions taken while you were away that you should check.
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
 - `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
   `spectrum` (masses, numbers of states), `swing` (the classical motion of a state), `circle` (wound strings, T-duality), `quintic` (slice of the Calabi–Yau space). Contract: `docs/contracts/milestone6-physics.md`.
-- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it); the scene `vibration*` with `ladderPanel.ts` (masses and spins); shared by both: `worldsheet.ts` +
+- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it); the scene `vibration*` with `ladderPanel.ts` (masses and spins); the scene `circle*` with `tube.ts` (glass) and `massPanel.ts` (all masses at every radius); shared: `worldsheet.ts` +
   `sheetTable.ts` (the veil, computed on the GPU from a table of both waves), `thread.ts` (the glowing string); `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`,
   `vibrationModel`, `vibrationSim`, `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
@@ -420,6 +429,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations as particles are done. Still to do: hidden dimensions (physics done), the veil on the GPU against the CPU, intro,
-   the last two challenges, the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations and the hidden circle are done. Still to do: the hidden shape (Calabi–Yau, physics done), the veil on the GPU against the CPU, intro,
+   the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

@@ -362,6 +362,30 @@ test('Strings, vibrations: a new user can follow all six steps', async ({ page }
   await allDone(page, problems);
 });
 
+test('Strings, hidden circle: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'circle', 'strings');
+  await drag(page, 260, 460, 60, 5);
+  await ticked(page, 'look');
+  // the diagram, which stands beside the card
+  const c = (await page.locator('.flat-view canvas').boundingBox())!;
+  await drag(page, c.x + 170, c.y + 100, 50, 0);
+  await ticked(page, 'radius');
+  await page.getByRole('slider', { name: 'Winding', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Tab');
+  await ticked(page, 'wind');
+  // the rung of the lightest string: its number stands on it
+  const low = await under(page, '−4');
+  await page.mouse.click(low.x, low.y - 14);
+  await ticked(page, 'rung');
+  await page.keyboard.press('t');
+  await ticked(page, 'swap');
+  await expect(page.locator('.guide [data-step="special"]')).not.toHaveClass(/done/);
+  await page.mouse.click(c.x + 30 + 128, c.y + 100);
+  await ticked(page, 'special');
+  await allDone(page, problems);
+});
+
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {
   await open(page, '#/matrices', { newUser: true });
   await expect(guide(page)).toBeVisible();

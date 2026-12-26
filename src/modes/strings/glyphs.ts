@@ -6,5 +6,6 @@ export const GLYPHS = {
   up: line('M12 21V4M8 8l4-4 4 4M5 20c0-2 14-2 14 0M5 14c0-2 14-2 14 0'),
   close: line('M5 12a7 7 0 1 1 3 5.7'),
   clear: line('M6 6l12 12M18 6L6 18'),
+  swap: line('M4 8h13l-3-3M20 16H7l3 3'),
   follow: line('M3 12c4-6 14-6 18 0-4 6-14 6-18 0z', '<circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'),
 };
