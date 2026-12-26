@@ -186,6 +186,45 @@ for (const [mode, preset] of [['vectors', 'dipole'], ['matrices', 'spiral'], ['q
   });
 }
 
+test('what is written while leaving needs no more help from the page', async ({ page }) => {
+  // The page is gone 5 to 30 ms after the write began. A write that still waits for an event in the page is dropped then: one reload in seven, in Quantum.
+  // Here the page stands still right after the write; a worker, which goes on by itself, has to find the new state in the meantime.
+  const problems = watchConsole(page);
+  await open(page);
+  await enterVectors(page);
+  await fw(page, (f) => f.preset('dipole'));
+  await page.waitForTimeout(3500); // written 1 to 2 s after the change and read again a second later: that reading is what the page writes as it leaves
+  const { found, stoodStillUntil } = await page.evaluate(async () => {
+    const look = `
+      const now = () => performance.timeOrigin + performance.now();
+      const opening = indexedDB.open('fieldwork', 1);
+      opening.onsuccess = () => {
+        let first;
+        const read = () => {
+          const r = opening.result.transaction('scenes').objectStore('scenes').get('vectors/sandbox');
+          r.onsuccess = () => {
+            const at = r.result.savedAt;
+            if (first === undefined) postMessage((first = at));
+            else if (at !== first) return postMessage(now());
+            setTimeout(read, 20);
+          };
+        };
+        read();
+      };`;
+    const worker = new Worker(URL.createObjectURL(new Blob([look])));
+    const answer = (): Promise<number> => new Promise((resolve) => (worker.onmessage = (e) => resolve(e.data as number)));
+    await answer(); // it has read the state from before
+    const next = answer();
+    window.dispatchEvent(new Event('beforeunload'));
+    const end = performance.now() + 1500;
+    while (performance.now() < end);
+    const until = performance.timeOrigin + performance.now();
+    return { found: await next, stoodStillUntil: until };
+  });
+  expect(found, 'time at which the new state was in the database').toBeLessThan(stoodStillUntil);
+  expect(problems).toEqual([]);
+});
+
 test('a share link leaves the kept scene alone until it is changed; Undo leads back to it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const problems = watchConsole(page);

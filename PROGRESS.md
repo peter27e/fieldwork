@@ -152,6 +152,12 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Files edited by hand: an id that is missing or taken twice is replaced; a direction of any length counts by where it points; an object with damaged numbers is left out, and so is one with sizes far from all that the app
   can make (below 0.001 or above 1000 cm). Before, such an object could break off the loading halfway, stop the field lines or keep the integrals busy for minutes.
 
+### 2026-12-26, a reload could lose the last seconds of a running scene (found by the browser tests)
+- A page that closes writes the latest reading during `beforeunload`. The write began in time but waited for an event in the page before the browser kept it, and was dropped if the page was gone by then (5 to 30 ms). The
+  scene came back as at the last regular write, up to ten seconds older. Quantum has the largest state: 10 of 68 reloads in Chromium, 2 of 56 in Safari's engine. There since the saves came in (milestone 3).
+- `commit()` ends the write without the page (`src/app/sceneStore.ts`): none lost in 68 and 56 reloads. A new test in `saves.spec.ts` holds the page still after the write while a worker looks; without the fix it fails every time.
+- Test pass on the final code, everything of this day together: physics and unit 1382/1382, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

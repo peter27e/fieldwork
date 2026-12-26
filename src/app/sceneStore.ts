@@ -99,6 +99,7 @@ async function browserDb(): Promise<SceneDb> {
         t.objectStore(TABLE).put(s, key);
         t.oncomplete = () => resolve();
         t.onabort = () => reject(t.error ?? new Error('IndexedDB'));
+        t.commit(); // otherwise it waits for an event in this page, and the browser drops it if the page is gone by then
       }),
   };
 }
