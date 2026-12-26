@@ -124,18 +124,38 @@ the new directions are off by less than 1e-3, as in `boosted`, and a place by le
 are off by up to 0.03 (2°) in the worst case, and the books are as exact as before.
 
 ## Spectrum (`spectrum.ts`)
-α′·M², bosonic, D dimensions of spacetime, critical for D = 26.
+α′·M², bosonic, D dimensions of spacetime, critical for D = 26. d = D − 2: the directions across the string's light, in which it can swing.
 ```ts
 /** N − (D − 2)/24. */
 export function openMass2(N: number, D?: number): number;
 /** 2·(N + Ñ) − (D − 2)/6, for N = Ñ. */
 export function closedMass2(N: number, Nt: number, D?: number): number;
-/** Number of states with level N when the string can swing in d directions: the coefficient of q^N in ∏ₙ (1 − qⁿ)^(−d). */
+/** Number of states with level N when the string can swing in d directions: the coefficient of q^N in ∏ₙ (1 − qⁿ)^(−d). RangeError beyond 2⁵³, where it would not be exact. */
 export function statesAt(N: number, d: number): number;
+/** The same, sorted by the spin J = −N … N in one plane: entry J + N is the coefficient of z^J·q^N in ∏ₙ 1/[(1 − z·qⁿ)·(1 − qⁿ/z)·(1 − qⁿ)^(d−2)], for d ≥ 2. */
+export function statesBySpin(N: number, d: number): number[];
 ```
 
+## The classical motion that belongs to a state (`swing.ts`)
+Lengths in units of √α′. `Vec3` here is [x, y, h]: the plane one sees and one hidden direction.
+```ts
+/** `count` quanta of the overtone n. turn: round the plane one sees, one way or the other; 0: to and fro in the hidden direction. An open string has only the left wave. */
+export interface Vibration { side: 'left' | 'right'; n: number; turn: 1 | -1 | 0; count: number }
+/** N (left) and Ñ (right): Σ n·count. */
+export function levelsOf(v: readonly Vibration[]): [number, number];
+/** Spin in the plane one sees: Σ turn·count. */
+export function spinOf(v: readonly Vibration[]): number;
+/** What runs along the string in one direction, a function of u = σ + t (left) or σ − t (right) with the period 2π, and its derivative. Of an open string: right(u) = left(−u). */
+export function running(v: readonly Vibration[], open: boolean, side: 'left' | 'right', u: number, out?: Vec3): Vec3;
+export function runningSlope(v: readonly Vibration[], open: boolean, side: 'left' | 'right', u: number, out?: Vec3): Vec3;
+```
+X(t, σ) = left(σ + t) + right(σ − t) with 0 ≤ σ ≤ π (open) or 2π (closed). A vibration that turns contributes √(count/n)·(cos, sin) of turn·(n·(σ + t) + φ), or of turn·(n·(t − σ) + φ) on the right;
+one in the hidden direction √(2·count/n)·cos of the same. The phases φ are fixed and made up: a state with a definite number of vibrations has none.
+These amplitudes give each wave the level (1/2π)·∫|slope|² = Σ n·count, and the string the angular momentum J = Σ turn·count (in units of ħ, tension 1/(2πα′)): the values of the state.
+With the time X⁰ = 2·√N·t (N the level of one wave) the rod of one overtone is the exact classical one, its ends at c.
+
 ## A circle as extra dimension (`circle.ts`)
-ρ := R/√α′.
+ρ := R/√α′, D = 26.
 ```ts
 /** n: momentum, w: winding, N and Ñ: levels. */
 export interface Wound { n: number; w: number; N: number; Nt: number }
@@ -145,17 +165,22 @@ export function allowed(s: Wound): boolean;
 export function woundMass2(s: Wound, rho: number): number;
 /** The state with n and w exchanged: the same mass at the radius 1/ρ. */
 export function dual(s: Wound): Wound;
-/** All masses α′·M² ≤ most at ρ, the smallest first, with their allowed states (|n|, |w| ≤ 6). */
+/** All masses α′·M² ≤ most at ρ, the smallest first, with all their allowed states. Masses closer than 1e-9 are one. */
 export function woundSpectrum(rho: number, most: number): { mass2: number; states: Wound[] }[];
+/** How fast the classical string goes round the circle, in c: momentum over energy, without the energy of the zero point. 0 for a string with nothing at all. */
+export function roundSpeed(s: Wound, rho: number): number;
 ```
 
 ## Slice of the quintic (`quintic.ts`)
 ```ts
 /** Point [Re z₁, Im z₁, Re z₂, Im z₂] of z₁⁵ + z₂⁵ = 1: z₁ = e^(2πik₁/5)·(cosh ζ)^(2/5), z₂ = e^(2πik₂/5)·(−i·sinh ζ)^(2/5), ζ = x + iy, |x| ≤ 1, 0 ≤ y ≤ π/2, k₁, k₂ ∈ {0, …, 4}. */
-export function quinticPoint(x: number, y: number, k1: number, k2: number): [number, number, number, number];
+export function quinticPoint(x: number, y: number, k1: number, k2: number): Vec4;
+/** |z₁⁵ + z₂⁵ − 1|. */
+export function quinticError(z: Vec4): number;
 /** [Re z₁, Re z₂, cos α·Im z₁ + sin α·Im z₂]. */
-export function shadow(z: readonly [number, number, number, number], alpha: number): Vec3;
+export function shadow(z: Vec4, alpha: number): Vec3;
 ```
+The 25 pieces hang together: the edge y = 0, x < 0 of k₂ is the edge y = 0, x > 0 of k₂ + 1, and the edge y = π/2, x > 0 of k₁ is the edge y = π/2, x < 0 of k₁ + 1. Open edges are only at |x| = 1.
 
 ## For the tests
 - Two uniform great circles, once round, normals at the angle ψ: `stringPosition` of `src/physics/previews/stringLoop.ts` is the same string (exact formula).
@@ -165,4 +190,6 @@ export function shadow(z: readonly [number, number, number, number], alpha: numb
 - Knock of a string at rest: energy after it √(1 + j²) per length, so ΔE = ∫(√(1 + j⊥²) − 1)dσ. A blow along a straight stretch changes nothing.
 - Boost of a loop at rest by v: energy γ·L, momentum −γ·v·L. The world surface is the same: a point X(t, σ), transformed, lies on the string of the other frame.
 - States for d = 24: 1, 24, 324, 3200, 25650, 176256, 1073720. d = 1: the partitions 1, 1, 2, 3, 5, 7, 11.
+- At the level N = 1 there are D − 2 states, as many directions as a vector without mass has; one with mass needs D − 1. At N = 2 there are (D − 2)·(D + 1)/2, a symmetric tensor without trace in D − 1 directions, whatever D is.
+- The largest spin at the level N is N, once: J = α′·M² + 1 (open). Closed: 2N, so J = α′·M²/2 + 2.
 - Graviton N = Ñ = 1: M² = 0; tachyon −4/α′ (closed), −1/α′ (open). At ρ = 1 the state n = w = 1, N = 1, Ñ = 0 has no mass.

@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 **Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string is on screen and waits for the user's look test; the other two scenes follow after it. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+with the moving string is done and has passed the user's look test; the other two scenes and the intro are being built. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -209,6 +209,16 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Tests: 11 browser tests of its own, a leak test (nothing left over after 11 rounds) and screenshots, plus Strings in the shared ones (layout, guide, flight in, reload). `npm test` 1521, `npm run test:gpu` 96, `npm run test:e2e` 251 passed (8.4 min),
   9 skipped, which only take the Learn pictures. After that run came the portal, the guide's tick and Escape while drawing; the four specs they touch ran again, 35 passed.
 
+### 2026-12-26, look test passed ("it looks good, fps is good on ultra settings")
+- The look of the moving string stands, and with it the look for the game. The five commits up to `f05d372` are on GitHub.
+
+### 2026-12-26, physics of the other two scenes
+- `src/physics/strings/`: `spectrum` (masses in any number of dimensions, number of states of a level, also sorted by spin), `swing` (the classical motion that belongs to a state), `circle` (a wound string: masses, partner at 1/R, the
+  complete list of masses up to a limit), `quintic` (the slice of the Calabi–Yau space). 39 tests, written first.
+- The picture of a state is more than decoration: its waves carry exactly the level and the spin of the state, for any mixture of vibrations, and for one overtone it is the exact relativistic rod or ring. It stays an illustration, because a
+  quantum state has no such definite shape.
+- The tests were tested with 54 mistakes made on purpose. Two got through at first (both gaps in the tests, closed); one is left that changes nothing.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -321,7 +331,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/tensors/`: `symmetric` (symmetric 3 × 3 tensors, principal axes, invariants), `stress` (cut, von Mises, Hooke), `rigidBody` (inertia of cubes, Euler's equation by splitting), `surface` (hills on
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
 - `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
-  Contract: `docs/contracts/milestone6-physics.md`; not built yet from it: `spectrum`, `circle`, `quintic`.
+  `spectrum` (masses, numbers of states), `swing` (the classical motion of a state), `circle` (wound strings, T-duality), `quintic` (slice of the Calabi–Yau space). Contract: `docs/contracts/milestone6-physics.md`.
 - `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it), `worldsheet.ts` + `sheetTable.ts` (the veil, computed on the GPU from a table of both waves),
   `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`, `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
@@ -398,6 +408,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and **waits for the user's look test** (their decision). Go on only after it: the veil on the GPU against `position` on the CPU, `spectrum`, `circle` and
-   `quintic` from the contract (tests first), vibrations as particles, hidden dimensions, intro, the other three challenges, the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, the physics of the other two scenes too. Still to do: vibrations as particles, hidden dimensions, the veil on the GPU against the CPU, intro,
+   the other three challenges, the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
