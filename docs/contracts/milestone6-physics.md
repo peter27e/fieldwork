@@ -35,13 +35,22 @@ export function slice(w: Wave, u0: number, u1: number): Arc[];
 export function mirrored(w: Wave): Wave;
 /** Closed chain of great circles through the points, the same angle per length everywhere. RangeError if they do not make a curve. */
 export function waveThrough(points: readonly Vec3[], period: number): Wave;
-/** The one arc with a given integral and length whose ends differ in the direction of `along`: the integral is met to rounding. |integral| ≤ length. */
+/** The one arc with a given integral and length whose ends differ in the direction of `along`: the integral is met to rounding. RangeError where no arc below half a turn has it: 2/π·length < |integral| ≤ length. */
 export function arcWith(integral: Vec3, length: number, along: Vec3): Arc;
-/** The wave seen from a frame that moves with velocity v, |v| < 1. (1, value)·du is a light-like four-vector, so du′ = γ·(1 − v·value)·du. Integral and period transform to rounding; the values in
- *  between are arcs again and off by less than 1e-4. */
+/** The same for any |integral| ≤ length: where one arc would have to turn by more than about 90°, two that stand still, with a jump in the direction of `along` between them. */
+export function arcsWith(integral: Vec3, length: number, along: Vec3): Arc[];
+/** A stretch of a wave that is given by formulas: values at the ends and in the middle, where the middle comes (share of the length), integral and length. `arcFor`: the arc that stands for it, or null if the
+ *  two are more than 2.5e-4 apart: then the stretch has to be cut in two. `thinned`: neighbours that one arc can stand for as well become one, with the same integral. */
+export interface Stretch { first: Vec3; mid: Vec3; last: Vec3; share: number; integral: Vec3; length: number }
+export function arcFor(s: Stretch): Arc | null;
+export function thinned(arcs: readonly Arc[]): Arc[];
+/** The wave seen from a frame that moves with velocity v (RangeError above γ = 3000, where rounding would show). (1, value)·du is a light-like four-vector, so du′ = γ·(1 − v·value)·du. Integral and period transform to rounding. The values in
+ *  between are arcs again and off by less than 1e-3: 0.06°, which nobody sees, and ten times less would take three times as many arcs. */
 export function boosted(w: Wave, v: Vec3): Wave;
-/** The wave seen from the frame in which its mean is zero, stretched to the same period. RangeError if it is a single direction. */
+/** The wave seen from the frame in which its mean is zero, stretched to the same period. RangeError if it is a single direction, or nearly: a curve smaller than about 0.001 rad. */
 export function balanced(w: Wave): Wave;
+/** Every length multiplied so that the period is this one. */
+export function stretched(w: Wave, period: number): Wave;
 ```
 
 ## One string (`strand.ts`)
@@ -94,12 +103,21 @@ export function nearestToRay(s: Strand, t: number, origin: Vec3, dir: Vec3): { s
 A blow so short that nothing moves meanwhile adds momentum j(σ) per length. Along itself a string cannot be pushed, so only j⊥ = j − (j·X′)·X′/X′² counts. With ε = |l + j⊥| = |r + j⊥| = √(1 + 2·Ẋ·j⊥ + j⊥²),
 the new string has l* = (l + j⊥)/ε and r* = (r + j⊥)/ε, and what was the length dσ is now ε·dσ. The shape at that moment stays, both constraints hold again, energy and momentum grow by what the blow gave.
 ```ts
-export interface Blow { /** middle */ sigma: number; /** momentum offered, all parts together */ impulse: Vec3; /** half the stretch that is hit */ width: number }
-/** The string after a blow at time t. Its own time begins at the blow: position(after, 0, …) lies on position(s, t, …). j falls off smoothly from the middle and is 0 beyond `width`; there the waves stay as they are to
- *  rounding. `taken`: the momentum the string has really taken in. null if the string would get more than `MOST_ARCS` arcs. */
+export interface Blow {
+  /** Middle. */
+  sigma: number;
+  /** Momentum offered, over the whole stretch. */
+  impulse: Vec3;
+  /** Half the stretch that is hit; at most half of a closed string. */
+  width: number;
+}
+/** The string after a blow at time t: j(σ) = impulse·(1 − x²)³/N with x = (σ − blow.sigma)/width, N so that the impulse is offered in full, also where the stretch reaches beyond an end.
+ *  Its own time begins at the blow, σ = 0 stays the same spot, and position(after, 0, …) is the shape position(s, t, …) had. Before the stretch both waves are what they were, after it they are only moved on.
+ *  `taken`: the momentum it has really taken in, ∫j⊥ dσ. null if it would get more than `MOST_ARCS` arcs in a wave. */
 export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken: Vec3 } | null;
 ```
-Closure, the places of the string at the moment of the blow and the balance of momentum hold to rounding, because every new arc is made to have the right integral (`arcWith`).
+Closure, the places of the string at the moment of the blow and the balance of momentum hold to rounding, because every new arc is made to have the right integral (`arcWith`); between the ends of an arc
+the new directions are off by less than 1e-3, as in `boosted`.
 
 ## Spectrum (`spectrum.ts`)
 α′·M², bosonic, D dimensions of spacetime, critical for D = 26.

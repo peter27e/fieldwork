@@ -162,18 +162,27 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 ### 2026-12-26, "it crashes on the fall in preset" (the user, in Safari)
 - The page hung, and it could in any browser. `traceSight` had no exit for light from inside the horizon that leads inwards again, and followed it into the centre with ever shorter steps. That happens to all light with next to
   no energy: it leaves the horizon and is back within one step of the path. With the coarse steps of `dark()` (the note "Every path of light you look along leads into the hole", five times a second, since `47b819b` of
-  2026-12-24) it was all light with E below 0.005 to 0.02, and each of its five directions passes E = 0 once in a fall. In Safari's engine three of three second falls hung.
-- Such light now belongs to the hole at once, and no path takes more than 20 000 steps (the longest of 6.9 million random ones: 4143). 24 falls in Safari's engine ran through.
+  2026-12-24) it was all light with E below 0.005 to 0.02, and each of its five directions passes E = 0 once in a fall. In Safari's engine three of four runs hung.
+- Such light now belongs to the hole at once, and no path takes more than 20 000 steps (the longest of 6.9 million random ones: 4143). 18 falls in Safari's engine ran through.
 - Why no test had seen it: the one from inside the horizon left out |E| < 0.02, and the browser test goes through the fall in six leaps. The new one goes from E = 10⁻¹⁴ to 1 at three tolerances and compares with the exact
   criterion b < 3√3.
-- Searched for more of the kind: all 74 presets of the eleven scenes in Safari's engine under a watchdog, at ×1, with random mouse and keys, at ×16; 290 000 random bodies, thrusts and rays in the other loops of Relativity. Nothing
+- Searched for more of the kind: all 74 presets of the eleven scenes in Safari's engine under a watchdog, at ×1, with random mouse and keys, at ×16; about 256 000 random bodies, thrusts and rays in the other loops of Relativity. Nothing
   else hangs.
 - Test pass: physics and unit 1384/1384, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
+- Corrected later the same day: this entry first said 24 falls, "three of three second falls" and 290 000. The numbers above are the ones that were measured.
 
 ### 2026-12-26, milestone 6 (Strings) begins
 - The user approved the plan, with three decisions: a string can be knocked; cutting it comes later, but the basis allows for it and for anything else that acts on a string; the intro is a zoom.
   Their wish for the look of the game, cool and spacey, is in `VISION.md`.
 - Written: design and physics contract. A string is two curves of unit vectors (directions of movement) on a sphere, made of great-circle arcs: exact at any time, and it can hold corners, drift, knocks and later cuts.
+
+### 2026-12-26, physics of the moving string
+- `src/physics/strings/`: `wave.ts` (a curve of directions; seen from a moving frame, balanced so that the string closes), `strand.ts` (the string, its cusps, momentum, the nearest spot), `knock.ts` (a blow). 72 tests, written first.
+  Compared with the closed formula of two circles, the rotating rod (J = α′E²), the ring, the square, the same string seen by a moving observer, and cusps counted in a second way.
+- The tests were tested too, with 66 versions of the code that were made wrong on purpose: 64 are caught, the other two only cost speed. This showed four real mistakes that the first tests had let through: a blow right next to a cusp
+  could end in an error, and so could one that brings a piece to rest; a closed string of exactly three arcs lost its cusps; the limit for the number of arcs counted only half of an open string.
+- One accuracy in the contract was changed, not to pass a test but for speed: between the ends of its arcs a direction after a blow or in another frame may be off by 1e-3 (0.06°) instead of 1e-4. With 1e-4 every string had three times
+  as many arcs, and the search for cusps grows with their square. Closure, energy and momentum are not touched by it: they stay exact to rounding.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -229,6 +238,9 @@ Decisions taken while you were away that you should check.
    - A path or loop that is alone on the ground starts the clock at 0. A preset or challenge of the curved surface also sets the camera back (Undo brings your view back); in the other scenes your view stays.
    - Keys: E main axes in all three scenes; the letters differ from scene to scene, because M, P, F, H and others belong to the whole program.
 
+9. Strings (milestone 6), choices made while you were away:
+   - Between the ends of an arc a direction may be off by 1e-3 (see the log, "physics of the moving string"). A string that has been hit so often that a wave would need more than 3000 arcs takes no further blow, and the scene says so.
+
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
 - `docs/contracts/milestone1-physics.md`: the exact API (signatures, formulas, units) of every physics
@@ -237,7 +249,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/matrices/`: `mat3` (row-major), `rotation` (Rodrigues), `eigen` (Francis QR), `svd`
   (Jacobi, rotations only, `svdPath`), `expm` (Padé, `flow3`, `flowKind`). `src/physics/core/mesh.ts`: cube, signed volume.
 - `src/physics/core/region.ts`: `Region` (centre, half-size, `worldPerUnit`), `toLocal` / `toWorld`, `clampToRegion`, shared by all sims.
-- `src/physics/core/roots.ts`: where a smooth function changes sign (thin pairs included) and its least value; `quadrature.ts`: Gauss–Legendre and adaptive rules, whole or divided at kinks (`integratePieces`).
+- `src/physics/core/roots.ts`: where a smooth function changes sign (thin pairs included), its least value and where that is; `quadrature.ts`: Gauss–Legendre and adaptive rules, whole or divided at kinks (`integratePieces`).
 - `vite.config.ts`: also takes the numbered getters out of three.js (Safari's arrays, see the session log of 2026-12-26).
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
@@ -276,6 +288,8 @@ Decisions taken while you were away that you should check.
   sims in `sim/` (`flightSim`, `holeSim` + `holeSight`, `massesSim`, each with its `*Model`: presets, challenges, limits).
 - `src/physics/tensors/`: `symmetric` (symmetric 3 × 3 tensors, principal axes, invariants), `stress` (cut, von Mises, Hooke), `rigidBody` (inertia of cubes, Euler's equation by splitting), `surface` (hills on
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
+- `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
+  Contract: `docs/contracts/milestone6-physics.md`; not built yet from it: `spectrum`, `circle`, `quintic`.
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
   `flatPanel.ts` (the flat view beside the scene), `learn/`; sims in `sim/`. Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).

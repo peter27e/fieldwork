@@ -79,13 +79,21 @@ export function signChanges(f: (x: number) => number, a: number, b: number, n: n
   return found.sort((p, q) => p - q);
 }
 
-/** The least value of f on [a, b], n ≥ 2. */
-export function least(f: (x: number) => number, a: number, b: number, n: number): number {
+/** The lowest point of f on [a, b], n ≥ 2. */
+export function lowest(f: (x: number) => number, a: number, b: number, n: number): { x: number; y: number } {
   const x = places(a, b, n);
   const y = x.map(f);
-  let lowest = Math.min(...y);
+  let best = { x: a, y: Infinity };
+  y.forEach((v, i) => {
+    if (v < best.y) best = { x: x[i], y: v };
+  });
   for (let i = 0; i <= n; i++) {
-    if (mayDip(y, i, lowest)) lowest = Math.min(lowest, bottom(f, x[Math.max(0, i - 1)], x[Math.min(n, i + 1)]).y);
+    if (!mayDip(y, i, best.y)) continue;
+    const turn = bottom(f, x[Math.max(0, i - 1)], x[Math.min(n, i + 1)]);
+    if (turn.y < best.y) best = turn;
   }
-  return lowest;
+  return best;
 }
+
+/** The least value of f on [a, b], n ≥ 2. */
+export const least = (f: (x: number) => number, a: number, b: number, n: number): number => lowest(f, a, b, n).y;
