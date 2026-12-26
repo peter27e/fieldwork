@@ -183,6 +183,8 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   could end in an error, and so could one that brings a piece to rest; a closed string of exactly three arcs lost its cusps; the limit for the number of arcs counted only half of an open string.
 - One accuracy in the contract was changed, not to pass a test but for speed: between the ends of its arcs a direction after a blow or in another frame may be off by 1e-3 (0.06°) instead of 1e-4. With 1e-4 every string had three times
   as many arcs, and the search for cusps grows with their square. Closure, energy and momentum are not touched by it: they stay exact to rounding.
+- After many blows a wave had thousands of arcs, and the search for cusps took 0.13 s. Now a wave with more than 900 arcs is drawn a little more coarsely (`fitted`), so a smooth string takes a hundred blows and more, and the search stays
+  under about 15 ms. A string made again from its arcs is the same to the last bit, which saves need. Straight pieces stay exactly straight after a blow; before, rounding could turn them by 3e-7, and one test had only passed by luck. Now 81 tests.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -239,7 +241,7 @@ Decisions taken while you were away that you should check.
    - Keys: E main axes in all three scenes; the letters differ from scene to scene, because M, P, F, H and others belong to the whole program.
 
 9. Strings (milestone 6), choices made while you were away:
-   - Between the ends of an arc a direction may be off by 1e-3 (see the log, "physics of the moving string"). A string that has been hit so often that a wave would need more than 3000 arcs takes no further blow, and the scene says so.
+   - Between the ends of an arc a direction may be off by 1e-3 (see the log, "physics of the moving string"). After many blows (more than 900 arcs in a wave) it may be 0.03 (2°) in the worst case, so that the search for cusps stays quick. A string with more than 2000 corners takes no further blow, and the scene says so.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.

@@ -26,6 +26,8 @@ const lag = (x: number): number => {
 };
 
 const isUnit = (v: Vec3): boolean => Math.abs(norm(v) - 1) < 1e-9;
+/** Length 1 to rounding. A vector that has it already stays as it is, to the last bit: a wave made again from its arcs is the same one. */
+const exactly = (v: Vec3): Vec3 => (Math.abs(dot(v, v) - 1) < 4 * EPS ? [...v] : normalize(v));
 
 /** One arc as a formula, from 0 to its length. */
 export class Turn {
@@ -36,8 +38,8 @@ export class Turn {
   readonly r: Vec3;
 
   constructor(a: Arc) {
-    this.p = normalize(a.from);
-    const q = normalize(a.to);
+    this.p = exactly(a.from);
+    const q = exactly(a.to);
     this.angle = angleBetween(this.p, q);
     this.r = normalize(cross(cross(this.p, q), this.p));
     this.length = a.length;
@@ -65,6 +67,7 @@ export class Wave {
   private readonly q: Float64Array;
   private readonly r: Float64Array;
   private readonly turn: Float64Array;
+  private readonly len: Float64Array;
   /** Where the arcs begin, and the integral up to there. One more entry for the end of the period. */
   private readonly from: Float64Array;
   private readonly sum: Float64Array;
@@ -77,6 +80,7 @@ export class Wave {
     this.q = new Float64Array(3 * n);
     this.r = new Float64Array(3 * n);
     this.turn = new Float64Array(n);
+    this.len = new Float64Array(n);
     this.from = new Float64Array(n + 1);
     this.sum = new Float64Array(3 * n + 3);
     let whole: Vec3 = [0, 0, 0];
@@ -88,7 +92,8 @@ export class Wave {
       const { p, r, angle: turn } = one;
       if (turn > Math.PI - 1e-6) throw new RangeError('between opposite directions an arc could go any way');
       this.p.set(p, 3 * i);
-      this.q.set(normalize(a.to), 3 * i);
+      this.q.set(exactly(a.to), 3 * i);
+      this.len[i] = a.length;
       this.r.set(r, 3 * i);
       this.turn[i] = turn;
       this.from[i + 1] = this.from[i]! + a.length;
@@ -109,8 +114,7 @@ export class Wave {
   /** ∫ of the value over the first `s` of arc i. */
   private inside(i: number, s: number, out: Vec3): Vec3 {
     const { p, r } = this;
-    const l = this.from[i + 1]! - this.from[i]!;
-    const x = (this.turn[i]! * s) / l;
+    const x = (this.turn[i]! * s) / this.len[i]!;
     const a = s * sinc(x);
     const b = s * Math.sin(x / 2) * sinc(x / 2);
     for (let k = 0; k < 3; k++) out[k] = a * p[3 * i + k]! + b * r[3 * i + k]!;
@@ -144,7 +148,7 @@ export class Wave {
 
   arc(i: number): Arc {
     const at = (a: Float64Array): Vec3 => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!];
-    return { from: at(this.p), to: at(this.q), length: this.from[i + 1]! - this.from[i]! };
+    return { from: at(this.p), to: at(this.q), length: this.len[i]! };
   }
 
   start(i: number): number {
@@ -154,7 +158,7 @@ export class Wave {
   value(u: number, out: Vec3 = [0, 0, 0]): Vec3 {
     const x = this.rest(u, this.turns(u));
     const i = this.index(x);
-    const angle = (this.turn[i]! * (x - this.from[i]!)) / (this.from[i + 1]! - this.from[i]!);
+    const angle = (this.turn[i]! * (x - this.from[i]!)) / this.len[i]!;
     const c = Math.cos(angle);
     const s = Math.sin(angle);
     for (let k = 0; k < 3; k++) out[k] = c * this.p[3 * i + k]! + s * this.r[3 * i + k]!;
@@ -171,7 +175,7 @@ export class Wave {
     return out;
   }
 
-  corners(angle = 0.02): number[] {
+  corners(angle = 0.05): number[] {
     const out: number[] = [];
     for (let i = 0; i < this.count; i++) {
       const before = this.arc((i + this.count - 1) % this.count).to;
@@ -190,8 +194,7 @@ export class Wave {
     let s = x - this.from[i]!;
     let left = u1 - u0;
     while (left > tiny) {
-      const l = this.from[i + 1]! - this.from[i]!;
-      const room = l - s;
+      const room = this.len[i]! - s;
       const take = Math.min(room, left);
       if (room > tiny) {
         const whole = this.arc(i);
@@ -229,10 +232,13 @@ export function waveThrough(points: readonly Vec3[], period: number): Wave {
   return new Wave(p.map((x, i) => ({ from: x, to: p[(i + 1) % p.length]!, length: (period * angles[i]!) / total })));
 }
 
+/** Two directions that differ by no more are the same, and so are an integral and a length that were summed over a few pieces of one direction. */
+const SAME = 8 * EPS;
+
 /** h ≥ 0 with sin(h)/h = q. */
 function halfTurn(q: number): number {
   const e = 1 - q;
-  if (e <= 0) return 0;
+  if (e < SAME) return 0; // rounding, and no turn by 2e-7
   // sin(h)/h = 1 − h²/6 + h⁴/120 …, turned round. Below 1e-3 that is exact enough, and Newton would divide rounding by rounding
   let h = Math.sqrt(6 * e * (1 + 0.3 * e));
   if (h < 1e-3) return h;
@@ -281,14 +287,19 @@ export interface Stretch {
  * How far an arc may be from what it stands for, at its ends and in its middle; anywhere else it is less than twice that. A wave that is made anew and then thinned is so off by less than 1e-3.
  */
 const CLOSE = 2.5e-4;
-/** Two arcs next to each other, each this far off, are no further apart than this: a gap between arcs and no corner of the string. */
-export const JOIN = 4e-3;
+/** The same in `fitted`, at the coarsest: 2⁶ times as much. */
+const COARSEST = 0.016;
+/** Two arcs next to each other, each this far off at the coarsest, are no further apart than this: a gap between arcs and no corner of the string. */
+export const JOIN = 0.04;
 
 /** Where |integral| is a smaller share of the length than this, a wave turns by more than 90°. */
 const STRAIGHT = 0.9;
 
 /** The arc that stands for a stretch, or null if it is too far from it and the stretch has to be cut in two. */
 export function arcFor(s: Stretch): Arc | null {
+  // still: the values say so exactly. The integral only has to confirm it: where a blow leaves next to no energy, it is the small difference of large numbers
+  const still = norm(sub(s.mid, s.first)) < SAME && norm(sub(s.last, s.mid)) < SAME && norm(addScaled(s.integral, s.mid, -s.length)) < 1e-8 * s.length;
+  if (still) return { from: s.mid, to: [...s.mid], length: s.length };
   const q = norm(s.integral) / s.length;
   if (dot(s.first, s.mid) < 0.9 || dot(s.mid, s.last) < 0.9 || q < STRAIGHT) return null;
   const a = arcWith(s.integral, s.length, sub(s.last, s.first));
@@ -299,9 +310,11 @@ export function arcFor(s: Stretch): Arc | null {
 
 /** So many arcs become one at most. */
 const GROUP = 12;
+/** An arc turns by less than 0.2 rad, or it is left alone: the search for cusps is quick only if the arcs are short, and directions that lie so close together always have an arc. */
+const small = (from: Vec3, to: Vec3): boolean => dot(from, to) > 0.98;
 
 /** Neighbours that one arc can stand for become one, with the same integral and length. */
-export function thinned(arcs: readonly Arc[]): Arc[] {
+export function thinned(arcs: readonly Arc[], close = CLOSE): Arc[] {
   const out: Arc[] = [];
   for (let i = 0; i < arcs.length; ) {
     const first = arcs[i]!;
@@ -311,12 +324,11 @@ export function thinned(arcs: readonly Arc[]): Arc[] {
     let length = first.length;
     while (n < GROUP && i + n < arcs.length) {
       const next = arcs[i + n]!;
-      // no longer than 0.2 rad: the search for cusps is quick only if the arcs are short
-      if (dot(first.from, next.to) < 0.98) break;
+      if (!small(first.from, first.to) || !small(next.from, next.to) || !small(first.from, next.to)) break;
       integral = add(integral, new Turn(next).over(0, next.length));
       length += next.length;
       const one = arcWith(integral, length, sub(next.to, first.from));
-      if (!standsFor(one, arcs.slice(i, i + n + 1))) break;
+      if (!standsFor(one, arcs.slice(i, i + n + 1), close)) break;
       best = one;
       n++;
     }
@@ -327,14 +339,19 @@ export function thinned(arcs: readonly Arc[]): Arc[] {
 }
 
 /** Where both ends of an arc lie on the one arc, all of it does. And both sides of every join are looked at, so a corner stays one. */
-function standsFor(one: Arc, arcs: readonly Arc[]): boolean {
+function standsFor(one: Arc, arcs: readonly Arc[], close: number): boolean {
   const turn = new Turn(one);
   let x = 0;
   for (const a of arcs) {
-    if (norm(sub(turn.value(x), a.from)) > CLOSE || norm(sub(turn.value(x + a.length), a.to)) > CLOSE) return false;
+    if (norm(sub(turn.value(x), a.from)) > close || norm(sub(turn.value(x + a.length), a.to)) > close) return false;
     x += a.length;
   }
   return true;
+}
+
+export function fitted(arcs: readonly Arc[], most: number): readonly Arc[] {
+  for (let close = 2 * CLOSE; arcs.length > most && close <= COARSEST; close *= 2) arcs = thinned(arcs, close);
+  return arcs;
 }
 
 /** Largest γ of a frame. 1 − v·value loses digits in the direction of v: lengths there are right to 4·γ²·EPS = 8e-9. */

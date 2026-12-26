@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cross, dot, norm, normalize, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
 import { integrateGL } from '../../../src/physics/core/quadrature';
 import { addVelocities, gammaOf } from '../../../src/physics/relativity/lorentz';
-import { arcFor, arcsWith, arcWith, balanced, boosted, mirrored, slice, stretched, thinned, Wave, waveThrough, type Arc } from '../../../src/physics/strings/wave';
+import { arcFor, arcsWith, arcWith, balanced, boosted, fitted, mirrored, slice, stretched, thinned, Wave, waveThrough, type Arc } from '../../../src/physics/strings/wave';
 import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
 import { circle, doodle, sample, seam, TAU } from './shapes';
 
@@ -112,8 +112,26 @@ describe('Wave', () => {
     expectVecNear(w.value(1), [0, 0, 1], 2 * EPS, 'after the jump');
     expect(w.corners()).toEqual([1]);
     expect(circle(0, 1).corners()).toEqual([]);
+    // two waves fitted to 0.016 at each end may gape by 0.032: that is none
+    const gaping = (gap: number): Wave => new Wave([0, gap].map((a) => ({ from: [Math.cos(a), Math.sin(a), 0], to: [Math.cos(a), Math.sin(a), 0], length: 1 })));
+    expect(gaping(0.035).corners()).toEqual([]);
+    expect(gaping(0.06).corners()).toEqual([0, 1]);
     // from the end of the last arc to the start of the first one is a jump like any other
     expect(new Wave([{ from: [1, 0, 0], to: [0, 1, 0], length: 1 }]).corners()).toEqual([0]);
+  });
+
+  it('made again from its arcs, as a save does it, is the same to the last bit', () => {
+    const rand = mulberry32(619);
+    for (let j = 0; j < 30; j++) {
+      const w = j % 2 ? balanced(waveThrough(doodle(rand), uniform(rand, 1, 30))) : chain(rand, 12);
+      const again = new Wave(Array.from({ length: w.count }, (_, i) => w.arc(i)));
+      expect(again).toEqual(w);
+      for (let i = 0; i < 20; i++) {
+        const u = uniform(rand, -50, 50);
+        expect(again.value(u)).toEqual(w.value(u));
+        expect(again.integral(u)).toEqual(w.integral(u));
+      }
+    }
   });
 
   it('refuses what is no chain of directions', () => {
@@ -198,6 +216,18 @@ describe('arcWith', () => {
     }
   });
 
+  it('makes no turn out of the rounding of sums: where nothing turns, the arc is still', () => {
+    // 1 − |integral|/length = 6·EPS would be an angle of 2·√(6·6·EPS) = 1.8e-7
+    for (const k of [-6, -1, 0, 1, 6]) {
+      const a = arcWith([0, 0, -3 * (1 - k * EPS)], 3, [k * EPS, 0, 0]);
+      expect(norm(sub(a.to, a.from))).toBe(0);
+      expectVecNear(a.from, [0, 0, -1], 2 * EPS, 'direction');
+    }
+    // but a wave that swings to and fro has a shorter integral for a reason, and keeps it
+    const swing = new Wave([arcWith([0, 0, 1 - 1e-9], 1, [0, 0, 0])]);
+    expectVecNear(swing.integral(1), [0, 0, 1 - 1e-9], 16 * EPS, 'integral');
+  });
+
   it('refuses an integral that no arc below half a turn has', () => {
     expect(() => arcWith([0.6, 0, 0], 1, [0, 1, 0])).toThrow(RangeError); // half a turn has 2/π ≈ 0.637
     expect(() => arcWith([1.001, 0, 0], 1, [0, 1, 0])).toThrow(RangeError);
@@ -267,7 +297,7 @@ describe('arcFor', () => {
 describe('thinned', () => {
   it('makes one arc of many short ones, but keeps corners, integral and length', () => {
     const smooth = Array.from({ length: 60 }, (_, i) => ({ from: [Math.cos(i / 300), Math.sin(i / 300), 0] as Vec3, to: [Math.cos((i + 1) / 300), Math.sin((i + 1) / 300), 0] as Vec3, length: 0.01 }));
-    // a jump of 0.05 rad after 0.2 rad
+    // after 0.2 rad it jumps back to the start and turns on at a right angle to the first way
     const turned = smooth.map((a) => ({ ...a, from: [a.from[0]!, 0, a.from[1]!] as Vec3, to: [a.to[0]!, 0, a.to[1]!] as Vec3 }));
     const all = [...smooth, ...turned];
     const few = thinned(all);
@@ -291,6 +321,39 @@ describe('thinned', () => {
     expect(thinned(beside(0, 0.01)).length).toBeGreaterThan(1);
     // and a last short part in which it turns on 15 times as fast
     expect(thinned([{ from: on(0), to: on(0.01), length: 1 }, { from: on(0.01), to: on(0.0115), length: 0.01 }])).toHaveLength(2);
+  });
+});
+
+describe('fitted', () => {
+  it('gets a wave down to a number of arcs, no coarser than needed, with the same integral and length', () => {
+    const w = waveThrough(doodle(mulberry32(617), 2000), 10);
+    const arcs = Array.from({ length: w.count }, (_, i) => w.arc(i));
+    let coarser = 0;
+    for (const most of [5000, 200, 60, 30]) {
+      const f = new Wave(fitted(arcs, most));
+      expect(f.count).toBeLessThanOrEqual(most === 5000 ? 2000 : most);
+      expectNear(f.period, 10, 2000 * EPS * 10, 'length');
+      expectVecNear(f.integral(10), w.integral(10), 2000 * EPS * 10, 'integral');
+      let off = 0;
+      for (let i = 0; i < 1000; i++) off = Math.max(off, norm(sub(f.value(i / 100), w.value(i / 100))));
+      expect(off).toBeGreaterThanOrEqual(coarser);
+      expect(off).toBeLessThan(0.03);
+      expect(f.corners()).toEqual([]); // the gaps at the joins, up to twice 0.016, are none
+      coarser = off;
+    }
+    expect(fitted(arcs, 5000)).toBe(arcs); // few enough: as they were
+  });
+
+  it('leaves corners, however many, and large arcs that nearly come round', () => {
+    const rand = mulberry32(618);
+    const zigzag = Array.from({ length: 50 }, () => randomUnitVector(rand)).map((d) => ({ from: d, to: d, length: 1 }));
+    expect(fitted(zigzag, 10)).toEqual(zigzag);
+    const on = (deg: number): Vec3 => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0];
+    const arc = (a: number, b: number, length: number): Arc => ({ from: on(a), to: on(b), length });
+    // the last two begin and end close together, but after a jump: no arc below half a turn has the integral of both
+    for (const large of [[arc(0, 175, 175), arc(175, 350, 175), arc(350, 360, 10)], [arc(0, 175, 175), arc(5, 6, 60)], [arc(0, 1, 60), arc(180, 5, 175)]]) {
+      expect(fitted(large, 1)).toEqual(large);
+    }
   });
 });
 

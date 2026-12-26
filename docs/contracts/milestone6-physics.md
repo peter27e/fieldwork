@@ -26,7 +26,7 @@ export class Wave {
   readonly middle: Vec3;
   /** ∫ integral × value over the period from 0. */
   readonly area: Vec3;
-  /** Where the value jumps by more than `angle` (radians, default 0.02). */
+  /** Where the value jumps by more than `angle` (radians, default 0.05: smaller ones can come from `fitted`). */
   corners(angle?: number): number[];
 }
 /** The arcs from u0 to u1 > u0 (any reals), the outer ones cut. */
@@ -40,10 +40,13 @@ export function arcWith(integral: Vec3, length: number, along: Vec3): Arc;
 /** The same for any |integral| ≤ length: where one arc would have to turn by more than about 90°, two that stand still, with a jump in the direction of `along` between them. */
 export function arcsWith(integral: Vec3, length: number, along: Vec3): Arc[];
 /** A stretch of a wave that is given by formulas: values at the ends and in the middle, where the middle comes (share of the length), integral and length. `arcFor`: the arc that stands for it, or null if the
- *  two are more than 2.5e-4 apart: then the stretch has to be cut in two. `thinned`: neighbours that one arc can stand for as well become one, with the same integral. */
+ *  two are more than 2.5e-4 apart: then the stretch has to be cut in two. */
 export interface Stretch { first: Vec3; mid: Vec3; last: Vec3; share: number; integral: Vec3; length: number }
 export function arcFor(s: Stretch): Arc | null;
-export function thinned(arcs: readonly Arc[]): Arc[];
+/** Neighbours that one arc can stand for (to `close` at every join, default 2.5e-4) become one, with the same integral and length. Corners stay. */
+export function thinned(arcs: readonly Arc[], close?: number): Arc[];
+/** Thinned until there are at most `most` arcs, twice as coarse each time, up to 0.016. There may be more left: corners stay. */
+export function fitted(arcs: readonly Arc[], most: number): readonly Arc[];
 /** The wave seen from a frame that moves with velocity v (RangeError above γ = 3000, where rounding would show). (1, value)·du is a light-like four-vector, so du′ = γ·(1 − v·value)·du. Integral and period transform to rounding. The values in
  *  between are arcs again and off by less than 1e-3: 0.06°, which nobody sees, and ten times less would take three times as many arcs. */
 export function boosted(w: Wave, v: Vec3): Wave;
@@ -113,11 +116,12 @@ export interface Blow {
 }
 /** The string after a blow at time t: j(σ) = impulse·(1 − x²)³/N with x = (σ − blow.sigma)/width, N so that the impulse is offered in full, also where the stretch reaches beyond an end.
  *  Its own time begins at the blow, σ = 0 stays the same spot, and position(after, 0, …) is the shape position(s, t, …) had. Before the stretch both waves are what they were, after it they are only moved on.
- *  `taken`: the momentum it has really taken in, ∫j⊥ dσ. null if it would get more than `MOST_ARCS` arcs in a wave. */
+ *  `taken`: the momentum it has really taken in, ∫j⊥ dσ. null if a wave would keep more than `MOST_ARCS` arcs. */
 export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken: Vec3 } | null;
 ```
 Closure, the places of the string at the moment of the blow and the balance of momentum hold to rounding, because every new arc is made to have the right integral (`arcWith`); between the ends of an arc
-the new directions are off by less than 1e-3, as in `boosted`.
+the new directions are off by less than 1e-3, as in `boosted`. Only when a wave gets more than 900 arcs, after many blows, is it `fitted` as a whole, so that the search for cusps stays quick: then directions
+are off by up to 0.03 (2°) in the worst case, and the books are as exact as before.
 
 ## Spectrum (`spectrum.ts`)
 α′·M², bosonic, D dimensions of spacetime, critical for D = 26.

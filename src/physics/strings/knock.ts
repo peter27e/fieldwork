@@ -5,7 +5,7 @@
 import { gaussLegendre } from '../core/quadrature';
 import { add, addScaled, dot, norm, normalize, normSq, scale, sub, type Vec3 } from '../core/vec3';
 import { closedStrand, lengthOf, openStrand, position, type Strand } from './strand';
-import { arcFor, arcsWith, slice, thinned, Turn, Wave, type Arc, type Stretch } from './wave';
+import { arcFor, arcsWith, fitted, slice, thinned, Turn, Wave, type Arc, type Stretch } from './wave';
 
 export interface Blow {
   sigma: number;
@@ -13,8 +13,10 @@ export interface Blow {
   width: number;
 }
 
-/** More arcs than this in a wave, and finding the cusps would hold up the picture. */
-export const MOST_ARCS = 3000;
+/** With so many arcs in both waves the cusps are found in about 15 ms. After more blows the waves are drawn a little more coarsely instead of getting more of them. */
+const ENOUGH = 900;
+/** More than this, which only a string with very many corners can have: finding the cusps would hold up the picture. */
+export const MOST_ARCS = 2000;
 
 /** ∫₀ˣ (1 − x²)³. */
 const bellSum = (x: number): number => x * (1 - x * x * (1 - x * x * (3 / 5 - (x * x) / 7)));
@@ -38,7 +40,6 @@ interface Between {
 export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken: Vec3 } | null {
   const { impulse } = blow;
   if (!Number.isFinite(blow.sigma) || !impulse.every(Number.isFinite) || !(blow.width > 0 && blow.width < Infinity)) throw new RangeError('a blow needs a place, a momentum and a width');
-  if (Math.max(s.left.count, s.right.count) > MOST_ARCS) return null;
   const L = lengthOf(s);
   const width = s.open ? blow.width : Math.min(blow.width, L / 2);
   const middle = s.open ? Math.min(L, Math.max(0, blow.sigma)) : blow.sigma - L * Math.floor(blow.sigma / L);
@@ -71,13 +72,13 @@ export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken
     right.push(...hit.right);
     taken = add(taken, hit.taken);
   }
-  // an open string has both in one wave
-  if ((s.open ? left.length + right.length : Math.max(left.length, right.length)) > MOST_ARCS) return null;
   const at = position(s, t, 0);
-  if (!s.open) return { strand: closedStrand(new Wave(left), new Wave(right), at), taken };
-  // the second half of the wave of an open string is what runs the other way, seen from the far end
-  const back = right.reverse().map((x) => ({ from: x.to, to: x.from, length: x.length }));
-  return { strand: openStrand(new Wave([...left, ...back]), at), taken };
+  // the wave of an open string holds both; its second half is what runs the other way, seen from the far end
+  const back = (): Arc[] => right.reverse().map((x) => ({ from: x.to, to: x.from, length: x.length }));
+  const waves = (s.open ? [[...left, ...back()]] : [left, right]).map((arcs) => fitted(arcs, ENOUGH));
+  if (waves.some((arcs) => arcs.length > MOST_ARCS)) return null;
+  const [l, r] = waves.map((arcs) => new Wave(arcs));
+  return { strand: r ? closedStrand(l!, r, at) : openStrand(l!, at), taken };
 }
 
 /** Both waves cut where either of them has a join. */

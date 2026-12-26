@@ -7,7 +7,7 @@ import {
 import { knock, MOST_ARCS, type Blow } from '../../../src/physics/strings/knock';
 import { slice, Wave, waveThrough, type Arc } from '../../../src/physics/strings/wave';
 import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
-import { circle, doodle, randomLoop, randomOpen, square } from './shapes';
+import { circle, randomLoop, randomOpen, square } from './shapes';
 
 /** Between the ends of an arc the directions may be off by this (contract). */
 const OFF = 1e-3;
@@ -321,19 +321,66 @@ describe('knock', () => {
     expect(strand.left.corners()).toHaveLength(4 + 2);
   });
 
-  it('knock after knock the books are right, and the arcs do not pile up without end', () => {
+  it('a blow may be as weak as it likes', () => {
+    // after half of the way to the point, the sides from 1 to 2 move as one
+    const s = square(2);
+    const v = velocity(s, 1, 1.5);
+    expectNear(norm(v), Math.SQRT1_2, 4 * EPS, 'speed');
+    for (const impulse of [[0, 1e-9, 0], [3e-9, 0, 1e-9], [-1e-9, 2e-9, 5e-9], [0, 1e-13, 0]] as Vec3[]) {
+      const { strand, taken } = hit(s, 1, { sigma: 1.5, impulse, width: 0.4 });
+      // sums over at most 12 arcs, together 8 long
+      expectVecNear(momentum(strand), taken, 12 * 8 * EPS, 'momentum');
+      expectNear(lengthOf(strand) - 8, dot(v, taken), 12 * 8 * EPS, 'energy: impulse · velocity. The square of the impulse is below rounding');
+    }
+  });
+
+  it('blow after blow on the same spot: the arcs, cut at each other\'s joins every time, are joined again', () => {
+    const rand = mulberry32(652);
+    for (let i = 0; i < 4; i++) {
+      let s: Strand = i % 2 ? randomLoop(rand, 20) : randomOpen(rand, 20);
+      const counts: number[] = [];
+      for (let k = 0; k < 8; k++) {
+        s = hit(s, 0.01, { sigma: 7, impulse: scale(randomUnitVector(rand), 0.2), width: 1.5 }).strand;
+        counts.push(s.left.count, s.right.count);
+      }
+      expect(Math.max(...counts)).toBeLessThan(400); // at most 334; without joining up to 751
+    }
+  });
+
+  it('what is still stays still: a blow along the way a piece flies turns none of its parts', () => {
+    const rand = mulberry32(651);
+    for (let i = 0; i < 200; i++) {
+      const width = uniform(rand, 0.1, 0.7);
+      const at = uniform(rand, width, 2 - width);
+      const { strand } = hit(square(2), 2, { sigma: at, impulse: [0, 0, uniform(rand, -4, 4)], width });
+      for (const w of [strand.left, strand.right]) {
+        for (let k = 0; k < w.count; k++) expect(norm(sub(w.arc(k).to, w.arc(k).from)), `blow ${i}, arc ${k}`).toBe(0);
+      }
+    }
+  });
+
+  it('takes a hundred blows: the books are right, it stays a free string, and the arcs do not pile up', () => {
     const rand = mulberry32(648);
-    for (const first of [randomLoop(rand, 6), randomOpen(rand, 5)]) {
+    for (const first of [randomLoop(rand, 20), randomOpen(rand, 20)]) {
       let s = first;
       let sum: Vec3 = momentum(s);
-      for (let i = 0; i < 40; i++) {
-        const { strand, taken } = hit(s, uniform(rand, 0, 4), { sigma: uniform(rand, 0, lengthOf(s)), impulse: scale(randomUnitVector(rand), uniform(rand, 0, 1)), width: uniform(rand, 0.1, 1.5) });
+      let most = 0;
+      for (let i = 0; i < 100; i++) {
+        const { strand, taken } = hit(s, uniform(rand, 0, 10), { sigma: uniform(rand, 0, lengthOf(s)), impulse: scale(randomUnitVector(rand), uniform(rand, 0, 2)), width: uniform(rand, 0.3, 3) });
         s = strand;
         sum = add(sum, taken);
+        most = Math.max(most, s.left.count, s.right.count);
       }
-      expectVecNear(momentum(s), sum, 40 * arcs(s) * EPS * lengthOf(s) * 40, 'momentum');
-      expect(arcs(s)).toBeLessThan(2 * MOST_ARCS);
+      // each blow adds the rounding of its sums over all arcs
+      expectVecNear(momentum(s), sum, 100 * 40 * most * EPS * lengthOf(s), 'momentum');
+      expect(most).toBeLessThan(1300);
       expect(norm(driftOf(s))).toBeLessThan(1);
+      for (let i = 0; i < 100; i++) {
+        const [t, sigma] = [uniform(rand, 0, 40), uniform(rand, 0, lengthOf(s))];
+        const [v, x] = [velocity(s, t, sigma), tangent(s, t, sigma)];
+        expectNear(dot(v, x), 0, 8 * EPS, 'Ẋ·X′');
+        if (!s.open) expectVecNear(position(s, t, sigma + lengthOf(s)), position(s, t, sigma), 8 * most * EPS * 100, 'closed');
+      }
     }
   });
 
@@ -351,9 +398,7 @@ describe('knock', () => {
     }
   });
 
-  it('gives up on a string with too many arcs, and if it would get too many', () => {
-    const l = waveThrough(doodle(mulberry32(649), MOST_ARCS + 10), 20);
-    expect(knock(openStrand(l), 0, { sigma: 5, impulse: [0, 1, 0], width: 1 })).toBeNull();
+  it('gives up on a string that would keep too many arcs', () => {
     // corner after corner: none can be left out, and in the stretch each wave gets those of the other as well
     const rand = mulberry32(650);
     const zigzag = (n: number): Strand => openStrand(new Wave(Array.from({ length: n }, () => randomUnitVector(rand)).map((d) => ({ from: d, to: d, length: 20 / n }))));
