@@ -44,6 +44,22 @@ describe('Vectors view', () => {
     expect(hit.distanceTo(new THREE.Vector3(...p))).toBeLessThanOrEqual(1e-11);
   });
 
+  it('a region that was moved since the last frame is met where it is now', () => {
+    const [host, root] = [new THREE.Group(), new THREE.Group()];
+    host.add(root);
+    placeRoot(root, { center: [3, -2, 7], halfSize: 12, worldPerUnit: 2.5 });
+    host.updateMatrixWorld(true);
+    host.position.set(100, 5, 0);
+    host.rotation.set(0.3, 1.1, -0.4);
+    root.position.x = -4;
+    const own = (o: THREE.Object3D) => new THREE.Matrix4().compose(o.position, o.quaternion, o.scale);
+    const p = new THREE.Vector3(5, 0.5, 2);
+    const eye = new THREE.Vector3(60, 40, 50);
+    const ray = new THREE.Ray(eye, p.clone().applyMatrix4(own(host).multiply(own(root))).sub(eye).normalize());
+    // as above, with numbers up to 100 in the matrices: ~1e-12; 1e-10 leaves ~100× margin
+    expect(localRay(root, ray).distanceToPoint(p)).toBeLessThanOrEqual(1e-10);
+  });
+
   it('resize sets the camera aspect', () => {
     const h = harness();
     h.mode.resize(800, 400);

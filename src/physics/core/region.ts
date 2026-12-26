@@ -8,23 +8,23 @@ import type { Vec3 } from './vec3';
  * through). Solvers never see it. Not saved: the host places a sim, the sim does not store where.
  */
 export interface Region {
-  center: Vec3;
+  readonly center: Readonly<Vec3>;
   /** Half the edge of the sim's cube, in the sim's local length unit. */
-  halfSize: number;
-  worldPerUnit: number;
+  readonly halfSize: number;
+  readonly worldPerUnit: number;
 }
 
-export function toLocal(r: Readonly<Region>, world: Vec3): Vec3 {
+export function toLocal(r: Region, world: Vec3): Vec3 {
   const s = r.worldPerUnit;
   return [(world[0] - r.center[0]) / s, (world[1] - r.center[1]) / s, (world[2] - r.center[2]) / s];
 }
 
-export function toWorld(r: Readonly<Region>, local: Vec3): Vec3 {
+export function toWorld(r: Region, local: Vec3): Vec3 {
   const s = r.worldPerUnit;
   return [r.center[0] + local[0] * s, r.center[1] + local[1] * s, r.center[2] + local[2] * s];
 }
 
 /** Keep a local coordinate `margin` local units inside the region's cube. */
-export function clampToRegion(r: Readonly<Region>, x: number, margin: number): number {
+export function clampToRegion(r: Region, x: number, margin: number): number {
   return Math.max(-r.halfSize + margin, Math.min(r.halfSize - margin, x));
 }

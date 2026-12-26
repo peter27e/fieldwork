@@ -21,7 +21,7 @@ import {
 } from './waveModel';
 
 /** A sheet 48 nm wide, 24 world units across like the other sandboxes. */
-export const WAVE_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: SHEET / 2, worldPerUnit: 0.5 };
+export const WAVE_REGION: Region = { center: [0, 0, 0], halfSize: SHEET / 2, worldPerUnit: 0.5 };
 
 export type ActionResult = { ok: true } | { ok: false; reason: string };
 
@@ -126,7 +126,7 @@ export class WaveSim {
   private found: { fringes: Fringes | null } | null = null;
   private disposed = false;
 
-  constructor(private readonly backend: WaveBackend, readonly region: Readonly<Region>, seed: number, private readonly events: WaveEvents = {}) {
+  constructor(private readonly backend: WaveBackend, readonly region: Region, seed: number, private readonly events: WaveEvents = {}) {
     const { n, L } = backend;
     this.random = randomState(seed);
     this.scratch = createWave2D(n, L);

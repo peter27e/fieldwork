@@ -16,7 +16,7 @@ import {
 } from './holeModel';
 
 /** Local unit: GM/c². */
-export const HOLE_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: MAX_R, worldPerUnit: 1 };
+export const HOLE_REGION: Region = { center: [0, 0, 0], halfSize: MAX_R, worldPerUnit: 1 };
 
 /** Values per entry of an item's history: T, x, z, own time. */
 export const PAST = 4;

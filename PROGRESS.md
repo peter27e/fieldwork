@@ -135,6 +135,8 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - **The second review found two scenes on which the new solver never came to an end** (not committed at any time): a strong uniform field through a large surface without a charge, where the quadrature went after its own
   rounding, and a ball that is the same sphere as the surface. The quadrature now stops at 50ε·∫|f|, the flux is asked for at no less than 1·10⁻¹³ of what can go in and out, the same sphere is recognised, and the number of
   divisions has a limit. A search through scenes made of slider values, equal and touching spheres included, found no other: 2032 surfaces and 82 691 loops, at most 1 million points; the old solver went over 2 million 63 times.
+- **Two dents next to each other could push a surface or loop through its own centre** (older than this work, found by the same search). It then has no inside, and the check gave a warning of up to 15 %. `limitBump`
+  (`sim/model.ts`) stops a dent when about a tenth of the radius is left around it: right next to a dent of −0.6 a second one goes to −0.4, from 0.7 rad on to −0.6 as before. Older scenes with deeper dents load as they were.
 - A thin wire on a large loop (0.05 cm on 25 cm) lost five digits in the enclosed current; a cross product instead of a difference keeps them (error 10⁻¹⁴ instead of 5·10⁻¹¹).
 - Checked with the final code at new random places: at 2198 cut balls the two sides differ by at most 5.4·10⁻¹⁰, at 1475 where a second cut or a hole has only just begun by 2.7·10⁻⁹, at 78 504 wires by 8.3·10⁻¹¹, on 187 000
   shapes pushed and pulled at random by 1.5·10⁻⁹; of 4871 balls cut by a millionth to a ten-thousandth of their radius none is missed. What can still escape is a second cut narrower than 0.05 rad right behind the end of a wide
@@ -145,6 +147,10 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   then on WebKit treats all arrays of the page with care (`map` 7 times slower, `splice` at the front 36 times). `vite.config.ts` takes these getters out of three.js; the shaders of sprites, batched meshes, billboards,
   metal and glass come out the same, character by character. Ten electrons now take 3.3 ms, twenty 5.5; the other modes had short arrays only and are as fast as before. In a shader write `matrix.element(0)`, not `matrix[0]`.
   With any three.js other than 0.187 the build stops and says where to look, because another version may use the getters in other places (tried with 0.188, which has them too).
+- The review minors: a drag in a region that its host has turned follows the pointer; a ray meets a region where it is now, not where it was drawn last; `Region` is read-only through and through; the slice is told its size;
+  no made-up quality at the start; a save in the middle of a challenge has a round-trip test (seen to fail without its palette and without its challenge).
+- Files edited by hand: an id that is missing or taken twice is replaced; a direction of any length counts by where it points; an object with damaged numbers is left out, and so is one with sizes far from all that the app
+  can make (below 0.001 or above 1000 cm). Before, such an object could break off the loading halfway, stop the field lines or keep the integrals busy for minutes.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -289,11 +295,6 @@ Decisions taken while you were away that you should check.
 - Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
-- Review minors on the Vectors split (deferred, none visible in the sandbox): drag-plane normals assume
-  no rotated parent; `SliceOverlayView` still defaults its half-size to 12; Delete removes by id, so a
-  hand-edited file with duplicate ids loses both; `localRay` does not refresh `root.matrixWorld`;
-  `Readonly<Region>` is shallow; the v1 round-trip test has no challenge scene; a stray
-  `QualityState` literal for the default detail in `vectorsMode.ts`.
 - E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
 - All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show). Relativity on ultra: "fps is good" (user, 2026-12-24).
 - Times taken in Chromium are too good for Safari: its engine needed up to three times as long for the same shaders on the same Mac. Measure in WebKit too (how: `docs/progress-log.md`, 2026-12-24).

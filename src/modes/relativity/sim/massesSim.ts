@@ -9,7 +9,7 @@ import {
 } from './massesModel';
 
 /** Local unit: AU. */
-export const MASSES_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: FIELD, worldPerUnit: 1 };
+export const MASSES_REGION: Region = { center: [0, 0, 0], halfSize: FIELD, worldPerUnit: 1 };
 
 /** Every so many steps a point is added to the path of a body. */
 export const PATH_EVERY = 8;

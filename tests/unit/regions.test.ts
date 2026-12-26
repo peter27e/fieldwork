@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { Vec3 } from '../../src/physics/core/vec3';
 import { toWorld, type Region } from '../../src/physics/core/region';
 import { VectorsSim } from '../../src/modes/vectors/sim/vectorsSim';
@@ -36,6 +36,14 @@ describe('two sims in two regions', () => {
     const before = JSON.stringify(a.serialize());
     for (let n = 0; n < 50; n++) b.step(1);
     expect(JSON.stringify(a.serialize())).toBe(before);
+  });
+});
+
+describe('a region', () => {
+  it('is read-only through and through: moving its centre behind the back of a sim does not compile', () => {
+    // the view is placed once, and SANDBOX_REGION is shared by every sim that names no region of its own (checked by `npm run typecheck`)
+    expectTypeOf<Region['center']>().toEqualTypeOf<Readonly<Vec3>>();
+    expectTypeOf<Region>().toEqualTypeOf<Readonly<Region>>();
   });
 });
 

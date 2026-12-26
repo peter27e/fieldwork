@@ -58,7 +58,7 @@ From PROGRESS.md ("Game readiness", "Known bugs") and the code:
 |---|---|---|---|
 | G1 | GPU glue is in the mode. After a sim change, `VectorsMode.afterSimChange` pushes sources into beam and tracers, `syncGuns` rebuilds the guns, and `render()` runs the queued beam steps (`gpuPending`, cap 480 per frame). A host that reuses `VectorsView` must copy this. | `vectorsMode.ts` | small: about 60 lines move into the view (6.1) |
 | G2 | The zero-flux and Ampère challenges are judged only after a host runs `computeField` and calls `sim.setIntegrals(revision, …)`. The request mixes integrals with view settings (line density, iso resolution). | `VectorsMode.requestField` | small: the sim builds its own integrals request |
-| G3 | One region per sim, tested alone. Several regions at once are untested. `Region` has no rotation; drag-plane normals assume no rotated parent. | `region.ts`, view | small test now (6.1); rotation later |
+| G3 | One region per sim, tested alone. Several regions at once are untested. `Region` has no rotation; a host may turn the group a region hangs in (drags follow it since 2026-12-26). | `region.ts`, view | small test now (6.1); rotation later |
 | G4 | A save holds the setup, not the running state: `deserialize` calls `load`, which restarts every particle at t = 0. | `vectorsSim.ts` | done 2026-12-22: `running()` / `resume()` in both sims, `capture()` in the modes |
 | G5 | The beam's state exists only in float32 GPU textures. Nothing on the CPU can ask where the beam is; readback is used only by the test harness (`readRenderTargetPixelsAsync` in `gpgpu.ts`). The beam can be seen but cannot act on anything. | `gpuSwarm.ts` | see 3.7 |
 | G6 | Up close: the charge halo becomes a flat disc; equipotentials show facets (72³ cells of 0.33 cm); slice texels are 0.125 cm; points and lines have fixed pixel sizes. Editing assumes an orbit camera. | view, mode | medium (3.8) |
@@ -96,7 +96,7 @@ Sketch, document only. It is extracted when the game starts (section 6), not now
 ```ts
 /** What the engine needs from every headless sim. Names follow VectorsSim. */
 export interface RegionSim<State = unknown> {
-  readonly region: Readonly<Region>;
+  readonly region: Region;
   readonly revision: number;            // bumped by every change; views and workers compare it
   readonly rules: readonly RuleToggle[];// per-region toggles that relax a physical rule (3.11)
   step(dir: 1 | -1): boolean;           // one fixed step; false if impossible

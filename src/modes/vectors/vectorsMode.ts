@@ -19,7 +19,7 @@ import { GPU_STEPS_CAP, LINE_CMAP_FROM, VectorsView, signColor, type Pick, type 
 import type { QualityState } from '../../app/quality';
 import type { FieldRequest, FieldResponse } from './sim/fieldCompute';
 import {
-  DEFAULT_VIEW, anchorOf, newId, setAnchor,
+  DEFAULT_VIEW, anchorOf, limitBump, newId, setAnchor,
   type VObject, type ViewSettings, type VKind, type SurfaceObj, type LoopObj, type ParticleObj,
 } from './sim/model';
 import { PRESETS, PRESET_ORDER, CHALLENGES, CHALLENGE_ORDER, viewWith } from './sim/presets';
@@ -103,7 +103,7 @@ export class VectorsMode implements Mode {
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
   private orbit!: OrbitControls;
   /** Detail of the visuals, from the app's quality setting. */
-  private detail: VectorsDetail = detailFor({ preset: 'high', dprCap: 1.5, renderScale: 1, simScale: 1, bloom: true });
+  private detail!: VectorsDetail;
   private worker!: Worker;
 
   /** The simulation itself; everything else in this class adapts it to the screen, the pointer and the UI. */
@@ -392,8 +392,8 @@ export class VectorsMode implements Mode {
   private pendingDeselect: { x: number; y: number } | null = null;
 
   private startDrag(o: VObject, hit: Pick, e: PointerEvent): DragState {
-    const camDir = new THREE.Vector3();
-    this.camera.getWorldDirection(camDir);
+    // where the camera looks, as a direction of the region: a host may have turned it
+    const camDir = this.view.localRay(new THREE.Ray(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()))).direction;
     const anchor = v3(anchorOf(o));
     const base: DragState = { id: o.id, part: hit.part, pointerId: e.pointerId, plane: new THREE.Plane(), offset: new THREE.Vector3(), moved: false, startX: e.clientX, startY: e.clientY };
     if (e.altKey && (o.kind === 'surface' || o.kind === 'loop')) {
@@ -463,9 +463,7 @@ export class VectorsMode implements Mode {
     if (!p) return;
     if (d.part === 'deform') {
       const amp = (d.bumpAmp0 ?? 0) + p.clone().sub(d.bumpStart!).dot(d.bumpNormal!) / Math.max(0.5, (o as SurfaceObj | LoopObj).radius);
-      const clamped = Math.max(-0.6, Math.min(1.5, amp));
-      if (o.kind === 'surface') o.bumps[d.bump!]!.amplitude = clamped;
-      else if (o.kind === 'loop') o.bumps[d.bump!]!.amplitude = clamped;
+      if (o.kind === 'surface' || o.kind === 'loop') o.bumps[d.bump!]!.amplitude = limitBump(o, d.bump!, amp);
     } else if (d.part === 'handle') {
       const a = v3(anchorOf(o));
       const dirV = p.clone().sub(a);

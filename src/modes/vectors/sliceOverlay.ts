@@ -51,11 +51,14 @@ export class SliceOverlayView {
   /** Finite-difference step in cm (shown in the legend note). */
   h = 0;
 
-  /** @param L half-size of the square slice in cm (the sim region's halfSize) */
+  /**
+   * @param L half-size of the square slice in cm (the sim region's halfSize)
+   * @param n points along each side
+   */
   constructor(
     overlay: HTMLElement,
+    private L: number,
     private n = 192,
-    private L = 12,
   ) {
     this.labels = new LabelLayer(overlay);
     this.data = new Uint8Array(n * n * 4);

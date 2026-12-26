@@ -5,7 +5,7 @@
  * stand-ins; the field worker is replaced by a queue that the test answers with the worker's own
  * computation (`computeField`). The camera is real (plain Three.js maths).
  */
-import { VectorsMode } from '../../src/modes/vectors/vectorsMode';
+import { VectorsMode, detailFor } from '../../src/modes/vectors/vectorsMode';
 import { computeField, type FieldRequest, type FieldResponse } from '../../src/modes/vectors/sim/fieldCompute';
 import { signal } from '../../src/ui/signals';
 import type { VObject } from '../../src/modes/vectors/sim/model';
@@ -81,6 +81,7 @@ export function harness(): Harness {
     did: () => undefined,
     uiBusy: () => false,
   };
+  priv.detail = detailFor(priv.ctx.quality.peek());
   // the view owns the GPU beam, the flow tracers, the slice overlay and the trap sphere
   priv.view = inert({ slice: inert({ legend: null }) });
   priv.orbit = inert();

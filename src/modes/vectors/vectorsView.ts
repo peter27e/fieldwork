@@ -132,7 +132,7 @@ export class VectorsView {
   /** The last frame had more beam steps due than GPU_STEPS_CAP: the beam runs slower than the clock. */
   beamLagging = false;
 
-  constructor(ctx: ViewContext, region: Readonly<Region>) {
+  constructor(ctx: ViewContext, region: Region) {
     this.L = region.halfSize;
     placeRoot(this.root, region);
     this.root.updateMatrixWorld();
@@ -153,7 +153,7 @@ export class VectorsView {
     this.root.add(this.particleDots);
     this.root.add(this.makeBoundsBox());
     // created in this order before the split too (Three breaks sorting ties by creation order)
-    this.slice = new SliceOverlayView(ctx.overlay, 192, this.L);
+    this.slice = new SliceOverlayView(ctx.overlay, this.L);
     this.root.add(this.slice.object);
     // Both GPU systems are sized for simScale = 1; setQuality scales the side by √simScale.
     this.swarm = new GpuSwarm(ctx.renderer, { side: SWARM_SIDE, colormap: this.lut('sequential'), bounds: this.L });

@@ -8,7 +8,7 @@ import {
 } from './flightModel';
 
 /** Local unit: metre. The course has no end; the size only says how far it can be seen. */
-export const FLIGHT_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 300, worldPerUnit: 1 };
+export const FLIGHT_REGION: Region = { center: [0, 0, 0], halfSize: 300, worldPerUnit: 1 };
 
 export const TRAIL_EVERY = 12;
 export const TRAIL_POINTS = 1500;

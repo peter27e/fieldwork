@@ -7,6 +7,9 @@ export type Vec3 = [number, number, number];
 
 export const vec3 = (x = 0, y = 0, z = 0): Vec3 => [x, y, z];
 
+/** Is `v` (from a file) three finite numbers? */
+export const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+
 export const add = (a: Vec3, b: Vec3, out: Vec3 = [0, 0, 0]): Vec3 => {
   out[0] = a[0] + b[0];
   out[1] = a[1] + b[1];

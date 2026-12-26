@@ -199,7 +199,7 @@ export class MatricesView {
   private width = 1;
   private height = 1;
 
-  constructor(ctx: { overlay: HTMLElement }, region: Readonly<Region>) {
+  constructor(ctx: { overlay: HTMLElement }, region: Region) {
     this.L = region.halfSize;
     placeRoot(this.root, region);
     this.root.updateMatrixWorld();

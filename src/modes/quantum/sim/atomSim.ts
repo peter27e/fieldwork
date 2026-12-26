@@ -14,7 +14,7 @@ import type { ActionResult } from './waveSim';
  * Local unit: 1/8 of the radius of the atom in the picture. Atoms from 0.6 nm to 14 nm across are magnified to the same size; `extent()`
  * gives the Bohr radii that fill the region.
  */
-export const ATOM_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 8, worldPerUnit: 1 };
+export const ATOM_REGION: Region = { center: [0, 0, 0], halfSize: 8, worldPerUnit: 1 };
 
 /** Two levels of the mixture whose energies differ: |ψ|² changes with this beat. */
 export interface Beat {

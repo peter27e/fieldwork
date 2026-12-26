@@ -11,7 +11,7 @@ import {
 import { aimAxis, axisOf, clamp, entry, isCount, isNumber, isVec, no, OK, readAxes, unit, type ActionResult } from './common';
 
 /** Local unit: the edge of a cube, 10 cm. The origin is the centre of mass of a floating body, or the point that is held. */
-export const BODY_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 8, worldPerUnit: 1.1 };
+export const BODY_REGION: Region = { center: [0, 0, 0], halfSize: 8, worldPerUnit: 1.1 };
 
 /** Points of the path kept for the picture: one per TRAIL_EVERY steps. */
 export const TRAIL_POINTS = 1200;

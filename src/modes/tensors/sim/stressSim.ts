@@ -10,7 +10,7 @@ import {
 } from './stressModel';
 
 /** Local unit: 1 cm. */
-export const STRESS_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 14, worldPerUnit: 0.45 };
+export const STRESS_REGION: Region = { center: [0, 0, 0], halfSize: 14, worldPerUnit: 0.45 };
 
 export interface StressSetup extends StressExperiment {
   v: 1;

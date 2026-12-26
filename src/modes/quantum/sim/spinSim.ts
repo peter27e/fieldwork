@@ -9,7 +9,7 @@ import {
 import type { ActionResult } from './waveSim';
 
 /** Local unit: the radius of the sphere of directions. It is a map of the state, not a place, so its size is free. */
-export const SPIN_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 2, worldPerUnit: 4 };
+export const SPIN_REGION: Region = { center: [0, 0, 0], halfSize: 2, worldPerUnit: 4 };
 
 /** Points of the path kept for the picture: one per TRAIL_EVERY steps. */
 export const TRAIL_POINTS = 900;

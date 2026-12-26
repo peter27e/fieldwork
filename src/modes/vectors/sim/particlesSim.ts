@@ -1,4 +1,4 @@
-import type { Vec3 } from '../../../physics/core/vec3';
+import { isVec3, type Vec3 } from '../../../physics/core/vec3';
 import type { Constants, FieldSources, ParticleState } from '../../../physics/vectors/types';
 import { PARTICLES } from '../../../physics/vectors/units';
 import { borisInit, borisStep, gammaFromU, particleEnergy, synchronizedU } from '../../../physics/vectors/boris';
@@ -22,8 +22,6 @@ export interface ParticleRun {
   trail: Float64Array;
   trailStep: Int32Array;
 }
-
-const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
 /** Is `r` (from a file) the running state of a particle? */
 export function isParticleRun(r: unknown): r is ParticleRun {

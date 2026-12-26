@@ -164,7 +164,8 @@ Surface shape: see `ClosedSurface` in types.ts. Flux is computed by adaptive qua
 not from the enclosed charge. Where the surface enters or leaves a charge ball the field has a kink. The integral over each ring is
 divided there, and the one over the rings where the number of kinks changes; otherwise a thin cut, or a small one next to a wide one, could be
 stepped over without noticing. The loop below is divided in the same way where it enters or leaves a wire.
-Surface and loop have to be star-shaped about their centre: r > 0 in every direction, all bumps together.
+Surface and loop have to be star-shaped about their centre: r > 0 in every direction, all bumps together. While one drags, `limitBump` in the mode stops dents next to
+each other in time (dozens of them, placed in rings on purpose, still get to the centre).
 The flux is asked for at no less than 1e-13 of all that can go in and out (|E₀| times the area and |q|/ε₀), which is what rounding allows.
 ```ts
 export function surfacePoint(s: ClosedSurface, theta: number, phi: number, out?: Vec3): Vec3;

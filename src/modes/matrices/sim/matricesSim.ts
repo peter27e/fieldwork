@@ -24,7 +24,7 @@ export const DT = 1 / 60;
 export const STEPS_PER_SECOND = 60;
 
 /** The sandbox: a cube of ±4 units at the world origin, 3 world units per unit (24 world units across, like Vectors). */
-export const SANDBOX_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 4, worldPerUnit: 3 };
+export const SANDBOX_REGION: Region = { center: [0, 0, 0], halfSize: 4, worldPerUnit: 3 };
 
 /** A basis image can be dragged through another matrix of the chain only if that one can be undone: σ₃/σ₁ above this. */
 const DRAG_MIN_RCOND = 1e-3;
@@ -186,7 +186,7 @@ export class MatricesSim {
   private cached: Analysis | null = null;
 
   constructor(
-    readonly region: Readonly<Region> = SANDBOX_REGION,
+    readonly region: Region = SANDBOX_REGION,
     private events: SimEvents = {},
   ) {
     this.respawn();

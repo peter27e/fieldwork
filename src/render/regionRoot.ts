@@ -9,8 +9,9 @@ export function placeRoot(root: THREE.Object3D, r: Region): void {
   root.scale.setScalar(r.worldPerUnit);
 }
 
-/** A world ray in the local units of the region group `root` (Three keeps the direction a unit vector). */
+/** A world ray in the local units of the region group `root` as it stands now, drawn or not (Three keeps the direction a unit vector). */
 export function localRay(root: THREE.Object3D, ray: THREE.Ray): THREE.Ray {
+  root.updateWorldMatrix(true, false);
   return ray.clone().applyMatrix4(root.matrixWorld.clone().invert());
 }
 

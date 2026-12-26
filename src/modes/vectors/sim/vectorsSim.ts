@@ -10,13 +10,13 @@ import { fmt } from '../../../physics/core/format';
 import { SimParticle, isParticleRun, type ParticleRun } from './particlesSim';
 import type { FieldResponse } from './fieldCompute';
 import {
-  MAX_CHARGES, MAX_GUNS, MAX_WIRES, anchorOf, fieldSources, newId, setAnchor,
+  MAX_CHARGES, MAX_GUNS, MAX_WIRES, anchorOf, fieldSources, isObject, newId, setAnchor, straighten,
   type LoopObj, type ParticleObj, type SurfaceObj, type VKind, type VObject,
 } from './model';
 import { clampToRegion, toLocal, type Region } from '../../../physics/core/region';
 
 /** The sandbox: a 24 cm cube at the world origin, 1 world unit = 1 cm (Vectors' local unit). */
-export const SANDBOX_REGION: Readonly<Region> = { center: [0, 0, 0], halfSize: 12, worldPerUnit: 1 };
+export const SANDBOX_REGION: Region = { center: [0, 0, 0], halfSize: 12, worldPerUnit: 1 };
 /** Objects stay this far (cm) inside the region's cube. */
 export const REGION_MARGIN_CM = 0.2;
 import { CHALLENGES, CYCLOTRON_TARGET_NS, TRAP_RADIUS, TRAP_TIME_NS, type ChallengeSetup } from './presets';
@@ -104,7 +104,7 @@ export class VectorsSim {
    * @param region where the sim's cube sits in the world (it works in local cm throughout)
    */
   constructor(
-    readonly region: Readonly<Region> = SANDBOX_REGION,
+    readonly region: Region = SANDBOX_REGION,
     private events: SimEvents = {},
   ) {}
 
@@ -433,11 +433,17 @@ export class VectorsSim {
     return { objects: this.objects, constants: this.k, challenge: this.challenge };
   }
 
-  /** Load a saved state; invalid objects are dropped, invalid constants fall back to our universe. */
+  /** Load a saved state; damaged objects are dropped, a missing or taken id is replaced, invalid constants fall back to our universe. */
   deserialize(state: unknown): void {
     const s = state as Partial<SimState> | null;
     if (!s || !Array.isArray(s.objects)) throw new Error('not a Vectors scene');
-    const objects = structuredClone(s.objects).filter(validObject);
+    const objects = structuredClone(s.objects).filter(isObject);
+    const taken = new Set<string>();
+    for (const o of objects) {
+      if (typeof o.id !== 'string' || !o.id || taken.has(o.id)) o.id = newId(o.kind);
+      taken.add(o.id);
+      straighten(o);
+    }
     this.k = { eps0: positive(s.constants?.eps0, 1), c: positive(s.constants?.c, 1) };
     this.challenge = s.challenge && CHALLENGES[s.challenge] ? s.challenge : null;
     this.progress = this.challenge ? 'Running…' : '';
@@ -534,9 +540,4 @@ function wireThreadsLoop(l: LoopObj, point: Vec3, dir: Vec3): boolean {
 
 function positive(x: unknown, fallback: number): number {
   return typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : fallback;
-}
-
-function validObject(o: VObject): boolean {
-  const kinds: VKind[] = ['charge', 'wire', 'uniformE', 'uniformB', 'particle', 'gun', 'surface', 'loop', 'gate', 'target'];
-  return !!o && typeof o === 'object' && kinds.includes(o.kind) && typeof o.id === 'string';
 }
