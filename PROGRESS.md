@@ -186,6 +186,14 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - After many blows a wave had thousands of arcs, and the search for cusps took 0.13 s. Now a wave with more than 900 arcs is drawn a little more coarsely (`fitted`), so a smooth string takes a hundred blows and more, and the search stays
   under about 15 ms. A string made again from its arcs is the same to the last bit, which saves need. Straight pieces stay exactly straight after a blow; before, rounding could turn them by 3e-7, and one test had only passed by luck. Now 81 tests.
 
+### 2026-12-26, the moving string without a picture
+- `src/modes/strings/sim/`: `film.ts` (which strings there are at which step; an event ends one and begins others, and time runs back through it), `motionModel.ts` (curves from sliders or drawn by hand, eight presets, two challenges),
+  `motionSim.ts` (setup, clock, knocks, checks, questions of a host, saves). 45 tests in `tests/unit/`.
+- **The search for the nearest spot missed places** up to 6.5 mm away on the square: where a string has corners, a stretch of it can lie on one single spot, and the search for a dip stopped at such a stretch. Now every smooth piece of the
+  string is looked at by itself, and a piece is left out only if it cannot hold the nearest spot (|X′| ≤ 1 gives a hard bound). Below 1 ms for every preset. `core/roots.ts`, which Vectors uses, is as it was before, `bottom` is exported.
+- After a knock the string is in the same place to rounding at the ends of its arcs, and to a few hundredths of a millimetre between them; the contract said "to rounding" everywhere.
+- The tests were tested with 60 mistakes made on purpose. The first tests let 17 of them through, all gaps in the tests and not in the code; all are caught now.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -242,6 +250,9 @@ Decisions taken while you were away that you should check.
 
 9. Strings (milestone 6), choices made while you were away:
    - Between the ends of an arc a direction may be off by 1e-3 (see the log, "physics of the moving string"). After many blows (more than 900 arcs in a wave) it may be 0.03 (2°) in the worst case, so that the search for cusps stays quick. A string with more than 2000 corners takes no further blow, and the scene says so.
+   - A knock belongs to what happens, not to the setup (like the poke in Tensors): R gives back the string without knocks, a link does not hold them, Undo does not take one back. A save holds them and plays them again when it is loaded.
+   - At most 100 knocks in one film, and no string gets energy for more than 200 m. Lengths 4 to 40 m, tension 0.1 to 10 N, speed up to 0.9 c. The length slider keeps the string as far in its period as it was.
+   - Challenge "two cusps": a closed string without knocks, at least one curve drawn by hand. Challenge "stop": a string at 0.5 c brought below 0.05 c with at most 4 knocks.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -251,7 +262,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/matrices/`: `mat3` (row-major), `rotation` (Rodrigues), `eigen` (Francis QR), `svd`
   (Jacobi, rotations only, `svdPath`), `expm` (Padé, `flow3`, `flowKind`). `src/physics/core/mesh.ts`: cube, signed volume.
 - `src/physics/core/region.ts`: `Region` (centre, half-size, `worldPerUnit`), `toLocal` / `toWorld`, `clampToRegion`, shared by all sims.
-- `src/physics/core/roots.ts`: where a smooth function changes sign (thin pairs included), its least value and where that is; `quadrature.ts`: Gauss–Legendre and adaptive rules, whole or divided at kinks (`integratePieces`).
+- `src/physics/core/roots.ts`: where a smooth function changes sign (thin pairs included), its least value; `quadrature.ts`: Gauss–Legendre and adaptive rules, whole or divided at kinks (`integratePieces`).
 - `vite.config.ts`: also takes the numbered getters out of three.js (Safari's arrays, see the session log of 2026-12-26).
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
@@ -292,6 +303,7 @@ Decisions taken while you were away that you should check.
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
 - `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
   Contract: `docs/contracts/milestone6-physics.md`; not built yet from it: `spectrum`, `circle`, `quintic`.
+- `src/modes/strings/sim/`: the moving string without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`, `common` (checks of loaded data). No scene on screen yet.
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
   `flatPanel.ts` (the flat view beside the scene), `learn/`; sims in `sim/`. Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).

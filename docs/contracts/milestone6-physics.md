@@ -119,8 +119,8 @@ export interface Blow {
  *  `taken`: the momentum it has really taken in, ∫j⊥ dσ. null if a wave would keep more than `MOST_ARCS` arcs. */
 export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken: Vec3 } | null;
 ```
-Closure, the places of the string at the moment of the blow and the balance of momentum hold to rounding, because every new arc is made to have the right integral (`arcWith`); between the ends of an arc
-the new directions are off by less than 1e-3, as in `boosted`. Only when a wave gets more than 900 arcs, after many blows, is it `fitted` as a whole, so that the search for cusps stays quick: then directions
+Closure and the balance of momentum hold to rounding, and so do the places of the string at the ends of the new arcs, because every arc is made to have the right integral (`arcWith`). Between the ends of an arc
+the new directions are off by less than 1e-3, as in `boosted`, and a place by less than 5e-4 of the arc's length (a few hundredths of a millimetre on a string of 20 m). Only when a wave gets more than 900 arcs, after many blows, is it `fitted` as a whole, so that the search for cusps stays quick: then directions
 are off by up to 0.03 (2°) in the worst case, and the books are as exact as before.
 
 ## Spectrum (`spectrum.ts`)

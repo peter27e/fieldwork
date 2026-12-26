@@ -5,7 +5,7 @@
  * then it is also a solution for a relativistic string, and every piece dσ carries the energy dσ. An open string is a closed one of twice the length that lies on itself: r(u) = l(−u).
  */
 import { gaussLegendre } from '../core/quadrature';
-import { lowest } from '../core/roots';
+import { bottom } from '../core/roots';
 import { add, addScaled, cross, distance, dot, norm, normalize, scale, sub, type Vec3 } from '../core/vec3';
 import { JOIN, mirrored, type Wave } from './wave';
 
@@ -54,15 +54,18 @@ export const centre = (s: Strand, t: number): Vec3 => addScaled(addScaled(s.at, 
 /** The mixed terms ∫(R × l − L × r) add up to the ends of L × R, which are parallel: they cancel. */
 export const angularMomentum = (s: Strand): Vec3 => addScaled(cross(s.at, scale(s.left.mean, lengthOf(s))), sub(s.left.area, s.right.area), 0.25 * share(s));
 
-export function measured(s: Strand, t: number): { momentum: Vec3; angular: Vec3 } {
-  const { left, right } = s;
+/** Places σ in [0, period], in order, between which neither wave has a join. */
+function joinsOf({ left, right }: Strand, t: number): number[] {
   const P = left.period;
   const wrap = (x: number): number => x - P * Math.floor(x / P);
-  // between two of these places neither wave has a join
   const joins = [0, P];
   for (let i = 0; i < left.count; i++) joins.push(wrap(left.start(i) - t));
   for (let i = 0; i < right.count; i++) joins.push(wrap(right.start(i) + t));
-  joins.sort((a, b) => a - b);
+  return joins.sort((a, b) => a - b);
+}
+
+export function measured(s: Strand, t: number): { momentum: Vec3; angular: Vec3 } {
+  const joins = joinsOf(s, t);
   const { nodes, weights } = gaussLegendre(8);
   let momentum: Vec3 = [0, 0, 0];
   let angular: Vec3 = [0, 0, 0];
@@ -216,12 +219,31 @@ export function nextAt(s: Strand, c: Cusp, t: number): Cusp {
 
 // ---------------------------------------------------------------- the nearest spot
 
-/** Places looked at first: enough that the distance turns only once between two of them. */
-const looks = (s: Strand): number => Math.min(2048, Math.max(256, s.left.count + s.right.count));
+/**
+ * The lowest value of f along the string, for an f that changes by at most 1 per length: so does any distance, because |X′| ≤ 1. Between two places it is therefore never lower than their mean
+ * less half of what lies between them, and only where that could be the lowest it is searched, one smooth piece at a time: f may have corners, and be constant where the string lies on one spot.
+ */
+function lowest(s: Strand, t: number, f: (sigma: number) => number): { x: number; y: number } {
+  const L = lengthOf(s);
+  const at = joinsOf(s, t).filter((x) => x <= L);
+  for (let i = 1; i <= 256; i++) at.push((i * L) / 256);
+  at.sort((a, b) => a - b);
+  const y = at.map(f);
+  let best = { x: 0, y: Infinity };
+  y.forEach((v, i) => {
+    if (v < best.y) best = { x: at[i]!, y: v };
+  });
+  for (let i = 1; i < at.length; i++) {
+    if ((y[i - 1]! + y[i]! - (at[i]! - at[i - 1]!)) / 2 >= best.y) continue;
+    const turn = bottom(f, at[i - 1]!, at[i]!);
+    if (turn.y < best.y) best = turn;
+  }
+  return best;
+}
 
 export function nearest(s: Strand, t: number, p: Vec3): { sigma: number; distance: number } {
   const x: Vec3 = [0, 0, 0];
-  const best = lowest((sigma) => distance(position(s, t, sigma, x), p), 0, lengthOf(s), looks(s));
+  const best = lowest(s, t, (sigma) => distance(position(s, t, sigma, x), p));
   return { sigma: best.x, distance: best.y };
 }
 
@@ -233,6 +255,6 @@ export function nearestToRay(s: Strand, t: number, origin: Vec3, dir: Vec3): { s
     const a = along(sigma);
     return norm(addScaled(y, dir, -a, y));
   };
-  const best = lowest(off, 0, lengthOf(s), looks(s));
+  const best = lowest(s, t, off);
   return { sigma: best.x, distance: best.y, along: along(best.x) };
 }

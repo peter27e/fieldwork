@@ -373,6 +373,25 @@ describe('nearest spot', () => {
     }
   });
 
+  it('to a point of the string itself, also beside a stretch that lies on one spot, or in the middle of a ring', () => {
+    const rand = mulberry32(640);
+    const ring = closedStrand(circle(0, 6), circle(0, 6));
+    for (const [name, s] of Object.entries({ ...kinds(641), square: square(1.5), ring })) {
+      const L = lengthOf(s);
+      for (const t of [0, 0.3, 0.75, 1.1, uniform(rand, -3, 3)]) {
+        for (let i = 0; i < 300; i++) {
+          const p = position(s, t, (i * L) / 300);
+          // the place is found to 1e-5 of a step of L/256 at most
+          expect(nearest(s, t, p).distance, `${name} at ${t}, spot ${i}`).toBeLessThan((1e-5 * L) / 256);
+          const eye = add(p, scale(randomUnitVector(rand), 3));
+          expect(nearestToRay(s, t, eye, normalize(sub(p, eye))).distance, `${name} at ${t}, ray to spot ${i}`).toBeLessThan((1e-5 * L) / 256);
+        }
+      }
+    }
+    // from the middle of a ring every spot is as near as any other
+    expectNear(nearest(ring, 1.5, [0, 0, 0]).distance, 6 / TAU, 1e-12, 'middle');
+  });
+
   it('to a ray, but not behind its start', () => {
     const rand = mulberry32(637);
     for (const [name, s] of Object.entries(kinds(638))) {

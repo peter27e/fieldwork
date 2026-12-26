@@ -10,7 +10,7 @@ const SECTIONS = 26;
 const GOLDEN = (Math.sqrt(5) - 1) / 2;
 
 /** The lowest point of f between a and b, where f turns once. Any point where f is below `enough` will do. */
-function bottom(f: (x: number) => number, a: number, b: number, enough = -Infinity): { x: number; y: number } {
+export function bottom(f: (x: number) => number, a: number, b: number, enough = -Infinity): { x: number; y: number } {
   let x1 = b - GOLDEN * (b - a);
   let x2 = a + GOLDEN * (b - a);
   let y1 = f(x1);
@@ -79,21 +79,13 @@ export function signChanges(f: (x: number) => number, a: number, b: number, n: n
   return found.sort((p, q) => p - q);
 }
 
-/** The lowest point of f on [a, b], n ≥ 2. */
-export function lowest(f: (x: number) => number, a: number, b: number, n: number): { x: number; y: number } {
+/** The least value of f on [a, b], n ≥ 2. */
+export function least(f: (x: number) => number, a: number, b: number, n: number): number {
   const x = places(a, b, n);
   const y = x.map(f);
-  let best = { x: a, y: Infinity };
-  y.forEach((v, i) => {
-    if (v < best.y) best = { x: x[i], y: v };
-  });
+  let lowest = Math.min(...y);
   for (let i = 0; i <= n; i++) {
-    if (!mayDip(y, i, best.y)) continue;
-    const turn = bottom(f, x[Math.max(0, i - 1)], x[Math.min(n, i + 1)]);
-    if (turn.y < best.y) best = turn;
+    if (mayDip(y, i, lowest)) lowest = Math.min(lowest, bottom(f, x[Math.max(0, i - 1)], x[Math.min(n, i + 1)]).y);
   }
-  return best;
+  return lowest;
 }
-
-/** The least value of f on [a, b], n ≥ 2. */
-export const least = (f: (x: number) => number, a: number, b: number, n: number): number => lowest(f, a, b, n).y;
