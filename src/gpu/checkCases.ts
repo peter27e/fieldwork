@@ -4,6 +4,7 @@ import type { Vec3 } from '../physics/core/vec3';
 import type { Constants, FieldSources, ParticleState } from '../physics/vectors/types';
 import type { SwarmGun } from './gpuSwarm';
 import type { LightCheck, LensCheck, WarpCheck } from './relativityCases';
+import type { SheetCheck } from './sheetCases';
 
 /**
  * Small known cases for the CPU-vs-GPU cross-checks. Shared by the harness page (gpu-check.html,
@@ -298,6 +299,8 @@ export interface GpuCheckResult {
   light: LightCheck;
   warp: WarpCheck;
   lens: LensCheck;
+  /** Only on `?part=veil`. */
+  veil: SheetCheck;
   ready: boolean;
   error?: string;
   renderer: string;

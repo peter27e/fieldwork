@@ -34,16 +34,92 @@ export interface Swept {
   to: number;
 }
 
+/** Which strings are in the picture, and where the points of their surfaces lie: the same formulas for the picture and for the check against `position` (`tests/gpu/veil.spec.ts`). */
+export class Weave {
+  /** Strings in the picture, and cells back in time that it needs. */
+  shown = 0;
+  deep = 1;
+  readonly u = { eye: uniform(new THREE.Vector3()), reach: uniform(1), up: uniform(0), lift: uniform(0) };
+  private readonly tables = new Vec4Buffer(SLOTS * 4 * SHEET);
+  /** Per string: place and time now; from, to, first cell, table; drift and period; weight. */
+  private readonly state = new Vec4Buffer(SLOTS * 4);
+  private readonly tableNode = readOnly(this.tables.node, 'vec4');
+  private readonly stateNode = readOnly(this.state.node, 'vec4');
+  private readonly rows = new Float32Array(SLOTS * 16);
+  private slots: (object | null)[] = new Array<object | null>(SLOTS).fill(null);
+
+  /** The corner of a cell, inside a `Fn`: string `id` / SHEET, place `id` % SHEET along it; `i` cells back in time, `k` 0 or 1 for this place or the next. */
+  point(id: AnyNode, i: AnyNode, k: AnyNode): { at: AnyNode; age: AnyNode; since: AnyNode; left: AnyNode; u: AnyNode; v: AnyNode; period: AnyNode; facing: AnyNode; weight: AnyNode } {
+    const { u } = this;
+    const s = id.div(SHEET).toVar();
+    const n = id.sub(s.mul(SHEET)).toVar();
+    const row = (j: number): AnyNode => this.stateNode.element(s.mul(4).add(j)).toVar();
+    const [here, span, move, more] = [row(0), row(1), row(2), row(3)];
+    const base = int(span.w).mul(4 * SHEET).toVar();
+    /** Entry j of a list, whole periods aside: [place on the wave and integral up to there, direction]. */
+    const read = (side: 0 | 1, j: AnyNode): [AnyNode, AnyNode] => {
+      const whole = floor(float(j).div(SHEET)).toVar();
+      const e = j.sub(int(whole).mul(SHEET)).add(base).add(2 * side * SHEET).toVar();
+      const sum = this.tableNode.element(e).toVar();
+      return [sum.add(vec4(move.xyz, 1).mul(whole.mul(move.w))).toVar(), this.tableNode.element(e.add(SHEET)).xyz.toVar()];
+    };
+    const [L, l] = read(0, n.add(int(span.z)).add(i));
+    const [R, r] = read(1, n.add(k));
+    const time = L.w.sub(R.w).mul(0.5).toVar();
+    const age = here.w.sub(time).toVar();
+    const at: AnyNode = here.xyz.add(L.xyz.sub(R.xyz).mul(0.5)).toVar();
+    // with time pointing up, height gives way to time; so do the directions in which the two waves run
+    at.y.assign(mix(at.y, u.lift.sub(age), u.up));
+    l.y.assign(mix(l.y, 1, u.up));
+    r.y.assign(mix(r.y, 1, u.up));
+    const facing = dot(cross(l, r), normalize((u.eye as AnyNode).sub(at)));
+    return { at, age, since: time.sub(span.x), left: span.y.sub(time), u: L.w, v: R.w, period: move.w, facing, weight: more.x };
+  }
+
+  /** As `Worldsheet.sync`. */
+  sync(swept: readonly Swept[], reach: number, up: number, lift: number, eye: THREE.Vector3): void {
+    const { u, rows } = this;
+    const shown = swept.filter((s) => s.to > s.now - reach && s.from <= s.now).slice(-SLOTS);
+    this.shown = reach > 0 ? shown.length : 0;
+    if (this.shown === 0) return;
+    u.eye.value.copy(eye);
+    u.reach.value = reach;
+    u.up.value = up;
+    u.lift.value = lift;
+    for (let i = 0; i < SLOTS; i++) if (this.slots[i] && !shown.some((s) => s.string.key === this.slots[i])) this.slots[i] = null;
+    this.deep = 1;
+    shown.forEach((s, i) => {
+      const { key, open, period: P, mean, at: start } = s.string;
+      let slot = this.slots.indexOf(key);
+      if (slot < 0) {
+        slot = this.slots.indexOf(null);
+        this.slots[slot] = key;
+        this.tables.upload(s.string.table(), slot * 4 * SHEET);
+      }
+      // float32 knows places only near the start of a clock: whole periods of the waves are taken out here
+      const whole = Math.floor(s.now / P) * P;
+      const at = addScaled(start, mean, whole) as Vec3;
+      const now = s.now - whole;
+      const h = P / SHEET;
+      const first = Math.floor((2 * (now - Math.min(reach, P / 2))) / h) - 2;
+      this.deep = Math.max(this.deep, Math.min(DEEP, Math.ceil((2 * Math.min(reach, P / 2)) / h) + 5));
+      const held = (x: number): number => Math.min(1e6, Math.max(-1e6, x));
+      rows.set([...at, now, held(s.from - whole), held(s.to - whole), first, slot, ...mean, P, open ? 0.5 : 1, 0, 0, 0], 16 * i);
+    });
+    this.state.upload(rows);
+  }
+
+  dispose(): void {
+    this.tables.dispose();
+    this.state.dispose();
+  }
+}
+
 export class Worldsheet {
   readonly object: THREE.Mesh;
   private readonly geometry = new THREE.BufferGeometry();
   private readonly material = new THREE.NodeMaterial();
-  private readonly tables = new Vec4Buffer(SLOTS * 4 * SHEET);
-  /** Per string: place and time now; from, to, first cell, table; drift and period; weight. */
-  private readonly state = new Vec4Buffer(SLOTS * 4);
-  private readonly rows = new Float32Array(SLOTS * 16);
-  private slots: (object | null)[] = new Array<object | null>(SLOTS).fill(null);
-  private readonly u = { eye: uniform(new THREE.Vector3()), reach: uniform(1), up: uniform(0), lift: uniform(0) };
+  private readonly weave = new Weave();
 
   constructor() {
     const place = new Float32Array((DEEP + 1) * 2 * 3);
@@ -62,7 +138,7 @@ export class Worldsheet {
   }
 
   private build(): void {
-    const { u, material: mat } = this;
+    const { material: mat, weave } = this;
     mat.transparent = true;
     mat.depthWrite = false;
     mat.side = THREE.DoubleSide;
@@ -70,41 +146,18 @@ export class Worldsheet {
     mat.blending = THREE.AdditiveBlending;
     mat.fog = false;
     mat.lights = false;
-    const tables = readOnly(this.tables.node, 'vec4');
-    const state = readOnly(this.state.node, 'vec4');
     /** Age, time since it began, time until it ended, and l × r seen from the eye. */
     const about: AnyNode = varying(vec4(0), 'vAbout');
     const lattice: AnyNode = varying(vec2(0), 'vLattice');
     const weight: AnyNode = varying(float(0), 'vWeight');
 
     mat.vertexNode = Fn(() => {
-      const id = int(instanceIndex);
-      const s = id.div(SHEET).toVar();
-      const n = id.sub(s.mul(SHEET)).toVar();
-      const row = (k: number): AnyNode => state.element(s.mul(4).add(k)).toVar();
-      const [here, span, move, more] = [row(0), row(1), row(2), row(3)];
       const corner: AnyNode = positionGeometry;
-      const base = int(span.w).mul(4 * SHEET).toVar();
-      /** Entry i of a list, whole periods aside: [place on the wave and integral up to there, direction]. */
-      const read = (side: 0 | 1, i: AnyNode): [AnyNode, AnyNode] => {
-        const k = floor(float(i).div(SHEET)).toVar();
-        const j = i.sub(int(k).mul(SHEET)).add(base).add(2 * side * SHEET).toVar();
-        const sum = tables.element(j).toVar();
-        return [sum.add(vec4(move.xyz, 1).mul(k.mul(move.w))).toVar(), tables.element(j.add(SHEET)).xyz.toVar()];
-      };
-      const [L, l] = read(0, n.add(int(span.z)).add(int(corner.x)));
-      const [R, r] = read(1, n.add(int(corner.y)));
-      const time = L.w.sub(R.w).mul(0.5).toVar();
-      const age = here.w.sub(time).toVar();
-      const at: AnyNode = here.xyz.add(L.xyz.sub(R.xyz).mul(0.5)).toVar();
-      // with time pointing up, height gives way to time; so do the directions in which the two waves run
-      at.y.assign(mix(at.y, u.lift.sub(age), u.up));
-      l.y.assign(mix(l.y, 1, u.up));
-      r.y.assign(mix(r.y, 1, u.up));
-      about.assign(vec4(age, time.sub(span.x), span.y.sub(time), dot(cross(l, r), normalize((u.eye as AnyNode).sub(at)))));
-      lattice.assign(vec2(L.w, R.w).div(move.w).mul(THREADS));
-      weight.assign(more.x);
-      return (cameraProjectionMatrix as AnyNode).mul((modelViewMatrix as AnyNode).mul(vec4(at, 1)));
+      const p = weave.point(int(instanceIndex), int(corner.x), int(corner.y));
+      about.assign(vec4(p.age, p.since, p.left, p.facing));
+      lattice.assign(vec2(p.u, p.v).div(p.period).mul(THREADS));
+      weight.assign(p.weight);
+      return (cameraProjectionMatrix as AnyNode).mul((modelViewMatrix as AnyNode).mul(vec4(p.at, 1)));
     })() as AnyNode;
 
     const color = (hex: string): AnyNode => {
@@ -112,7 +165,7 @@ export class Worldsheet {
       return vec3(c.r, c.g, c.b);
     };
     mat.fragmentNode = Fn(() => {
-      const back = about.x.div(u.reach).toVar();
+      const back = about.x.div(weave.u.reach).toVar();
       about.x.lessThan(0).or(back.greaterThan(1)).or(about.y.lessThan(0)).or(about.z.lessThan(0)).discard();
       const fade = back.oneMinus().toVar();
       // dσ·dt over the area it covers in the picture: bright where the string was slow to leave, or where one looks along the surface
@@ -130,43 +183,17 @@ export class Worldsheet {
 
   /** `reach`: how long the trail is (m of light). `up`: 0 in space, 1 with time pointing up, the present at the height `lift`. `eye`: the camera in local units. */
   sync(swept: readonly Swept[], reach: number, up: number, lift: number, eye: THREE.Vector3): void {
-    const { u, rows } = this;
-    const shown = swept.filter((s) => s.to > s.now - reach && s.from <= s.now).slice(-SLOTS);
-    this.object.visible = shown.length > 0 && reach > 0;
+    this.weave.sync(swept, reach, up, lift, eye);
+    const { shown, deep } = this.weave;
+    this.object.visible = shown > 0;
     if (!this.object.visible) return;
-    u.eye.value.copy(eye);
-    u.reach.value = reach;
-    u.up.value = up;
-    u.lift.value = lift;
-    for (let i = 0; i < SLOTS; i++) if (this.slots[i] && !shown.some((s) => s.string.key === this.slots[i])) this.slots[i] = null;
-    let deep = 1;
-    shown.forEach((s, i) => {
-      const { key, open, period: P, mean, at: start } = s.string;
-      let slot = this.slots.indexOf(key);
-      if (slot < 0) {
-        slot = this.slots.indexOf(null);
-        this.slots[slot] = key;
-        this.tables.upload(s.string.table(), slot * 4 * SHEET);
-      }
-      // float32 knows places only near the start of a clock: whole periods of the waves are taken out here
-      const whole = Math.floor(s.now / P) * P;
-      const at = addScaled(start, mean, whole) as Vec3;
-      const now = s.now - whole;
-      const h = P / SHEET;
-      const first = Math.floor((2 * (now - Math.min(reach, P / 2))) / h) - 2;
-      deep = Math.max(deep, Math.min(DEEP, Math.ceil((2 * Math.min(reach, P / 2)) / h) + 5));
-      const held = (x: number): number => Math.min(1e6, Math.max(-1e6, x));
-      rows.set([...at, now, held(s.from - whole), held(s.to - whole), first, slot, ...mean, P, open ? 0.5 : 1, 0, 0, 0], 16 * i);
-    });
-    this.state.upload(rows);
     this.geometry.setDrawRange(0, 6 * deep);
-    setDotCount(this.object, shown.length * SHEET);
+    setDotCount(this.object, shown * SHEET);
   }
 
   dispose(): void {
     this.geometry.dispose();
     this.material.dispose();
-    this.tables.dispose();
-    this.state.dispose();
+    this.weave.dispose();
   }
 }

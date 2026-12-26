@@ -5,6 +5,7 @@ import { FlowTracers } from './flowTracers';
 import { FieldSampler } from './fieldSampler';
 import { waveCheck } from './waveCheck';
 import { lensCheck, lightCheck, warpCheck } from './relativityCheck';
+import { sheetCheck } from './sheetCheck';
 import { gpuMemory } from '../render/gpuMemory';
 import { makeFloorGrid } from '../render/floorGrid';
 import {
@@ -214,7 +215,7 @@ async function resumeCheck(renderer: THREE.WebGPURenderer): Promise<GpuCheckResu
   };
 }
 
-async function run(): Promise<Omit<GpuCheckResult, 'wave' | 'light' | 'warp' | 'lens'>> {
+async function run(): Promise<Omit<GpuCheckResult, 'wave' | 'light' | 'warp' | 'lens' | 'veil'>> {
   const part = new URLSearchParams(location.search).get('part');
   if (part === 'light' || part === 'warp') {
     const renderer = new THREE.WebGPURenderer({ antialias: false });
@@ -225,6 +226,11 @@ async function run(): Promise<Omit<GpuCheckResult, 'wave' | 'light' | 'warp' | '
     const renderer = new THREE.WebGPURenderer({ antialias: false });
     await renderer.init();
     return { ready: true, lens: await lensCheck(renderer) } as GpuCheckResult;
+  }
+  if (part === 'veil') {
+    const renderer = new THREE.WebGPURenderer({ antialias: false });
+    await renderer.init();
+    return { ready: true, veil: await sheetCheck(renderer) } as GpuCheckResult;
   }
   if (part === 'wave') {
     const renderer = new THREE.WebGPURenderer({ antialias: false });

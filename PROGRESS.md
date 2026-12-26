@@ -251,6 +251,11 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - 10 new tests of the physics and 15 of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests, one of which compares colours in the picture with the formula (38 mistakes in picture and scene, 36 noticed, two
   change nothing visible). Memory is the same after 1 and 11 rounds. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.6 to 3.4 ms.
 
+### 2026-12-27, the veil on the GPU against the string itself
+- `tests/gpu/veil.spec.ts`: 2700 points of the veil in each of nine pictures (all presets, knocked strings, more strings than fit, after a million periods, with time pointing up and on the way there, a vibrating string) are computed by the shader and
+  compared with the string in float64. All lie within the bound for rounding (at most 0.68 of it, 0.02 mm on 20 m). A picture checks that each string is shown exactly as long as it was there. 36 mistakes made on purpose, all noticed.
+- `Weave` in `worldsheet.ts` holds the points, so picture and check use the same formulas. The harness page has a part for it (`gpu-check.html?part=veil`).
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -443,6 +448,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle and hidden shape are done. Still to do: the veil on the GPU against the CPU, intro,
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle and hidden shape are done, and the veil is checked on the GPU. Still to do: the intro,
    the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
