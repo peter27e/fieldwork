@@ -65,3 +65,24 @@ for (const dpr of [1, 2]) {
     });
   });
 }
+
+/**
+ * A getter named 0, 1, 2 … on an object that others inherit from makes WebKit (Safari) keep every array of the page on a slow path from then on: `map` takes
+ * 7 times as long, `splice` at the front 36 times. three.js gives such getters to its shader nodes; `vite.config.ts` takes them out.
+ */
+test('no numbered getters, which would slow down every array in Safari', async ({ page }) => {
+  await page.addInitScript(() => {
+    const found: string[] = ((window as unknown as { __numbered: string[] }).__numbered = []);
+    const note = (key: PropertyKey, d: PropertyDescriptor): void => {
+      if ((d.get || d.set) && /^\d+$/.test(String(key))) found.push(String(key));
+    };
+    const { defineProperty, defineProperties } = Object;
+    Object.defineProperty = <T>(o: T, key: PropertyKey, d: PropertyDescriptor & ThisType<unknown>): T => (note(key, d), defineProperty(o, key, d));
+    Object.defineProperties = <T>(o: T, all: PropertyDescriptorMap & ThisType<unknown>): T => {
+      for (const key of Object.keys(all)) note(key, all[key]!);
+      return defineProperties(o, all);
+    };
+  });
+  await open(page);
+  expect(await page.evaluate(() => (window as unknown as { __numbered: string[] }).__numbered)).toEqual([]);
+});

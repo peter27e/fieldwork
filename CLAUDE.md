@@ -84,7 +84,8 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   Traps: a point is 1 px (use `src/render/dots.ts`), no `LineLoop`, WGSL may assume there is no NaN or infinity, `sin`/`cos` are
   specified on [−π, π] only, coloured instances only through `colouredInstances` (`src/render/buffers.ts`), render targets are not flipped
   (sample at 1 − v on a mesh), buffers are freed only by `dispose()`, texture nodes that start with the same texture share one
-  slot (set `mergeable = false` on a node whose `value` is swapped later).
+  slot (set `mergeable = false` on a node whose `value` is swapped later), a column is `matrix.element(0)`, not `matrix[0]`: `vite.config.ts` takes
+  three's numbered getters out, because with them every array of the page is slow in Safari.
 - Matrices (milestone 2): one scene with two readings of A: Map (A as a shape change) and Flow (ẋ = A·x). The
   transport bar plays the map: its SVD (rotate, stretch, rotate) or the chain one matrix after the other.
   Five challenges: match, spiral, mirror, flatten, commute.

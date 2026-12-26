@@ -23,8 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 5 (Tensors) is built and tested (2026-12-24) and waits for the user's try-out**: stress, inertia, curved surface. Design (approved by the user) in
-`docs/plans/2026-12-24-tensors-design.md`, contract in `docs/contracts/milestone5-physics.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
+**Milestone 6 (Strings) comes next and has not begun**: it starts with a design that the user approves. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+`docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
 to WebGPU. **The WebGPU port is done for the Mac** and merged into `main` on 2026-12-22 (plan `docs/plans/2026-12-18-webgpu-switch.md`, log of
@@ -56,7 +56,8 @@ more feedback welcome.
   to `sim.setIntegrals` (the mode does this through its worker).
 - Frame time (user's reading, 2026-12-18, `main`, default scene untouched, on the user's Mac):
   auto 60 fps, high 55–60, ultra 50–60. Auto holds 60 (it is capped by the display, so the headroom
-  is unknown); high and ultra take a full 60 Hz frame or more (up to 18–20 ms) for one sandbox on
+  is unknown; measured 2026-12-26, see the session log: 2 to 5 ms on ultra, 0.2 ms more for each single
+  particle with its trail); high and ultra took a full 60 Hz frame or more (up to 18–20 ms) for one sandbox on
   its own. For the game, one Vectors region must fit in a share of the frame next to everything
   else: that budget is the open question, not reached yet.
 
@@ -118,65 +119,18 @@ Milestone 1 is done only when (from `PROMPT.md`):
 6. The user tries it (`npm run dev`), reports an fps reading, and gives feedback.
 
 ## Session log (current milestone, newest last; update on every commit)
-Milestones 1 to 4: `docs/progress-log.md`. When a milestone closes, move its entries there.
+Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its entries there.
 
-### 2026-12-24, milestone 4 closed by the user ("fps is good, let's close relativity")
-- Read again on ultra in Safari after the black hole and many masses were made faster. The choices in item 7 of "Needs your review" stand.
+### 2026-12-26, milestone 5 closed by the user ("tensor 60fps, all modes, ultra, looks good")
+- "All modes" is taken to mean the three scenes of Tensors. The choices in item 8 of "Needs your review" stand.
 
-### 2026-12-24, milestone 5 begins: design and contract
-- The user chose: hills on base shapes for the surface, a block that visibly deforms, a spinning top under gravity, walking on the surface, all three scenes in one go.
-  Also allowed: pushing finished steps to `main`, up to five Sonnet agents, the leftovers in `docs/plans/open-agent-tasks.md` if there is time.
-- Contract written before any code. Main calls: paths and arrows on the surface are moved in space, not in u, v (no trouble at the poles); the top is integrated by splitting, fourth order.
-
-### 2026-12-24, Tensors: physics
-- `src/physics/tensors/`: `symmetric` (Jacobi), `stress`, `rigidBody` (splitting with Suzuki's composition), `surface`, `geodesic`; 102 tests written by two Sonnet agents from the contract without
-  seeing the solvers, all green. One of them had widened a tolerance: undone, the principal axes are now straightened once at the end instead (8ε).
-- Gauss and Bonnet as a cross-check of everything together: on all four shapes with hills an arrow comes back turned by ∬K dA to 1e-8, and ∬K dA over a sculpted sphere is 4π to 13 digits.
-
-### 2026-12-24, Tensors: the three sims without a view
-- `src/modes/tensors/sim/`: a block under stress, a body of cubes that is thrown or held, a surface to sculpt with paths, a carried arrow and a walker. Presets, six challenges, saves.
-- A Sonnet agent wrote 90 tests and found 13 faults, all fixed: among them the motor and a lighter material could spin a body without limit (the motor now switches itself off at 50 rad/s, and a run
-  backwards undoes that), start directions of the ring and planet presets were not quite along the surface, names such as `constructor` passed as a material, a refused cube counted as a change.
-- Dragging a hill in the heaviest scene (24 narrow hills, 45 paths of 40 units) takes 40 ms instead of 400.
-
-### 2026-12-24, Tensors: the three scenes on screen
-- Stress (block cut open, arrows to drag, Mohr's circles), Inertia (body of cubes, ω and L, sphere with the lines of equal energy, stand and floor when it is held), Curved surface (hills to pull,
-  paths, loop with a carried arrow, map in u and v, walking on it). Guide, info in three depths, formulas, legends and checks for each.
-- The mesh of the surface is computed from `Surface.jet` on the CPU, not by a second copy of the formulas in a shader as first planned: one source, nothing to cross-check.
-- Shared parts taken out of the spin view: `src/render/arrow.ts`, `src/render/dragging.ts`. `FatLines` has an option for lines that lie on a surface.
-
-### 2026-12-24, Tensors: Learn chapter
-- Eight pages (`src/modes/tensors/learn/`): an arrow and its numbers, the force on a cut, Mohr's circle, inertia, the wing nut, the top, lengths on a map, an arrow that comes back turned.
-  Each has a demo run by the solvers of the scenes, two goals and three questions; `tests/unit/learnTensors.test.ts` checks the demos against formulas worked out on their own.
-
-### 2026-12-24, the flash when landing in a mode (all modes)
-- For one frame after flying in, the enlarged preview was drawn instead of the scene (`App.frame` drew the home screen once more). Fixed; `transition.spec.ts` now also looks at that one frame.
-- Tensors: a drag is dropped when its object goes away under it (undo, preset, Delete); releasing after that crashed the curved surface.
-
-### 2026-12-24, Tensors: corrections from five Sonnet agents (review of the code, two try-outs, a check of the Learn chapter, browser tests)
-- Physics: over the narrowest and steepest ground that the scene allows, paths were off by up to 3·10⁻² and the sums of curvature by up to 3·10⁻², above the limits shown. Steps get shorter near narrow hills
-  (`Surface.parts`, `stride`), sums are divided where needed (`adaptiveCells`). Now below 10⁻⁶ and 10⁻⁸, pinned by tests.
-- Curved surface: the clock runs from 0 until nothing moves any more (it counted on for ever, so that running backwards showed nothing for a long time, and below 0 new paths did not start). The camera stays above a ground
-  with an edge. Presets and challenges start with the view from the front. Arrows are seen faintly through a hill. The ring shows paths that are gathered outside and driven apart inside. [C] instead of [O] for the loop.
-- Stress: steps of the cells follow the strength of the material, up to its limit; rounding noise is written as 0; pull and push have a colour each in the legend. Inertia: joints of the cubes drawn in the material (gaps thinner
-  than a pixel broke into dots), smooth way of a fast axis, a stronger poke, a note when the motor has switched itself off.
-- All modes: each scene has its own progress in the guide (it kept the steps of the scene before), messages of a scene go with it, Esc closes the shortcuts first, hints of the tools lie above other panels.
-- Learn: six statements that were wrong or true only with a condition (Mohr's circle holds in one plane; chalk breaks under pull, steel slips under shear; Mercator's map), and many smaller ones in wording.
-- Browser tests: `tensors*.spec.ts` (51 tests with a real mouse), Tensors in the guide, layout, saves and transition specs.
-- Vectors: the lead "the Gauss flux misses a ball just outside a large surface" was checked and is no fault (worst of 3000 places 10⁻¹³); a test pins it.
-
-### 2026-12-24, leftovers in Vectors (allowed by the user for after Tensors)
-- ∇·E and ∇×B on the slice: where the plane cuts a charge or a wire, the cut is outlined and drawn on top of the source, with ρ/ε₀ or μ₀·J·ŷ next to it; the legend says that it is exactly 0 everywhere else, or
-  that nothing is cut at this height. A level wire says that its current runs along the slice. The probe reads the value at the pointer itself (∇·E and ∇×B from Gauss's and Ampère's laws: exactly 0 in empty space, no rounding noise) and no longer at the nearest of 192 × 192
-  points. Charges do not shine while ∇·E is shown, or their glow would hide it.
-- The review of `vectorsMode.ts`, `vectorsView.ts`, `presets.ts` and `content.ts`, cut off before, is finished (Sonnet agent; each finding checked in the code, tests written first). Fixed: a moved Gauss surface or loop
-  was still drawn at its old place, and a turned loop in its old plane; a level wire had no field lines in work-plane mode; the speed handle of a particle turned round close to it; a selected Gauss surface did not light
-  up, or stayed lit; Undo or Delete in the middle of a drag went on with the drag; holding X flipped the sign again and again; a wire without a current or a charge of 0 hid the lines of a uniform field; four wrong statements in
-  the explanation. Tests: `tests/e2e/vectors-objects.spec.ts`, `tests/unit/fieldCompute.test.ts`.
-- Legends: the words next to a coloured dot are in the normal text colour in every mode (a dark colour made them unreadable), and dark dots have a rim.
-- Test pass on `be580e7`, Tensors and these leftovers together: physics and unit 1308/1308, GPU and browser 327 passed, 0 failed (8 run only on request), build and typecheck clean, no console errors, no GPU leak in any
-  mode. All pictures of Tensors and Vectors looked at.
-- The middle tick of a signed logarithmic legend is right: all such scales in the program go from −x to +x.
+### 2026-12-26, leftovers in Vectors ("Clean up vector leftovers")
+- **Frame times of the heavier scenes** (WebKit on the user's Mac, ultra, 1440 × 812 @2x, every frame worth 1/60 s): presets 1.8 to 5.2 ms (gun beam 5.2, trap 2.0). The fullest scene, 16 charges, 8 wires, 4 guns and every
+  overlay: 6.7 ms, at ×16 15 ms.
+- **Every array in Safari was on a slow path**, found while measuring single particles: ten electrons took 15.3 ms per frame, twenty 29.5. three.js gives its shader nodes getters named 0 … 31 on a prototype, and from
+  then on WebKit treats all arrays of the page with care (`map` 7 times slower, `splice` at the front 36 times). `vite.config.ts` takes these getters out of three.js; the shaders of sprites, batched meshes, billboards,
+  metal and glass come out the same, character by character. Ten electrons now take 3.3 ms, twenty 5.5; the other modes had short arrays only and are as fast as before. In a shader write `matrix.element(0)`, not `matrix[0]`.
+  With any three.js other than 0.187 the build stops and says where to look, because another version may use the getters in other places (tried with 0.188, which has them too).
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -220,7 +174,7 @@ Decisions taken while you were away that you should check.
    - Challenges: 4 s younger than the twin at home; both lamps at the same moment; light around the hole 1.5 times (the map hides the circle of light until then); a clock in orbit at 80 %; the Einstein ring (the view has to stand still for 0.7 s).
    - The spacetime diagram grows with the flight, up to 6 times, then follows you and leaves the flashes behind (T sends new ones).
 
-8. Tensors (milestone 5), choices made while you were away. Constants at the top of `stressModel.ts`, `bodyModel.ts`, `surfaceModel.ts` in `src/modes/tensors/sim/`:
+8. Tensors (milestone 5), choices made while you were away; they stood when the user closed the milestone on 2026-12-26. Constants at the top of `stressModel.ts`, `bodyModel.ts`, `surfaceModel.ts` in `src/modes/tensors/sim/`:
    - Stress: at most 4 times the strength of the material can be set. Past the yield strength the scene warns and goes on drawing Hooke's law. Deformation drawn ×150 for steel, ×20 to ×250 for the other metals, ×1.5 for rubber (a slider).
      Time only turns the cut or your axes; there is nothing else here that takes time.
    - Inertia: cubes of 10 cm, 60 at most, the body has to hang together. It stays in place (a push moves only its rotation) and never hits its stand or the floor. A motor drives up to 50 rad/s.
@@ -240,6 +194,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/matrices/`: `mat3` (row-major), `rotation` (Rodrigues), `eigen` (Francis QR), `svd`
   (Jacobi, rotations only, `svdPath`), `expm` (Padé, `flow3`, `flowKind`). `src/physics/core/mesh.ts`: cube, signed volume.
 - `src/physics/core/region.ts`: `Region` (centre, half-size, `worldPerUnit`), `toLocal` / `toWorld`, `clampToRegion`, shared by all sims.
+- `vite.config.ts`: also takes the numbered getters out of three.js (Safari's arrays, see the session log of 2026-12-26).
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`, `dots.ts` sized points,
@@ -287,7 +242,7 @@ Decisions taken while you were away that you should check.
 ## Branches
 - `main`: all finished work (see "Done"). `wip/physics-tests` and `wip/gpu` were merged into it
   (2026-12-17) and deleted on 2026-12-18, locally and on GitHub.
-- `tensors`: milestone 5; every finished step is merged into `main` (fast-forward) and pushed.
+- `tensors`: milestone 5, finished; all of it is in `main`. The worktree `.claude/worktrees/webgpu` has it checked out.
 - `worktree-agent-*`: removed on 2026-12-24 with the user's permission, worktrees included (nothing in them was missing from `main`,
   except an unreviewed benchmark spec that nobody needs any more).
 - The GPU-spec agent's worktree and branch were removed on 2026-12-18 (fully merged, no extra commits).
@@ -319,7 +274,6 @@ Decisions taken while you were away that you should check.
 - Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
-- Only one fps reading so far (default scene). Heavier scenes (a gun beam, the trap preset) are unmeasured on real hardware.
 - Review minors on the Vectors split (deferred, none visible in the sandbox): drag-plane normals assume
   no rotated parent; `SliceOverlayView` still defaults its half-size to 12; Delete removes by id, so a
   hand-edited file with duplicate ids loses both; `localRay` does not refresh `root.matrixWorld`;
@@ -358,6 +312,5 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 5 (Tensors) waits for the user: try-out, fps, item 8 of "Needs your review". Fix what comes back, then the user closes it. Do not start Strings before that.
-   Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
-2. Look at the deferred review minors under "Known bugs".
+1. Milestone 6 (Strings, the last mode of the brief): write a design and let the user approve it. Do not start before the user says so.
+2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
