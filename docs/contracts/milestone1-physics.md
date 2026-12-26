@@ -45,11 +45,25 @@ export function dopri5Step(f: Deriv, t: number, y: Float64Array, h: number, out:
 ```ts
 export function gaussLegendre(n: number): { nodes: Float64Array; weights: Float64Array }; // on [−1, 1]
 export function integrateGL(f: (x: number) => number, a: number, b: number, n: number): number;
-/** Adaptive Gauss–Kronrod (G7/K15), global error target tol (absolute). */
-export function adaptiveGK(f: (x: number) => number, a: number, b: number, tol: number):
+/** Adaptive Gauss–Kronrod (G7/K15), global error target tol (absolute). Begins with `panels` equal panels (1 if left out); what lies between the
+ *  nodes of all of them is never seen. The claimed error comes from two estimates since 2026-12-26: |K15 − G7| alone is zero wherever a kink lies
+ *  in the wrong place of a panel, which was then taken for finished. Stops where rounding sets the limit, at 50ε·∫|f|, however little is asked for. */
+export function adaptiveGK(f: (x: number) => number, a: number, b: number, tol: number, panels?: number):
   { value: number; error: number; evaluations: number };
 /** ∫₀¹∫₀¹ f(x)(y) dy dx from nx · ny cells of 6 × 6 Gauss points, divided where f is not smooth enough; `tol` per cell. (Added for milestone 5.) */
 export function adaptiveCells(f: (x: number) => (y: number) => number, nx: number, ny: number, tol: number, most?: number): number;
+/** ∫ f from the first of `points` to the last, piece by piece; `tol` for all of it. At the points f may have a kink or start like a square root. (Added 2026-12-26.) */
+export function integratePieces(f: (x: number) => number, points: readonly number[], tol: number):
+  { value: number; error: number; evaluations: number };
+```
+`roots.ts` (added 2026-12-26). f is smooth on [a, b], is asked only there, and turns at most once within two of the n equal steps it is looked at in.
+```ts
+/** The ends of n equal steps from a to b: n + 1 places. */
+export function places(a: number, b: number, n: number): number[];
+/** Where f changes sign in [a, b), in order, each to 1e-9 of a step. Two of them closer together than a step are found as well. */
+export function signChanges(f: (x: number) => number, a: number, b: number, n: number): number[];
+/** The least value of f on [a, b]. */
+export function least(f: (x: number) => number, a: number, b: number, n: number): number;
 ```
 `fft.ts`
 ```ts
@@ -147,7 +161,11 @@ export function cutWires(src: FieldSources, k: Constants, height: number, half: 
 
 ## Gauss surface (`src/physics/vectors/gauss.ts`)
 Surface shape: see `ClosedSurface` in types.ts. Flux is computed by adaptive quadrature over (θ, φ),
-not from the enclosed charge.
+not from the enclosed charge. Where the surface enters or leaves a charge ball the field has a kink. The integral over each ring is
+divided there, and the one over the rings where the number of kinks changes; otherwise a thin cut, or a small one next to a wide one, could be
+stepped over without noticing. The loop below is divided in the same way where it enters or leaves a wire.
+Surface and loop have to be star-shaped about their centre: r > 0 in every direction, all bumps together.
+The flux is asked for at no less than 1e-13 of all that can go in and out (|E₀| times the area and |q|/ε₀), which is what rounding allows.
 ```ts
 export function surfacePoint(s: ClosedSurface, theta: number, phi: number, out?: Vec3): Vec3;
 /** ∂X/∂θ × ∂X/∂φ, pointing outward (zero at the poles). */
@@ -157,7 +175,9 @@ export function surfaceArea(s: ClosedSurface, tol?: number): number;
 export function enclosedVolume(s: ClosedSurface, tol?: number): number;
 export function electricFlux(s: ClosedSurface, src: FieldSources, k: Constants, tol?: number):
   { flux: number; errorEstimate: number; evaluations: number };
-/** Total charge inside. cut = some charge ball crosses the surface (then computed by quadrature). */
+/** Total charge inside. cut = some charge ball crosses the surface, however little (caps down to 1e-6 of its radius are found);
+ *  its part inside is then computed by quadrature, to 1e-9·|q|. Only a second cut of the same ball that is narrower than 0.05 rad and begins right
+ *  behind the end of a wide one can be missed, about 1e-7·|q|. */
 export function enclosedCharge(s: ClosedSurface, src: FieldSources): { charge: number; cut: boolean };
 ```
 
@@ -169,7 +189,8 @@ export function loopPoint(l: ClosedLoop, t: number, out?: Vec3): Vec3;
 export function loopTangent(l: ClosedLoop, t: number, out?: Vec3): Vec3; // dX/dt
 export function magneticCirculation(l: ClosedLoop, src: FieldSources, k: Constants, tol?: number):
   { circulation: number; errorEstimate: number; evaluations: number };
-/** Current threading the loop, positive along +normal. cut = a wire's cross-section crosses the loop. */
+/** Current threading the loop, positive along +normal. cut = a wire's cross-section crosses the loop, however little (slivers down
+ *  to 1e-6 of its radius are found); its part inside is then computed by quadrature, to 1e-9·|I|. */
 export function enclosedCurrent(l: ClosedLoop, src: FieldSources): { current: number; cut: boolean };
 ```
 

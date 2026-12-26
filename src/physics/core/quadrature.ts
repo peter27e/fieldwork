@@ -1,5 +1,7 @@
 /** Gauss–Legendre and adaptive Gauss–Kronrod quadrature on [a, b]. */
 
+import { places } from './roots';
+
 const glCache = new Map<number, { nodes: Float64Array; weights: Float64Array }>();
 
 /**
@@ -81,41 +83,70 @@ const WG = [
   0.381830050505118944950369775488975, 0.417959183673469387755102040816327,
 ];
 
+/**
+ * Two estimates of a panel's error from the values at its 15 nodes. EVEN is K15 − G7, zero for polynomials of degree ≤ 13. Alone it is not enough: as a kink
+ * or a weaker singularity of f moves through the panel, it passes zero more than ten times, and there the panel would be taken for finished while it is off by
+ * up to 4e-4 of f. ODD, a divided difference in x², is zero for degree ≤ 12, has the same norm and is not small at the same places: with both the claim is at most
+ * about 4 times too small instead of any number of times.
+ */
+const EVEN = WGK.map((w, j) => (j % 2 === 1 ? w - WG[(j - 1) / 2] : w));
+const ODD = (() => {
+  const x = XGK.slice(0, 7);
+  const w = x.map((p) => 1 / x.reduce((product, y) => (y === p ? product : product * (p * p - y * y)), p));
+  const even = 2 * EVEN.reduce((sum, v) => sum + v * v, 0) - EVEN[7] ** 2;
+  const odd = 2 * w.reduce((sum, v) => sum + v * v, 0);
+  return w.map((v) => v * Math.sqrt(even / odd));
+})();
+
+/** Below this part of ∫|f| dx the estimates measure rounding, and halving a panel no longer makes them smaller (the limit of QUADPACK too). */
+const ROUNDING = 50 * Number.EPSILON;
+
 let gkValue = 0;
 let gkError = 0;
+let gkSize = 0;
 
-/** One G7/K15 panel on [a, b]; results in module-level gkValue (Kronrod) and gkError (|K − G|). */
+/** One G7/K15 panel on [a, b]; results in module-level gkValue (Kronrod), gkError (both estimates together) and gkSize (∫|f|). */
 function gk15(f: (x: number) => number, a: number, b: number): void {
   const c = 0.5 * (a + b);
   const r = 0.5 * (b - a);
   const fc = f(c);
   let k = WGK[7] * fc;
-  let g = WG[3] * fc;
+  let size = WGK[7] * Math.abs(fc);
+  let even = EVEN[7] * fc;
+  let odd = 0;
   for (let j = 0; j < 7; j++) {
     const dx = r * XGK[j];
-    const s = f(c - dx) + f(c + dx);
-    k += WGK[j] * s;
-    if (j % 2 === 1) g += WG[(j - 1) / 2] * s;
+    const left = f(c - dx);
+    const right = f(c + dx);
+    k += WGK[j] * (left + right);
+    size += WGK[j] * (Math.abs(left) + Math.abs(right));
+    even += EVEN[j] * (left + right);
+    odd += ODD[j] * (right - left);
   }
   gkValue = k * r;
-  gkError = Math.abs((k - g) * r);
+  gkSize = size * Math.abs(r);
+  gkError = Math.abs(r) * Math.sqrt(even * even + odd * odd);
 }
 
 /**
  * Adaptive Gauss–Kronrod (G7/K15) with global bisection of the worst panel until the summed
- * error estimate |K15 − G7| ≤ tol (absolute). The estimate is conservative (the G7 error
- * dominates). Stops at 2000 panels or when panels reach round-off width.
+ * error estimate (see EVEN and ODD) is ≤ tol (absolute). For smooth f it is conservative: it is
+ * about the error of G7, not of K15. Begins with `panels` equal panels: what lies between the nodes of
+ * all of them is never seen. Stops where rounding sets the limit (see ROUNDING), at 2000 panels or
+ * when panels reach round-off width; `error` then says what was reached.
  */
 export function adaptiveGK(
   f: (x: number) => number,
   a: number,
   b: number,
   tol: number,
+  panels = 1,
 ): { value: number; error: number; evaluations: number } {
   const lo: number[] = [];
   const hi: number[] = [];
   const val: number[] = [];
   const err: number[] = [];
+  const size: number[] = [];
   let evaluations = 0;
   const add = (x0: number, x1: number): void => {
     gk15(f, x0, x1);
@@ -124,31 +155,30 @@ export function adaptiveGK(
     hi.push(x1);
     val.push(gkValue);
     err.push(gkError);
+    size.push(gkSize);
   };
-  add(a, b);
-  let totalErr = err[0];
-  while (totalErr > tol && lo.length < 2000) {
+  const first = places(a, b, panels);
+  for (let i = 0; i < panels; i++) add(first[i], first[i + 1]);
+  let totalErr = err.reduce((x, y) => x + y);
+  let totalSize = size.reduce((x, y) => x + y);
+  while (totalErr > Math.max(tol, ROUNDING * totalSize) && lo.length < 2000) {
     let w = 0;
     for (let i = 1; i < err.length; i++) if (err[i] > err[w]) w = i;
     const x0 = lo[w];
     const x1 = hi[w];
     const m = 0.5 * (x0 + x1);
     if (!(m > Math.min(x0, x1) && m < Math.max(x0, x1))) break;
-    const oldE = err[w];
+    totalErr -= err[w];
+    totalSize -= size[w];
     gk15(f, x0, m);
     evaluations += 15;
-    const v1 = gkValue;
-    const e1 = gkError;
-    gk15(f, m, x1);
-    evaluations += 15;
     hi[w] = m;
-    val[w] = v1;
-    err[w] = e1;
-    lo.push(m);
-    hi.push(x1);
-    val.push(gkValue);
-    err.push(gkError);
-    totalErr += e1 + gkError - oldE;
+    val[w] = gkValue;
+    err[w] = gkError;
+    size[w] = gkSize;
+    add(m, x1);
+    totalErr += err[w] + gkError;
+    totalSize += size[w] + gkSize;
   }
   // Re-sum for accuracy (avoids drift from incremental updates).
   let value = 0;
@@ -158,6 +188,28 @@ export function adaptiveGK(
     error += err[i];
   }
   return { value, error, evaluations };
+}
+
+/**
+ * ∫ f from the first of `points` to the last, piece by piece, `tol` (absolute) for all of it. At the points f may have a kink or start like a
+ * square root: in the variable u of x = from + d·sin²u each piece is smooth up to its ends.
+ */
+export function integratePieces(
+  f: (x: number) => number,
+  points: readonly number[],
+  tol: number,
+): { value: number; error: number; evaluations: number } {
+  const x = points.filter((p, i) => i === 0 || p > points[i - 1]);
+  const n = x.length - 1;
+  if (n < 1) return { value: 0, error: 0, evaluations: 0 };
+  // piece i is t from i to i + 1, with u = (t − i)·π/2
+  const g = (t: number): number => {
+    const i = Math.min(n - 1, Math.floor(t));
+    const d = x[i + 1] - x[i];
+    const u = 0.5 * Math.PI * (t - i);
+    return f(x[i] + d * Math.sin(u) ** 2) * d * Math.sin(2 * u) * 0.5 * Math.PI;
+  };
+  return adaptiveGK(g, 0, n, tol, n);
 }
 
 /** Legendre polynomials P₄ and P₅ at the six Gauss points, times weight and (2n + 1)/2: they give the highest coefficients of a function known at these points. */

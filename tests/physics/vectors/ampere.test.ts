@@ -228,6 +228,25 @@ describe('magneticCirculation (Ampère’s law)', () => {
     check(L1, [a, outside], 3, 'one inside, one outside');
   });
 
+  it('does not step over a thin cut: a circle that grazes a wire anywhere (circular segments)', () => {
+    // Inside the wire the field drops below that of a line current, on an arc of length 2·√(2·h·a) only (sliver of depth h). The circulation
+    // misses the current of the sliver, 0.6·(h/a)^1.5 of I, if no node falls on the arc.
+    const I = 4;
+    for (const [R, a] of [[2.5, 0.12], [20, 0.05]]) {
+      const loop: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: R, stretch: [1, 1], bumps: [] };
+      for (const rel of [0.03, 0.01, 0.003, 1e-3, 3e-4]) {
+        for (const mostlyInside of [true, false]) {
+          for (const t of [0.3, 1.1, 2.2, 3.7, 5.9]) {
+            const d = mostlyInside ? R - a + rel * a : R + a - rel * a;
+            const w: Wire = { point: scale(loopPoint(loop, t), d / R), dir: [0, 1, 0], current: I, radius: a };
+            const r = magneticCirculation(loop, sources([w]), OUR_UNIVERSE, tol);
+            expectNear(r.circulation, (mu0(OUR_UNIVERSE) * I * diskInsideCircle(R, a, d)) / (Math.PI * a * a), tol, `R = ${R}, a = ${a}, sliver ${rel}·a, ${mostlyInside ? 'sticking out' : 'reaching in'}, t = ${t}`);
+          }
+        }
+      }
+    }
+  });
+
   it('a uniform B has zero circulation', () => {
     check(L1, [], 0, 'uniform B', [0.4, -0.3, 0.9]);
   });
@@ -323,6 +342,114 @@ describe('enclosedCurrent', () => {
       expect(r.cut, `δ = ${delta}`).toBe(true);
       // Same 1e-6·I target as above; the reference loses ε/θ² ≈ 4e-11 relative (θ ≈ 2.5e-3).
       expectNear(r.current, (I * diskInsideCircle(R, a, d)) / (Math.PI * a * a), 1e-6 * I, `I_enc, δ = ${delta}`);
+    }
+  });
+
+  // Thin cuts. The contract: every sliver down to 1e-6 of the wire's radius is found, its part is good to 1e-9·|I|.
+  it('finds a sliver however thin and the part of the wire behind it (circular segments)', () => {
+    const I = 4;
+    for (const [R, a] of [[2.5, 0.12], [20, 0.05], [1.5, 1]]) {
+      const loop: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: R, stretch: [1, 1], bumps: [] };
+      for (const rel of [0.3, 0.03, 0.003, 1e-3, 3e-4, 1e-6]) {
+        for (const mostlyInside of [true, false]) {
+          for (const t of [0.3, 2.2, 5.9]) {
+            const d = mostlyInside ? R - a + rel * a : R + a - rel * a;
+            const w: Wire = { point: scale(loopPoint(loop, t), d / R), dir: [0, 1, 0], current: I, radius: a };
+            const r = enclosedCurrent(loop, sources([w]));
+            const what = `R = ${R}, a = ${a}, sliver ${rel}·a, ${mostlyInside ? 'sticking out' : 'reaching in'}, t = ${t}`;
+            expect(r.cut, what).toBe(true);
+            // The reference loses ε/θ² of a term ⅔·θ³·R² with θ ≈ √(2h·a/R)/R: ε·θ·R²/a² ≤ 3e-13 here.
+            expectNear(r.current, (I * diskInsideCircle(R, a, d)) / (Math.PI * a * a), 1e-9 * I, what);
+          }
+        }
+      }
+    }
+  });
+
+  it('a wire that only just misses the loop counts whole or not at all', () => {
+    const loop: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: 2.5, stretch: [1, 1], bumps: [] };
+    for (const [d, current] of [[2.5 - 0.12 * (1 + 1e-6), 4], [2.5 + 0.12 * (1 + 1e-6), 0]]) {
+      const w: Wire = { point: scale(loopPoint(loop, 2.2), d / 2.5), dir: [0, 1, 0], current: 4, radius: 0.12 };
+      expect(enclosedCurrent(loop, sources([w]))).toEqual({ current, cut: false });
+    }
+  });
+
+  it('agrees with Γ/μ₀ when a deformed loop only grazes a slanted wire (Ampère’s law, two independent routes)', () => {
+    const rand = mulberry32(23);
+    for (const l of [L1, L2]) {
+      for (const rel of [0.03, 0.003, 1e-3, 3e-4]) {
+        for (const side of [1, -1]) {
+          const [t, a] = [uniform(rand, 0, 2 * Math.PI), uniform(rand, 0.05, 0.12)];
+          const dir = normalize(add(l.normal, [uniform(rand, -0.5, 0.5), uniform(rand, -0.5, 0.5), uniform(rand, -0.5, 0.5)]));
+          // the axis passes the loop at the distance a − h, at right angles to both: the loop cuts off a sliver of depth h = rel·a
+          const across = normalize(cross(dir, loopTangent(l, t)));
+          const w: Wire = { point: add(refPoint(l, t), scale(across, side * a * (1 - rel))), dir, current: 1.7, radius: a };
+          const r = enclosedCurrent(l, sources([w]));
+          const what = `sliver ${rel}·a, a = ${a.toFixed(3)}, t = ${t.toFixed(3)}, side ${side}`;
+          expect(r.cut, what).toBe(true);
+          const G = magneticCirculation(l, sources([w]), OUR_UNIVERSE, tol).circulation;
+          expectNear(r.current, G / mu0(OUR_UNIVERSE), 1e-9 * w.current + tol, what); // the tolerances of the two routes
+        }
+      }
+    }
+  });
+
+  it('keeps its accuracy for a wire almost in the plane of the loop (Ampère’s law, two independent routes)', () => {
+    // The cross-section in the plane is then a long, thin ellipse. At these two places the difference of two rules is zero by chance: judged by it alone the
+    // current was taken for finished while it was off by 1.1e-7 and 4.9e-8.
+    const places: [ClosedLoop, number, number, number][] = [
+      [{ center: [0, 0, 0], normal: [0, 1, 0], radius: 1.2, stretch: [1.5, 0.6], bumps: [{ angle: 0.1, amplitude: 0.27, width: 0.45 }] }, 2.1, 0.4, 0.4 * 1.0265],
+      [{ center: [0, 0, 0], normal: [0, 1, 0], radius: 3, stretch: [1, 1.5], bumps: [] }, 0.9, 0.15, 0.15 * 1.177],
+    ];
+    for (const [l, turn, off, radius] of places) {
+      const w: Wire = { point: [-Math.sin(turn) * off, 0, Math.cos(turn) * off], dir: normalize([Math.cos(turn), 0.015, Math.sin(turn)]), current: 1, radius };
+      const I = enclosedCurrent(l, sources([w]));
+      expect(I.cut).toBe(true);
+      const { circulation } = magneticCirculation(l, sources([w]), OUR_UNIVERSE, 1e-11);
+      expectNear(I.current, circulation / mu0(OUR_UNIVERSE), 1e-9 + 1e-11, `a = ${radius}`); // the tolerances of the two routes
+    }
+  });
+
+  it('keeps its accuracy where the rim of the wire passes the loop’s centre (Ampère’s law, two independent routes)', () => {
+    // Seen from the rim the wire begins at the direction along it, and for a wire almost in the plane it is at once as long as the loop allows.
+    const l: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: 2.1, stretch: [1, 0.4], bumps: [{ angle: 2.3, amplitude: -0.1, width: 0.45 }] };
+    const [turn, off] = [2.8, 0.28];
+    for (const more of [-1e-2, -1e-4, -1e-6, 0, 1e-6, 1e-4, 1e-2]) {
+      const w: Wire = { point: [-Math.sin(turn) * off, 0, Math.cos(turn) * off], dir: normalize([Math.cos(turn), 0.01, Math.sin(turn)]), current: 1, radius: off * (1 + more) };
+      const I = enclosedCurrent(l, sources([w]));
+      expect(I.cut).toBe(true);
+      const { circulation } = magneticCirculation(l, sources([w]), OUR_UNIVERSE, 1e-11);
+      expectNear(I.current, circulation / mu0(OUR_UNIVERSE), 1e-9 + 1e-11, `rim ${more}·a beyond the centre`); // the tolerances of the two routes
+    }
+  });
+
+  it('loses no digits for a thin wire on a large loop (area of two overlapping circles)', () => {
+    // 0.05 cm on 25 cm, the ends of the sliders. Whether a ray meets the wire was a difference of two numbers (25/0.05)² = 250 000 times larger; it left an error of up to
+    // 5e-11, and the quadrature went after that noise up to its last panel. x: from the wire's axis to the common chord, h: half of it, z: the angle it takes up on the loop.
+    const [R, a] = [25, 0.05];
+    const l: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: R, stretch: [1, 1], bumps: [] };
+    for (const k of [-0.9, -0.5, 0, 0.3, 0.8]) {
+      const d = R + k * a;
+      const x = ((d - R) * (d + R) + a * a) / (2 * d);
+      const h = Math.sqrt((a - x) * (a + x));
+      const z = 2 * Math.asin(h / R);
+      const segment = (R * R * z ** 3 * (1 - z ** 2 / 20)) / 12; // R²·(z − sin z)/2; the next term is 3e-13 of it
+      const inside = (a * a * Math.acos(x / a) - x * h + segment) / (Math.PI * a * a);
+      const w: Wire = { point: [d * Math.cos(0.7), 0, d * Math.sin(0.7)], dir: [0, 1, 0], current: 1, radius: a };
+      expectNear(enclosedCurrent(l, sources([w])).current, inside, 2.5e-12, `k = ${k}`); // what the quadrature is asked for
+    }
+  });
+
+  it('keeps its accuracy where a narrow peak along the rim holds a part of the wire (Ampère’s law, two independent routes)', () => {
+    // The rim runs a few millionths of a beyond the loop's centre. On that side the wire is as long as the loop allows along the rim and gone a millionth of a
+    // radian further. There the quadrature is off by more than it claims: asked for 2.5e-10 of the wire, the current was off by 3.3e-9 and 3.0e-9.
+    for (const [R, stretch, turn, off, more] of [[2.1, [0.4, 1.1], 1.8, 0.21, 5e-6], [4, [1.5, 0.5], 0.1, 0.19, 3e-6]] as [number, [number, number], number, number, number][]) {
+      const l: ClosedLoop = { center: [0, 0, 0], normal: [0, 1, 0], radius: R, stretch, bumps: [] };
+      const w: Wire = { point: [-Math.sin(turn) * off, 0, Math.cos(turn) * off], dir: normalize([Math.cos(turn), 0.001, Math.sin(turn)]), current: 1, radius: off * (1 + more) };
+      const I = enclosedCurrent(l, sources([w]));
+      expect(I.cut).toBe(true);
+      const { circulation } = magneticCirculation(l, sources([w]), OUR_UNIVERSE, 1e-11);
+      expectNear(I.current, circulation / mu0(OUR_UNIVERSE), 1e-9 + 1e-11, `R = ${R}`); // the tolerances of the two routes
     }
   });
 });

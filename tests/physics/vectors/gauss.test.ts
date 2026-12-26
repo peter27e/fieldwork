@@ -23,6 +23,7 @@ import {
   expectVecNear,
   fibonacciDirections,
   mulberry32,
+  randomUnitVector,
   simpson,
   uniform,
 } from '../helpers';
@@ -54,6 +55,15 @@ function refInside(s: ClosedSurface, p: Vec3): boolean {
   const d = norm(l);
   if (d === 0) return true;
   return d < radial(s.bumps, scale(l, 1 / d));
+}
+/** The object itself, but an error after so many looks at it: a solver that does not come to an end fails then instead of standing still. */
+function limited<T extends object>(o: T, looks: number): T {
+  return new Proxy(o, {
+    get: (target, key) => {
+      if (--looks < 0) throw new Error('does not come to an end');
+      return Reflect.get(target, key) as unknown;
+    },
+  });
 }
 /** Precondition helper: the whole ball lies on one side of the surface (checked on 2000 points). */
 function ballSide(s: ClosedSurface, c: PointCharge): 'inside' | 'outside' | 'cut' {
@@ -304,6 +314,16 @@ describe('electricFlux (Gauss’s law)', () => {
     expectNear(r.flux, 0, tol, 'uniform field');
   });
 
+  it('comes to an end where rounding sets the limit: strong uniform fields through a large surface', () => {
+    // The sliders end at 10 cm · 2.5 and 2 MV/m (1.77), and several fields add up. Thousands go in on one side and come out on the other, but without a charge the app
+    // asks for 1e-12. One ring after the other was halved down to 2000 panels, and so was the integral over rings that are zero but for rounding.
+    const s = sphere([0, 0, 0], 25);
+    for (const E of [[1.77, 0, 0], [1, -1, 1], [0, 20, 0], [12, 16, 0], [1e-3, 0, 20]] as Vec3[]) {
+      const r = electricFlux(s, sources([], limited(E, 1e6)), OUR_UNIVERSE, 1e-12);
+      expectNear(r.flux, 0, 1e-13 * norm(E) * 4 * Math.PI * 25 ** 2, `E = ${E}`); // 1e-13 (450ε) of |E| times the area
+    }
+  });
+
   it('ε₀ = 2 halves the flux', () => {
     const r = electricFlux(S1, sources([...inner, ...outer]), { eps0: 2, c: 1 }, tol);
     expectNear(r.flux, Qin / 2, tol, 'flux with ε₀ = 2');
@@ -322,6 +342,34 @@ describe('electricFlux (Gauss’s law)', () => {
     const Qenc = (c.q * lens) / ((4 / 3) * Math.PI * a ** 3);
     const r = electricFlux(s, sources([c]), OUR_UNIVERSE, 1e-7);
     expectNear(r.flux, Qenc, 1e-7, 'flux through a cut ball');
+  });
+
+  it('does not step over a thin cut: a sphere that grazes a ball anywhere (lens volume)', () => {
+    // Inside the ball the field drops below that of a point charge, on a spot of radius √(2·h·a) only (cap of height h). The flux misses the
+    // charge of the cap, ¾·(h/a)² of q, if no node falls on the spot: up to 7e-4·q here.
+    const rand = mulberry32(3);
+    for (const [R, a] of [[1.2, 0.3], [4.2, 0.25], [10, 0.05]]) {
+      for (const rel of [0.03, 0.01, 0.003]) {
+        for (const mostlyInside of [true, false]) {
+          const d = mostlyInside ? R - a + rel * a : R + a - rel * a;
+          const s = sphere([0.2, 0, -0.1], R);
+          const c: PointCharge = { pos: add(s.center, scale(randomUnitVector(rand), d)), q: 2, radius: a };
+          const lens = (Math.PI * (R + a - d) ** 2 * (d * d + 2 * d * a - 3 * a * a + 2 * d * R + 6 * a * R - 3 * R * R)) / (12 * d);
+          const r = electricFlux(s, sources([c]), OUR_UNIVERSE, 1e-8);
+          expectNear(r.flux, (c.q * lens) / ((4 / 3) * Math.PI * a ** 3), 1e-8, `R = ${R}, a = ${a}, cap ${rel}·a, ${mostlyInside ? 'sticking out' : 'reaching in'}`);
+        }
+      }
+    }
+  });
+
+  it('keeps its tolerance wherever the ball begins to come out on another side (Gauss’s law, two independent routes)', () => {
+    // On the ring where that happens the sum over the rings is not smooth. At the first of these sizes the difference of two rules is zero just there:
+    // judged by it alone the flux was taken for finished while it was off by 6.5e-7.
+    const s: ClosedSurface = { center: [0, 0, 0], radius: 1.58, axes: [0.601, 1.21, 1.37], bumps: [] };
+    for (const radius of [0.992, 0.986]) {
+      const src = sources([{ pos: [-0.445, -0.143, 1.68], q: 1, radius }]);
+      expectNear(electricFlux(s, src, OUR_UNIVERSE, 1e-9).flux, enclosedCharge(s, src).charge, 1e-9 + 1e-9, `a = ${radius}`); // the tolerances of the two routes
+    }
   });
 
   it('without a tol argument still returns an honest error estimate', () => {
@@ -372,5 +420,155 @@ describe('enclosedCharge', () => {
     // The ball's centre sits on the surface, so a genuine fraction of q is inside.
     expect(Q.charge / c.q).toBeGreaterThan(0.2);
     expect(Q.charge / c.q).toBeLessThan(0.8);
+  });
+
+  // Thin cuts. The contract: every cut down to 1e-6 of the ball's radius is found, its part is good to 1e-9·|q|. (The live check in the
+  // scene warns from 1e-6 on; before 2026-12-26 a thin cut could be off by 1e-4 and raise a false warning.)
+  const thin = [0.3, 0.03, 0.003, 1e-4, 1e-6];
+
+  it('finds a cut however thin and the part of the ball behind it (lens volume)', () => {
+    const rand = mulberry32(5);
+    for (const [R, a] of [[1.2, 0.3], [10, 0.05], [2, 1.5]]) {
+      for (const rel of thin) {
+        for (const mostlyInside of [true, false]) {
+          // a cap of height h = rel·a sticks out of the surface, or reaches into it
+          const d = mostlyInside ? R - a + rel * a : R + a - rel * a;
+          const s = sphere([0.5, 0, -1], R);
+          const c: PointCharge = { pos: add(s.center, scale(randomUnitVector(rand), d)), q: -1.5, radius: a };
+          const lens = (Math.PI * (R + a - d) ** 2 * (d * d + 2 * d * a - 3 * a * a + 2 * d * R + 6 * a * R - 3 * R * R)) / (12 * d);
+          const r = enclosedCharge(s, sources([c]));
+          const what = `R = ${R}, a = ${a}, cap ${rel}·a, ${mostlyInside ? 'sticking out' : 'reaching in'}`;
+          expect(r.cut, what).toBe(true);
+          // The lens formula cancels from R² to R·a: ε·R/a ≈ 4e-14 relative, far below the contract's 1e-9.
+          expectNear(r.charge, (c.q * lens) / ((4 / 3) * Math.PI * a ** 3), 1e-9 * Math.abs(c.q), what);
+        }
+      }
+    }
+  });
+
+  it('a ball that only just misses the surface counts whole or not at all', () => {
+    const s = sphere([0.5, 0, -1], 1.2);
+    for (const [d, inside] of [[1.2 - 0.3 * (1 + 1e-6), 1], [1.2 + 0.3 * (1 + 1e-6), 0]]) {
+      const r = enclosedCharge(s, sources([{ pos: add(s.center, scale(normalize([1, 2, -2]), d)), q: -1.5, radius: 0.3 }]));
+      expect(r).toEqual({ charge: inside ? -1.5 : 0, cut: false });
+    }
+  });
+
+  it('agrees with ε₀·Φ when a deformed surface only grazes a ball (Gauss’s law, two independent routes)', () => {
+    // Seen from the surface's centre such a cap lies anywhere within the ball's outline, not in the middle of it as for a sphere.
+    const stretched: ClosedSurface = { center: [0, 0, 0.2], radius: 4.2, axes: [1.2, 0.8, 0.9], bumps: [] }; // the zero-flux challenge
+    const rand = mulberry32(11);
+    for (const s of [S1, S2, stretched]) {
+      for (const rel of [0.03, 0.01, 0.003]) {
+        for (const side of [1, -1]) {
+          const [theta, phi, a] = [uniform(rand, 0.4, 2.7), uniform(rand, 0, 2 * Math.PI), uniform(rand, 0.05, 0.4)];
+          // the ball's centre lies on the normal, a − h away from the surface: a cap of height h = rel·a is cut off
+          const n = normalize(surfaceNormalArea(s, theta, phi));
+          const c: PointCharge = { pos: add(refPoint(s, theta, phi), scale(n, side * a * (1 - rel))), q: 1.8, radius: a };
+          const Q = enclosedCharge(s, sources([c]));
+          const what = `cap ${rel}·a, a = ${a.toFixed(3)}, θ = ${theta.toFixed(3)}, φ = ${phi.toFixed(3)}, side ${side}`;
+          expect(Q.cut, what).toBe(true);
+          const flux = electricFlux(s, sources([c]), OUR_UNIVERSE, 1e-8).flux;
+          expectNear(Q.charge, flux, 1e-9 * c.q + 1e-8, what); // the tolerances of the two routes
+        }
+      }
+    }
+  });
+
+  it('finds a thin cut close to the line of centres, but not on it', () => {
+    // Near the end of an axis of an ellipsoid the normal almost points along the ray from the centre (within 0.01 to 0.05 rad here), so the cap
+    // lies less than a step or two of the search from the middle of the ball's outline and is a tenth as wide as it is far from it.
+    const s: ClosedSurface = { center: [0, 0, 0.2], radius: 4.2, axes: [1.2, 0.8, 0.9], bumps: [] };
+    for (const theta of [0.02, 0.025, 0.03, 0.04, 0.06, Math.PI - 0.025]) {
+      for (const phi of [0, 0.7, 1.5]) {
+        for (const side of [1, -1]) {
+          const c: PointCharge = { pos: add(refPoint(s, theta, phi), scale(normalize(surfaceNormalArea(s, theta, phi)), side * 0.25 * (1 - 3e-6))), q: 1.8, radius: 0.25 };
+          const r = enclosedCharge(s, sources([c]));
+          expect(r.cut, `θ = ${theta}, φ = ${phi}, side ${side}`).toBe(true);
+          expectNear(r.charge, side > 0 ? 0 : c.q, 1e-9 * c.q, 'the cap itself is ¾·(3e-6)² of the ball');
+        }
+      }
+    }
+  });
+
+  it('sees a second, narrow cut next to a wide one (Gauss’s law, two independent routes)', () => {
+    // These bodies cut the ball widely on one side. As it grows it comes out on another side as well, at first on a few neighbouring rings only: between the
+    // nodes of the rule, which then missed up to 3.6e-7 of the charge, at 12 of these 26 sizes more than 1e-9.
+    const bodies: [ClosedSurface, PointCharge][] = [
+      [{ center: [0, 0, 0], radius: 3.05, axes: [0.766, 0.61, 1.38], bumps: [] }, { pos: [-0.359, 1.48, 1.25], q: 1, radius: 0.828 }],
+      [{ center: [0, 0, 0], radius: 2.94, axes: [1.19, 1.18, 0.715], bumps: [] }, { pos: [1.33, 0.359, -1.35], q: 1, radius: 1.48 }],
+    ];
+    for (const [s, c] of bodies) {
+      for (let k = -12; k <= 12; k += 2) {
+        const src = sources([{ ...c, radius: c.radius * (1 + 0.002 * k) }]);
+        const what = `R = ${s.radius}, ball ${0.2 * k} % larger`;
+        expectNear(enclosedCharge(s, src).charge, electricFlux(s, src, OUR_UNIVERSE, 1e-10).flux, 1e-9 + 1e-10, what); // the tolerances of the two routes
+      }
+    }
+  });
+
+  it('sees a cut that begins on the far side of a flattened surface (Gauss’s law, two independent routes)', () => {
+    // The ball sticks out widely on one side; seen from the centre, the cut on the other side begins right behind the end of the first one.
+    const s: ClosedSurface = { center: [0, 0, 0], radius: 3.6, axes: [1.4, 0.42, 1.45], bumps: [] };
+    for (const radius of [1.594, 1.5945, 1.595, 1.5955, 1.596]) {
+      const src = sources([{ pos: [0.16, -0.085, -0.27], q: 1, radius }]);
+      expectNear(enclosedCharge(s, src).charge, electricFlux(s, src, OUR_UNIVERSE, 1e-10).flux, 1e-9 + 1e-10, `a = ${radius}`); // the tolerances of the two routes
+    }
+  });
+
+  it('sees a hole that opens within a wide cut (Gauss’s law, two independent routes)', () => {
+    // On the rings of the flux the ball covers one long arc; somewhere in the middle of it a part of the surface comes out of the ball. Divided only where
+    // the cut as a whole begins and ends, the flux is off by 2.0e-8 and 1.1e-8 here.
+    const places: [ClosedSurface, Vec3, number][] = [
+      [{ center: [0, 0, 0], radius: 2.8, axes: [1.5, 0.43, 0.36], bumps: [] }, [-1.7, -0.1, 0.4], 1.69],
+      [{ center: [0, 0, 0], radius: 3.2, axes: [1.3, 0.31, 0.37], bumps: [] }, [-1.6, 0.3, 0.3], 1.59],
+    ];
+    for (const [s, pos, radius] of places) {
+      const src = sources([{ pos, q: 1, radius }]);
+      expectNear(electricFlux(s, src, OUR_UNIVERSE, 1e-9).flux, enclosedCharge(s, src).charge, 1e-9 + 1e-9, `R = ${s.radius}`); // the tolerances of the two routes
+    }
+  });
+
+  it('is exact to 1e-9 where a whole ring leaves the ball at once: spheres (lens volume)', () => {
+    // Seen from the centre of a sphere every ring lies inside the ball or outside, without a kink on it. If the integral is not divided between the two kinds,
+    // these places are off by 1.1e-6 to 7.6e-6.
+    for (const [R, a, d] of [[1.7, 0.99, 1.08], [0.8, 0.98, 0.57], [0.8, 0.86, 0.32], [1.5, 1.11, 0.74], [3.5, 0.46, 3.11]] as const) {
+      const lens = (Math.PI * (R + a - d) ** 2 * (d * d + 2 * d * a - 3 * a * a + 2 * d * R + 6 * a * R - 3 * R * R)) / (12 * d);
+      const Q = enclosedCharge(sphere([0, 0, 0], R), sources([{ pos: scale(normalize([1, 2, 2]), d), q: 1, radius: a }]));
+      expect(Q.cut).toBe(true);
+      expectNear(Q.charge, lens / ((4 / 3) * Math.PI * a ** 3), 1e-9, `R = ${R}, a = ${a}, d = ${d}`);
+    }
+  });
+
+  it('comes to an end where the surface and a ball are the same sphere', () => {
+    // Rounding alone decides then which points of the surface lie inside the ball, and both routes went after the edges of a million tiny cuts.
+    // The ball sticks out by 3/4·d of its volume if it is shifted by d·a, 7.5e-11 at most here. 2e6 looks are about 150 000 points.
+    for (const [R, a, center] of [[1, 1, [0, 0, 0]], [0.5, 0.5, [0, 0, 0]], [3 * 0.36, 1.08, [2, 0, -3]], [1.5, 1.5, [11.5, 11.5, 11.5]]] as [number, number, Vec3][]) {
+      for (const d of [0, 1e-16, 1e-12, 5e-11, 1e-10]) {
+        const s = limited(sphere(center, R), 2e6);
+        const src = sources([limited({ pos: add(center, scale([1 / 3, 2 / 3, 2 / 3], d * a)), q: 1, radius: a }, 2e6)]);
+        const name = `R = ${R}, a = ${a}, shifted by ${d}·a`;
+        expectNear(electricFlux(s, src, OUR_UNIVERSE, 1e-9).flux, 1, 1e-9 + 7.5e-11, `flux, ${name}`);
+        expectNear(enclosedCharge(s, src).charge, 1, 1e-9 + 7.5e-11, `charge, ${name}`);
+      }
+    }
+  });
+
+  it('comes to an end where a part of the surface is a part of the ball', () => {
+    // A bump too narrow for the mouse, as a file can hold it: away from it the surface is the ball's again to the last digit. All of the ball lies inside.
+    const s: ClosedSurface = { center: [0, 0, 0], radius: 1, axes: [1, 1, 1], bumps: [{ dir: normalize([1, 2, 2]), amplitude: 0.5, width: 0.2 }] };
+    const src = sources([{ pos: [0, 0, 0], q: 1, radius: 1 }]);
+    expectNear(electricFlux(limited(s, 2e7), src, OUR_UNIVERSE, 1e-9).flux, 1, 1e-9, 'flux');
+    expectNear(enclosedCharge(limited(s, 2e7), src).charge, 1, 1e-9, 'charge');
+  });
+
+  it('a surface that lies inside a ball holds the ratio of the volumes, wherever it lies', () => {
+    const s: ClosedSurface = { center: [0.3, -0.2, 0.1], radius: 0.4, axes: [1.2, 0.8, 0.9], bumps: [] };
+    for (const at of [s.center, add(s.center, [0.3, 0.5, -0.4])]) {
+      const r = enclosedCharge(s, sources([{ pos: at, q: 2, radius: 1.5 }]));
+      expect(r.cut).toBe(true);
+      // ellipsoid 4/3·π·R³·s_x·s_y·s_z over ball 4/3·π·a³
+      expectNear(r.charge, (2 * 0.4 ** 3 * 1.2 * 0.8 * 0.9) / 1.5 ** 3, 1e-9 * 2, 'volume ratio');
+    }
   });
 });

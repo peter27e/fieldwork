@@ -125,6 +125,20 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - "All modes" is taken to mean the three scenes of Tensors. The choices in item 8 of "Needs your review" stand.
 
 ### 2026-12-26, leftovers in Vectors ("Clean up vector leftovers")
+- **Gauss's and Ampère's law where a surface or loop cuts a charge or wire** (listed as "field-line cut detection" by mistake). Both sides of the check looked for a cut at fixed sample points and did not know where
+  the field has its kink, so each could step over a thin cut in its own way: up to 1·10⁻⁴ apart, while the warning comes at 10⁻⁶; on pulled-out shapes 7 to 44 of 100 such places gave a false warning. Now the places
+  where the surface or loop enters a ball or wire are found first: (distance from its centre or axis)² − a² is as smooth as the surface itself (`src/physics/core/roots.ts`, which also finds two changes of sign closer
+  together than its steps), and every integral is divided there (`integratePieces`).
+- **The first review found a fault of the same kind, and its cause led to three more**: a small second cut right behind the end of a wide one was still missed; a hole that opens inside a wide cut; a wire whose rim runs
+  close to the loop's centre (off by up to 6.8·10⁻⁶, above the warning); and the quadrature's own estimate |K15 − G7|, which is zero wherever a kink lies in the wrong place of a panel, so that the panel was taken for
+  finished. There are two estimates now that are not small at the same places, and the integral over the rings is divided exactly where the number of kinks on a ring changes.
+- **The second review found two scenes on which the new solver never came to an end** (not committed at any time): a strong uniform field through a large surface without a charge, where the quadrature went after its own
+  rounding, and a ball that is the same sphere as the surface. The quadrature now stops at 50ε·∫|f|, the flux is asked for at no less than 1·10⁻¹³ of what can go in and out, the same sphere is recognised, and the number of
+  divisions has a limit. A search through scenes made of slider values, equal and touching spheres included, found no other: 2032 surfaces and 82 691 loops, at most 1 million points; the old solver went over 2 million 63 times.
+- A thin wire on a large loop (0.05 cm on 25 cm) lost five digits in the enclosed current; a cross product instead of a difference keeps them (error 10⁻¹⁴ instead of 5·10⁻¹¹).
+- Checked with the final code at new random places: at 2198 cut balls the two sides differ by at most 5.4·10⁻¹⁰, at 1475 where a second cut or a hole has only just begun by 2.7·10⁻⁹, at 78 504 wires by 8.3·10⁻¹¹, on 187 000
+  shapes pushed and pulled at random by 1.5·10⁻⁹; of 4871 balls cut by a millionth to a ten-thousandth of their radius none is missed. What can still escape is a second cut narrower than 0.05 rad right behind the end of a wide
+  one, about 1·10⁻⁷ of the ball. With one of four balls cut the flux takes 22 ms instead of 47 and the charge inside 11 instead of 145, with none cut 6.4 instead of 5.1; the slowest of 220 random places 0.1 s instead of 1.0.
 - **Frame times of the heavier scenes** (WebKit on the user's Mac, ultra, 1440 × 812 @2x, every frame worth 1/60 s): presets 1.8 to 5.2 ms (gun beam 5.2, trap 2.0). The fullest scene, 16 charges, 8 wires, 4 guns and every
   overlay: 6.7 ms, at ×16 15 ms.
 - **Every array in Safari was on a slow path**, found while measuring single particles: ten electrons took 15.3 ms per frame, twenty 29.5. three.js gives its shader nodes getters named 0 … 31 on a prototype, and from
@@ -194,6 +208,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/matrices/`: `mat3` (row-major), `rotation` (Rodrigues), `eigen` (Francis QR), `svd`
   (Jacobi, rotations only, `svdPath`), `expm` (Padé, `flow3`, `flowKind`). `src/physics/core/mesh.ts`: cube, signed volume.
 - `src/physics/core/region.ts`: `Region` (centre, half-size, `worldPerUnit`), `toLocal` / `toWorld`, `clampToRegion`, shared by all sims.
+- `src/physics/core/roots.ts`: where a smooth function changes sign (thin pairs included) and its least value; `quadrature.ts`: Gauss–Legendre and adaptive rules, whole or divided at kinks (`integratePieces`).
 - `vite.config.ts`: also takes the numbered getters out of three.js (Safari's arrays, see the session log of 2026-12-26).
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
@@ -279,7 +294,6 @@ Decisions taken while you were away that you should check.
   hand-edited file with duplicate ids loses both; `localRay` does not refresh `root.matrixWorld`;
   `Readonly<Region>` is shallow; the v1 round-trip test has no challenge scene; a stray
   `QualityState` literal for the default detail in `vectorsMode.ts`.
-- Field-line cut detection is sampling-based: a sliver thinner than ~0.007 cm could be missed.
 - E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
 - All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show). Relativity on ultra: "fps is good" (user, 2026-12-24).
 - Times taken in Chromium are too good for Safari: its engine needed up to three times as long for the same shaders on the same Mac. Measure in WebKit too (how: `docs/progress-log.md`, 2026-12-24).

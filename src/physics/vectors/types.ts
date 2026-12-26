@@ -62,7 +62,7 @@ export interface ParticleState {
 export interface SurfaceBump {
   /** Unit direction (in the surface's local frame, before the axis stretch) of the bump centre. */
   dir: Vec3;
-  /** Relative radial change at the bump centre, must be > −0.9. */
+  /** Relative radial change at the bump centre. All bumps together have to leave r > 0 in every direction, or the shape passes through its own centre and has no inside. */
   amplitude: number;
   /** Angular width (standard deviation) in radians, > 0. */
   width: number;

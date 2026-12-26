@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adaptiveCells, adaptiveGK, gaussLegendre, integrateGL } from '../../../src/physics/core/quadrature';
+import { adaptiveCells, adaptiveGK, gaussLegendre, integrateGL, integratePieces } from '../../../src/physics/core/quadrature';
 import { EPS, expectNear, expectRel, mulberry32 } from '../helpers';
 
 /** Legendre P_n(x) and P_n′(x) by the three-term recurrence (independent of the module). */
@@ -220,6 +220,40 @@ describe('adaptiveGK', () => {
     const peaked = adaptiveGK((x: number) => 1 / (eps + (x - 0.3) ** 2), 0, 1, 1e-8).evaluations;
     expect(peaked).toBeGreaterThan(3 * smooth);
   });
+
+  it('never claims far less than it is off by, wherever a kink or a weaker singularity lies', () => {
+    // f = max(0, x − s)^p, looked at with a single panel (no tolerance asks for more). As s moves, the difference of two rules passes zero more
+    // than ten times, and a panel that is judged by it alone is then taken for finished: off by up to 4e-4 for p = 1.5. One panel cannot tell where
+    // within a gap between its nodes s lies, so the claim may fall short a little: 3.8 times at most in steps of 1e-5, for p = 1.
+    for (const p of [1, 1.5, 2.5]) {
+      let worst = { ratio: 0, s: 0 };
+      for (let i = 0; i <= 20_000; i++) {
+        const s = 0.95 * (i / 10_000 - 1);
+        const r = adaptiveGK((x) => (x > s ? (x - s) ** p : 0), -1, 1, Infinity);
+        const ratio = Math.abs(r.value - (1 - s) ** (p + 1) / (p + 1)) / r.error;
+        if (ratio > worst.ratio) worst = { ratio, s };
+      }
+      expect(worst.ratio, `p = ${p}, s = ${worst.s}: true error over claimed error`).toBeLessThan(5);
+    }
+  });
+
+  it('begins with as many panels as asked for: one alone cannot see what lies between its nodes', () => {
+    // A bump from 0.014 to 0.194 on [−1, 1]; the nodes of a single panel next to it are 0 and 0.208. ∫(1 − (x/w)²)² dx = 16/15·w.
+    const f = (x: number) => Math.max(0, 1 - ((x - 0.104) / 0.09) ** 2) ** 2;
+    expect(adaptiveGK(f, -1, 1, 1e-9)).toEqual({ value: 0, error: 0, evaluations: 15 });
+    const r = adaptiveGK(f, -1, 1, 1e-9, 16);
+    expectNear(r.value, (16 / 15) * 0.09, 1e-9, 'with 16 panels');
+    expect(r.error).toBeLessThanOrEqual(1e-9);
+  });
+
+  it('stops where rounding sets the limit, however little is asked for', () => {
+    // 1000·cos x is known to about 1e-13. Halving does not make that better: the estimates of the two halves add up to the same again, so it went on to 2000 panels.
+    const r = adaptiveGK((x) => 1000 * Math.cos(x), 0, 2 * Math.PI, 1e-15);
+    expect(r.evaluations).toBeLessThan(1000);
+    // 50ε of ∫|f| dx = 4000, the limit that QUADPACK sets as well
+    expect(r.error).toBeLessThanOrEqual(50 * EPS * 4000);
+    expectNear(r.value, 0, 50 * EPS * 4000, 'whole turn');
+  });
 });
 
 describe('adaptiveCells', () => {
@@ -253,5 +287,33 @@ describe('adaptiveCells', () => {
     const got = adaptiveCells((x) => (y) => (calls++, Math.sin(1e9 * x + 1e8 * y)), 1, 1, 1e-14, 500);
     expect(Number.isFinite(got)).toBe(true);
     expect(calls).toBeLessThanOrEqual(36 * 2000); // each of 500 divisions makes at most four cells
+  });
+});
+
+describe('integratePieces', () => {
+  it('is exact to the tolerance where f has kinks and square-root ends at the points, with few evaluations', () => {
+    // ∫₋₁¹ √(1 − x²) dx = π/2, plus |x − 0.3| from −1 to 1: (1.3² + 0.7²)/2
+    const f = (x: number) => Math.sqrt(Math.max(0, 1 - x * x)) + Math.abs(x - 0.3);
+    const exact = Math.PI / 2 + (1.3 ** 2 + 0.7 ** 2) / 2;
+    const r = integratePieces(f, [-1, 0.3, 1], 1e-12);
+    expectNear(r.value, exact, 1e-12, 'half disc and kink');
+    // an honest estimate; the sum itself rounds at a few ε
+    expect(Math.abs(r.value - exact)).toBeLessThanOrEqual(r.error + 8 * EPS * exact);
+    // Smooth in the variable of the pieces, so a few panels do; adaptiveGK alone halves its way to each end and to the kink.
+    expect(r.evaluations).toBeLessThanOrEqual(2 * 7 * 15);
+    expect(adaptiveGK(f, -1, 1, 1e-12).evaluations).toBeGreaterThan(5 * r.evaluations);
+  });
+
+  it('leaves the tolerance to the pieces that need it', () => {
+    // only the first of 20 pieces needs more than one panel
+    const f = (x: number) => (x < 1 ? Math.abs(x - 0.37) ** 1.5 : 0);
+    const alone = integratePieces(f, [0, 1], 1e-9);
+    const all = integratePieces(f, Array.from({ length: 21 }, (_, i) => i), 1e-9);
+    expectNear(all.value, (0.37 ** 2.5 + 0.63 ** 2.5) / 2.5, 1e-9, 'sum of the pieces');
+    expect(all.evaluations).toBe(alone.evaluations + 19 * 15);
+  });
+
+  it('a single point or an empty piece costs nothing and gives 0', () => {
+    for (const points of [[2], [2, 2]]) expect(integratePieces(Math.exp, points, 1e-12)).toEqual({ value: 0, error: 0, evaluations: 0 });
   });
 });

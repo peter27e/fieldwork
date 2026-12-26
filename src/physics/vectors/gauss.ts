@@ -1,5 +1,6 @@
-import { adaptiveGK } from '../core/quadrature';
-import { cross, perpendicular, type Vec3 } from '../core/vec3';
+import { adaptiveGK, integratePieces } from '../core/quadrature';
+import { least, places, signChanges } from '../core/roots';
+import { cross, norm, perpendicular, scale, sub, type Vec3 } from '../core/vec3';
 import { electricField } from './fields';
 import type { ClosedSurface, Constants, FieldSources, PointCharge } from './types';
 
@@ -110,6 +111,66 @@ export function isInsideSurface(s: ClosedSurface, p: Vec3): boolean {
   return d < radialFactor(s, lx / d, ly / d, lz / d);
 }
 
+const TWO_PI = 2 * Math.PI;
+/**
+ * Equal steps in which the angles are looked at first; a bump can be drawn 0.45 rad wide, so the surface is smooth on them. Only a cut or a hole narrower
+ * than a step in θ, right behind the end of another one in the same quarter, can escape: a cap of radius w cuts off 3/16·κ·w⁴/a³ of a ball that is by
+ * κ more curved than the surface, about 1e-7 for κ = 1/a, w = 0.025·a.
+ */
+const STEPS_THETA = 64;
+const STEPS_PHI = 64;
+
+const ascending = (x: number, y: number): number => x - y;
+
+/** More places than one ball can bring on a surface with a few bumps; reached only where rounding makes the rings differ, on a surface that is in part the ball's. */
+const MOST_EDGES = 64;
+
+/** What the quadrature has to know about a ball that the surface runs through. */
+interface Cut {
+  /** (Distance of the surface from the ball's centre)² − a²: as smooth as the surface, negative inside the ball. Where it is zero the integrand has a kink. */
+  q: (theta: number, phi: number) => number;
+  /** The θ at which the number of kinks on the ring changes. Only there is the integral over the ring not a smooth function of θ. */
+  edges: number[];
+}
+
+/** The φ at which the ring θ enters or leaves the ball. */
+const kinksOn = (q: Cut['q'], theta: number): number[] => signChanges((phi) => q(theta, phi), 0, TWO_PI, STEPS_PHI);
+
+/** The cut for q on 0 ≤ θ ≤ thetaMax; null if q is nowhere negative. It is found however small it is; for a second one, or a hole, next to it see STEPS_THETA. */
+function findCut(q: Cut['q'], thetaMax: number): Cut | null {
+  // Quarter by quarter: where does a part of the ring begin to lie inside the ball, and where outside? On whole rings the larger cut would hide the smaller one.
+  const turns: number[] = [];
+  let touched = false;
+  for (const sign of [1, -1]) {
+    for (let k = 0; k < 4; k++) {
+      const lowest = (theta: number): number => least((phi) => sign * q(theta, phi), (k * TWO_PI) / 4, ((k + 1) * TWO_PI) / 4, STEPS_PHI / 4);
+      const found = signChanges(lowest, 0, thetaMax, STEPS_THETA);
+      turns.push(...found);
+      touched ||= found.length > 0 || lowest(0) < 0;
+    }
+    if (!touched) return null;
+  }
+  turns.sort(ascending);
+  /** The number of kinks; −1 for a ring that lies inside the ball as a whole. */
+  const kind = (theta: number): number => kinksOn(q, theta).length || (q(theta, 0) < 0 ? -1 : 0);
+  const edges: number[] = [];
+  const search = (from: number, to: number, first: number, last: number): void => {
+    if (first === last || edges.length >= MOST_EDGES) return;
+    const mid = 0.5 * (from + to);
+    if (to - from < 1e-6 * thetaMax) {
+      edges.push(mid); // beside the true edge a rule misses less than (1e-6)^2.5
+      return;
+    }
+    const between = kind(mid);
+    search(from, mid, first, between);
+    search(mid, to, between, last);
+  };
+  const marks = [...places(0, thetaMax, STEPS_THETA), ...turns.slice(1).map((turn, i) => 0.5 * (turns[i] + turn))].sort(ascending);
+  const kinds = marks.map(kind);
+  for (let i = 1; i < marks.length; i++) search(marks[i - 1], marks[i], kinds[i - 1], kinds[i]);
+  return { q, edges };
+}
+
 interface Integral2D {
   value: number;
   error: number;
@@ -120,27 +181,29 @@ interface Integral2D {
  * ∫₀^θmax∫₀^{2π} f(θ, φ) dφ dθ (θmax = π: the whole sphere) by nested adaptive Gauss–Kronrod. The
  * inner tolerance is tol/(8·θmax), so the inner errors add at most tol/8 to the outer integral; the
  * outer tolerance is tol/2. The reported error is outer error + θmax·(largest inner error), a
- * rigorous-style bound on what the estimates claim.
+ * rigorous-style bound on what the estimates claim. Along the `cuts` f may have kinks: the inner integral
+ * is divided at them, the outer one where their number changes, because a rule that does not know a thin
+ * cut can step over it without noticing.
  */
 function integrateSphere(
   f: (theta: number, phi: number) => number,
   tol: number,
   thetaMax = Math.PI,
+  cuts: readonly Cut[] = [],
 ): Integral2D {
   const tolIn = tol / (8 * Math.max(thetaMax, 1e-3));
   let maxInner = 0;
   let evals = 0;
-  const outer = adaptiveGK(
-    (theta) => {
-      const r = adaptiveGK((phi) => f(theta, phi), 0, 2 * Math.PI, tolIn);
-      evals += r.evaluations;
-      if (r.error > maxInner) maxInner = r.error;
-      return r.value;
-    },
-    0,
-    thetaMax,
-    tol / 2,
-  );
+  const ring = (theta: number): number => {
+    const at = (phi: number): number => f(theta, phi);
+    const kinks = cuts.flatMap((c) => kinksOn(c.q, theta));
+    const r = kinks.length ? integratePieces(at, [0, ...kinks.sort(ascending), TWO_PI], tolIn) : adaptiveGK(at, 0, TWO_PI, tolIn);
+    evals += r.evaluations;
+    if (r.error > maxInner) maxInner = r.error;
+    return r.value;
+  };
+  const edges = cuts.flatMap((c) => c.edges);
+  const outer = edges.length ? integratePieces(ring, [0, ...edges.sort(ascending), thetaMax], tol / 2) : adaptiveGK(ring, 0, thetaMax, tol / 2);
   return { value: outer.value, error: outer.error + thetaMax * maxInner, evaluations: evals };
 }
 
@@ -167,7 +230,8 @@ export function enclosedVolume(s: ClosedSurface, tol = 1e-9): number {
 /**
  * Flux ∬ E·dA of the full field over the surface by nested adaptive quadrature in (θ, φ); never
  * from the enclosed charge. Error ≤ errorEstimate (the quadrature's own estimate), targeted at tol
- * (default 1e-8, absolute).
+ * (default 1e-8, absolute), but at no less than 1e-13 of all that can go in and out: a uniform field
+ * brings thousands that cancel, and rounding leaves about 1e-15 of them.
  */
 export function electricFlux(
   s: ClosedSurface,
@@ -175,137 +239,117 @@ export function electricFlux(
   k: Constants,
   tol = 1e-8,
 ): { flux: number; errorEstimate: number; evaluations: number } {
-  const r = integrateSphere((th, ph) => {
-    evalSurface(s, th, ph);
-    electricField(src, k, SX, EV);
-    return EV[0] * SN[0] + EV[1] * SN[1] + EV[2] * SN[2];
-  }, tol);
+  const cuts = src.charges.flatMap((c) => {
+    if (!mayMeet(s, c)) return [];
+    const X: Vec3 = [0, 0, 0];
+    const q = (th: number, ph: number): number => {
+      surfacePoint(s, th, ph, X);
+      return (X[0] - c.pos[0]) ** 2 + (X[1] - c.pos[1]) ** 2 + (X[2] - c.pos[2]) ** 2 - c.radius ** 2;
+    };
+    return findCut(q, Math.PI) ?? [];
+  });
+  const most = src.charges.reduce((sum, c) => sum + Math.abs(c.q), 0) / k.eps0 + norm(src.uniformE) * 4 * Math.PI * reach(s).far ** 2;
+  const r = integrateSphere(
+    (th, ph) => {
+      evalSurface(s, th, ph);
+      electricField(src, k, SX, EV);
+      return EV[0] * SN[0] + EV[1] * SN[1] + EV[2] * SN[2];
+    },
+    Math.max(tol, 1e-13 * most),
+    Math.PI,
+    cuts,
+  );
   return { flux: r.value, errorEstimate: r.error, evaluations: r.evaluations };
 }
 
-type Side = 'inside' | 'outside' | 'cut';
-const FIB_N = 400;
-const fib: Float64Array = (() => {
-  const a = new Float64Array(3 * FIB_N);
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < FIB_N; i++) {
-    const z = 1 - (2 * (i + 0.5)) / FIB_N;
-    const sr = Math.sqrt(1 - z * z);
-    a[3 * i] = sr * Math.cos(golden * i);
-    a[3 * i + 1] = sr * Math.sin(golden * i);
-    a[3 * i + 2] = z;
-  }
-  return a;
-})();
-const GRID_T = 48;
-const GRID_P = 96;
-const probe: Vec3 = [0, 0, 0];
-
-/** Classifies a charge ball against the surface: sampling of the ball surface plus of the surface near the ball. */
-function classify(s: ClosedSurface, c: PointCharge): Side {
+/** Distances from the centre between which the surface lies. */
+function reach(s: ClosedSurface): { near: number; far: number } {
   let pos = 0;
   let neg = 0;
   for (const b of s.bumps) {
     if (b.amplitude > 0) pos += b.amplitude;
     else neg += b.amplitude;
   }
-  const amax = Math.max(s.axes[0], s.axes[1], s.axes[2]);
-  const amin = Math.min(s.axes[0], s.axes[1], s.axes[2]);
-  const rMax = s.radius * amax * (1 + pos);
-  const rMin = s.radius * amin * Math.max(0, 1 + neg);
-  const d = Math.hypot(c.pos[0] - s.center[0], c.pos[1] - s.center[1], c.pos[2] - s.center[2]);
-  if (d + c.radius < rMin) return 'inside';
-  if (d - c.radius > rMax) return 'outside';
-  const centreIn = isInsideSurface(s, c.pos);
-  for (let i = 0; i < FIB_N; i++) {
-    probe[0] = c.pos[0] + c.radius * fib[3 * i];
-    probe[1] = c.pos[1] + c.radius * fib[3 * i + 1];
-    probe[2] = c.pos[2] + c.radius * fib[3 * i + 2];
-    if (isInsideSurface(s, probe) !== centreIn) return 'cut';
-  }
-  const a2 = c.radius * c.radius;
-  for (let i = 0; i < GRID_T; i++) {
-    const th = (Math.PI * (i + 0.5)) / GRID_T;
-    for (let j = 0; j < GRID_P; j++) {
-      surfacePoint(s, th, (2 * Math.PI * j) / GRID_P, probe);
-      const dx = probe[0] - c.pos[0];
-      const dy = probe[1] - c.pos[1];
-      const dz = probe[2] - c.pos[2];
-      if (dx * dx + dy * dy + dz * dz < a2) return 'cut';
-    }
-  }
-  return centreIn ? 'inside' : 'outside';
+  return { near: s.radius * Math.min(...s.axes) * Math.max(0, 1 + neg), far: s.radius * Math.max(...s.axes) * (1 + pos) };
 }
 
 /**
- * Charge of one ball inside the surface when it is cut: q/V_ball·∭ over ball ∩ region, in spherical
- * coordinates (α, β) about the surface centre with polar axis towards the ball centre, so the
- * integrand lives on the cone α ≤ asin(a/D) that actually meets the ball. Along a ray the radial
- * integral of ρ² over the chord ball ∩ [0, ρ_s(ω)] is analytic; ρ_s is the star-shaped surface
- * radius along the physical direction ω. Adaptive nested quadrature to ≈1e-9 relative.
+ * False if the ball lies wholly nearer to the centre than the surface ever comes, or wholly farther away than it ever gets, or if both are the same
+ * sphere: rounding alone would then decide where the surface runs inside the ball, and the search for the edges would go after a million of them.
  */
-function cutCharge(s: ClosedSurface, c: PointCharge): number {
-  const R = s.radius;
-  const wx = c.pos[0] - s.center[0];
-  const wy = c.pos[1] - s.center[1];
-  const wz = c.pos[2] - s.center[2];
-  const D = Math.hypot(wx, wy, wz);
+function mayMeet(s: ClosedSurface, c: PointCharge): boolean {
+  const { near, far } = reach(s);
+  const d = norm(sub(c.pos, s.center));
+  const rounding = 1e-10 * c.radius;
+  const same = d < rounding && Math.abs(near - c.radius) < rounding && Math.abs(far - c.radius) < rounding;
+  return !same && d + c.radius >= near && d - c.radius <= far;
+}
+
+/**
+ * The part (0 to 1) of a ball that lies inside the surface; null if the surface does not run through it.
+ * In directions about the surface's centre, α from the ball's centre and β around it, a ray meets the surface once,
+ * at ρ(α, β), and the ball between lo(α) and hi(α). The part inside is ∬⅓·(min(ρ, hi)³ − lo³)·sin α dβ dα over the
+ * cone that holds the ball, divided by the volume; 1e-9 of it by adaptive quadrature.
+ */
+function cutPart(s: ClosedSurface, c: PointCharge): number | null {
   const a = c.radius;
-  const e: Vec3 = D > 1e-12 ? [wx / D, wy / D, wz / D] : [0, 0, 1];
+  const w = sub(c.pos, s.center);
+  const D = norm(w);
+  const e: Vec3 = D > 1e-12 ? scale(w, 1 / D) : [0, 0, 1];
   const f1 = perpendicular(e);
   const f2 = cross(e, f1);
+  const rho = (al: number, be: number): number => {
+    const sa = Math.sin(al);
+    const ca = Math.cos(al);
+    const cb = Math.cos(be) * sa;
+    const sb = Math.sin(be) * sa;
+    // A point R·r(n̂)·A·n̂ of the surface lies in the direction ω if n̂ ∝ A⁻¹ω; its distance is then R·r(n̂)/|A⁻¹ω|.
+    const mx = (ca * e[0] + cb * f1[0] + sb * f2[0]) / s.axes[0];
+    const my = (ca * e[1] + cb * f1[1] + sb * f2[1]) / s.axes[1];
+    const mz = (ca * e[2] + cb * f1[2] + sb * f2[2]) / s.axes[2];
+    const m = Math.sqrt(mx * mx + my * my + mz * mz);
+    return Math.max(0, (s.radius * radialFactor(s, mx / m, my / m, mz / m)) / m);
+  };
+  // the law of cosines, written so that nothing cancels where the surface only touches the ball
+  const q = (al: number, be: number): number => {
+    const r = rho(al, be);
+    return (r - D) ** 2 + 4 * r * D * Math.sin(0.5 * al) ** 2 - a * a;
+  };
   const alphaMax = D > a ? Math.asin(a / D) : Math.PI;
+  const cut = findCut(q, alphaMax);
+  if (!cut) return null;
   const vol = (4 / 3) * Math.PI * a * a * a;
-  const a0 = s.axes[0];
-  const a1 = s.axes[1];
-  const a2 = s.axes[2];
-  const integral = integrateSphere(
+  const inside = integrateSphere(
     (al, be) => {
       const sa = Math.sin(al);
-      const ca = Math.cos(al);
-      const cb = Math.cos(be) * sa;
-      const sb = Math.sin(be) * sa;
-      const ox = ca * e[0] + cb * f1[0] + sb * f2[0];
-      const oy = ca * e[1] + cb * f1[1] + sb * f2[1];
-      const oz = ca * e[2] + cb * f1[2] + sb * f2[2];
       const disc = a * a - D * D * sa * sa;
       if (disc <= 0) return 0;
-      const sq = Math.sqrt(disc);
-      const lo = Math.max(0, D * ca - sq);
-      // Surface radius along ω: n̂ ∝ A⁻¹ω, ρ_s = R·r(n̂)·|A n̂|.
-      let mx = ox / a0;
-      let my = oy / a1;
-      let mz = oz / a2;
-      const mn = Math.sqrt(mx * mx + my * my + mz * mz);
-      mx /= mn;
-      my /= mn;
-      mz /= mn;
-      const rs = R * radialFactor(s, mx, my, mz) * Math.hypot(a0 * mx, a1 * my, a2 * mz);
-      const hi = Math.min(rs, D * ca + sq);
-      if (hi <= lo) return 0;
-      return ((hi * hi * hi - lo * lo * lo) / 3) * sa;
+      const half = Math.sqrt(disc);
+      const lo = Math.max(0, D * Math.cos(al) - half);
+      const hi = Math.min(rho(al, be), D * Math.cos(al) + half);
+      return hi > lo ? ((hi * hi * hi - lo * lo * lo) / 3) * sa : 0;
     },
     1e-9 * vol,
     alphaMax,
-  ).value;
-  return (c.q * integral) / vol;
+    [cut],
+  );
+  return inside.value / vol;
 }
 
 /**
  * Total charge inside the surface. Balls entirely inside count fully, entirely outside not at all;
- * `cut` is true if any ball crosses the surface, whose enclosed part is then computed by quadrature
- * (≈1e-9 relative).
+ * `cut` is true if the surface runs through a ball, however little, and then counts the part of it
+ * that lies inside (to 1e-9 of the ball's charge).
  */
 export function enclosedCharge(s: ClosedSurface, src: FieldSources): { charge: number; cut: boolean } {
   let charge = 0;
   let cut = false;
   for (const c of src.charges) {
-    const side = classify(s, c);
-    if (side === 'inside') charge += c.q;
-    else if (side === 'cut') {
+    const part = mayMeet(s, c) ? cutPart(s, c) : null;
+    if (part !== null) {
       cut = true;
-      charge += cutCharge(s, c);
-    }
+      charge += c.q * part;
+    } else if (isInsideSurface(s, c.pos)) charge += c.q;
   }
   return { charge, cut };
 }
