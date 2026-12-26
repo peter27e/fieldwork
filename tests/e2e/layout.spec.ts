@@ -15,12 +15,13 @@ const PRESETS = {
   'tensors/stress': ['pull', 'shear', 'pressure', 'bend', 'general', 'rubber'],
   'tensors/body': ['wingnut', 'book', 'stable', 'top', 'gyroscope', 'pendulum', 'dumbbell'],
   'tensors/surface': ['hill', 'sphere', 'saddle', 'ring', 'dent', 'planet'],
+  'strings/motion': ['circles', 'ring', 'rod', 'openRod', 'square', 'smooth', 'whip', 'flying'],
 };
 /** Common laptop and desktop windows, and one narrow one where the bar no longer fits beside the formula. */
 const WIDTHS = [1100, 1280, 1366, 1440, 1536, 1680, 1920];
 
 type Box = { left: number; right: number; top: number; bottom: number };
-const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info', Box | null>> =>
+const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info' | 'note', Box | null>> =>
   page.evaluate(() => {
     const box = (sel: string): Box | null => {
       const el = document.querySelector(sel);
@@ -28,13 +29,13 @@ const boxes = (page: Page): Promise<Record<'formula' | 'bar' | 'column' | 'info'
       const r = el.getBoundingClientRect();
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
     };
-    return { formula: box('.formula'), bar: box('.timebar'), column: box('.side-column'), info: box('.info') };
+    return { formula: box('.formula'), bar: box('.timebar'), column: box('.side-column'), info: box('.info'), note: box('.mode-note') };
   });
 /** Two boxes overlap when they share more than a pixel in both directions. */
 const overlap = (a: Box | null, b: Box | null): boolean =>
   !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
 
-for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'tensors/stress', 'tensors/body', 'tensors/surface'] as const) {
+for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'quantum/spin', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'tensors/stress', 'tensors/body', 'tensors/surface', 'strings/motion'] as const) {
   test(`${mode}: the playback bar, the formula panel and the right column never cover each other`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -53,6 +54,12 @@ for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'qu
               overlap(b.bar, b.column) && 'bar/column',
               overlap(b.formula, b.column) && 'formula/column',
               b.bar && (b.bar.left < 0 || b.bar.right > width) && 'bar outside the window',
+              // Strings has a sentence that has to stay readable
+              (mode === 'strings/motion') !== (b.note !== null && b.note.right > b.note.left) && 'note there or not',
+              overlap(b.note, b.bar) && 'note/bar',
+              overlap(b.note, b.formula) && 'note/formula',
+              overlap(b.note, b.column) && 'note/column',
+              b.note && (b.note.left < 0 || b.note.right > width || b.note.bottom > 900) && 'note outside the window',
             ].filter(Boolean);
             return clash.join(', ');
           }, { message: `${preset} at ${width} px`, timeout: 2000 })
@@ -63,7 +70,7 @@ for (const mode of ['vectors', 'matrices', 'quantum/waves', 'quantum/atoms', 'qu
     await page.keyboard.press('i');
     for (const width of [1100, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(async () => { const b = await boxes(page); return overlap(b.info, b.bar); }, { message: `info at ${width} px`, timeout: 2000 }).toBe(false);
+      await expect.poll(async () => { const b = await boxes(page); return overlap(b.info, b.bar) || overlap(b.info, b.note); }, { message: `info at ${width} px`, timeout: 2000 }).toBe(false);
     }
   });
 }
@@ -85,7 +92,7 @@ test('the bar and formula keep clear with the rail hidden and survive collapsing
     .toBe(false);
 });
 
-for (const scene of ['tensors/stress', 'tensors/body', 'tensors/surface', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
+for (const scene of ['strings/motion', 'tensors/stress', 'tensors/body', 'tensors/surface', 'relativity/flight', 'relativity/hole', 'relativity/masses', 'quantum/waves', 'matrices', 'vectors']) {
   test(`${scene}: in a small window the top bar stays inside, and no panel on the left covers another`, async ({ page }) => {
     await open(page, `#/${scene}`);
     await waitState(page, 'mode');
@@ -99,7 +106,7 @@ for (const scene of ['tensors/stress', 'tensors/body', 'tensors/surface', 'relat
             const r = seen(e);
             if (r && (r.left < 0 || r.right > innerWidth || r.bottom > 50)) bad.push(`outside: ${e.textContent || e.getAttribute('title')}`);
           }
-          const panels = ['.guide', '.formula', '.spacetime', '.flat-view', '.timebar', '.side-column'].flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => (seen(e) ? [[s, seen(e)!] as const] : [])));
+          const panels = ['.guide', '.formula', '.spacetime', '.flat-view', '.timebar', '.mode-note', '.side-column'].flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => (seen(e) ? [[s, seen(e)!] as const] : [])));
           panels.forEach(([a, p], i) => panels.slice(i + 1).forEach(([b, q]) => {
             if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(`${a} on ${b}`);
           }));

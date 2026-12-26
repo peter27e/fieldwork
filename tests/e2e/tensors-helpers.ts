@@ -6,13 +6,13 @@ import { SURFACE_REGION, SurfaceSim } from '../../src/modes/tensors/sim/surfaceS
 import { fw, open, waitState, watchConsole, type FW } from './helpers';
 
 /**
- * What the Tensors specs share. Handles in the 3D view are found by projecting their places (from a headless copy of the
+ * What the specs of Tensors and Strings share. Handles in the 3D view are found by projecting their places (from a headless copy of the
  * sim that is loaded with the app's own setup) through the camera that the app saves; hovering there has to turn the cursor.
  */
 export type Scene = 'stress' | 'body' | 'surface';
 export const SCENES: readonly Scene[] = ['stress', 'body', 'surface'];
 /** Share of the width by which the middle of the picture stands to the right of the window's (`aside` in the scenes). */
-const ASIDE: Record<Scene, number> = { stress: 0.07, body: 0.07, surface: 0.04 };
+const ASIDE: Record<string, number> = { stress: 0.07, body: 0.07, surface: 0.04, motion: 0.07 };
 export const TAB: Record<Scene, string> = { stress: 'Stress', body: 'Inertia', surface: 'Curved surface' };
 type Win = { __fieldwork: FW & { scene(): string | null } };
 
@@ -30,9 +30,9 @@ export const frames = (page: Page): Promise<unknown> => page.evaluate(() => new 
 export const settled = (page: Page): Promise<unknown> => page.waitForFunction(() => (window as unknown as Win).__fieldwork.settled());
 export const run = <T>(page: Page): Promise<T> => page.evaluate(async () => ((await (window as unknown as Win).__fieldwork.capture()) as { run: unknown }).run) as Promise<T>;
 
-export async function enter(page: Page, scene: Scene, options: { newUser?: boolean } = {}): Promise<string[]> {
+export async function enter(page: Page, scene: Scene | 'motion', options: { newUser?: boolean } = {}): Promise<string[]> {
   const problems = watchConsole(page);
-  await open(page, `#/tensors/${scene}`, options);
+  await open(page, `#/${scene === 'motion' ? 'strings' : 'tensors'}/${scene}`, options);
   await waitState(page, 'mode');
   await fw(page, (f) => f.quality('low'));
   await fw(page, (f) => (f.clock.paused.value = true));
@@ -79,7 +79,7 @@ export async function camera(page: Page): Promise<Camera> {
   const pose = await page.evaluate(async () => ((await (window as unknown as Win).__fieldwork.capture()) as { camera: { position: Vec3; target: Vec3 } }).camera);
   const { width, height } = page.viewportSize()!;
   const { position, target } = pose;
-  const aside = ASIDE[(await sceneNow(page)) as Scene] * width;
+  const aside = ASIDE[(await sceneNow(page))!]! * width;
   const f = normalize(sub(target, position));
   const r = normalize(cross(f, [0, 1, 0]));
   const u = cross(r, f);

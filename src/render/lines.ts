@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraProjectionMatrix, float, materialOpacity, mix, mod, modelViewMatrix, normalize, positionGeometry, screenDPR, select,
+  Fn, If, abs, attribute, cameraProjectionMatrix, clamp, float, materialOpacity, max, mix, mod, modelViewMatrix, normalize, positionGeometry, pow, screenDPR, select,
   uniform, varying, vec2, vec4, viewportSize,
 } from 'three/tsl';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -19,6 +19,12 @@ export interface FatLineOptions {
   additive?: boolean;
   /** For lines that lie on a surface: drawn this share of their distance closer to the camera. Their place on the screen stays the same. */
   nearer?: number;
+  /** A soft light that fades out to both sides, instead of a band with edges. Where pieces overlap, the brightest one counts, so joints do not show. */
+  glow?: boolean;
+  /** For a picture of a fixed size (a render target): `width` counts in its pixels, whatever the screen. */
+  pixels?: boolean;
+  /** Nearer parts are drawn thicker: `width` holds at the distance given to `setDepth`. */
+  deep?: boolean;
 }
 
 /**
@@ -34,6 +40,7 @@ export class FatLines {
   private geometry = new THREE.InstancedBufferGeometry();
   private width: THREE.UniformNode<'float', number>;
   private dashed: boolean;
+  private readonly depth = uniform(1);
   /** Segments the buffers have room for. */
   private capacity = 0;
 
@@ -63,6 +70,11 @@ export class FatLines {
     mat.side = THREE.DoubleSide;
     mat.forceSinglePass = true;
     if (opts.additive) mat.blending = THREE.AdditiveBlending;
+    if (opts.glow) {
+      mat.blending = THREE.CustomBlending;
+      mat.blendEquation = mat.blendEquationAlpha = THREE.MaxEquation;
+      mat.blendSrc = mat.blendSrcAlpha = mat.blendDst = mat.blendDstAlpha = THREE.OneFactor; // WebGPU takes no others with a maximum
+    }
 
     const corner: AnyNode = positionGeometry;
     const atStart: AnyNode = corner.y.lessThan(0.5);
@@ -97,8 +109,9 @@ export class FatLines {
       offset.x.divAssign(aspect);
       // `width` · DPR² device pixels. The WebGL version measured DPR-scaled widths against the canvas height in CSS
       // pixels, so on a Retina screen its lines were DPR times their nominal width; that look is kept.
-      offset.mulAssign(this.width.mul(screenDPR).mul(screenDPR).div(viewportSize.y));
+      offset.mulAssign((opts.pixels ? this.width : this.width.mul(screenDPR).mul(screenDPR)).div(viewportSize.y));
       const clip: AnyNode = select(atStart, clipStart, clipEnd).toVar();
+      if (opts.deep) offset.mulAssign(clamp(this.depth.div(clip.w), 0.5, 2));
       clip.xy.addAssign(offset.mul(clip.w));
       return clip;
     })() as AnyNode;
@@ -111,6 +124,11 @@ export class FatLines {
     const period = dash + (opts.gapSize ?? 0.2);
     mat.fragmentNode = Fn(() => {
       const beyond: AnyNode = abs(cap.y).sub(1).toVar();
+      if (opts.glow) {
+        beyond.assign(max(beyond, 0));
+        const f = max(cap.x.mul(cap.x).add(beyond.mul(beyond)).oneMinus(), 0);
+        return vec4(color.mul(pow(f, 6)).mul(materialOpacity), 0);
+      }
       if (this.dashed) {
         beyond.greaterThan(0).discard();
         mod(distance, float(period)).greaterThan(dash).discard();
@@ -135,6 +153,11 @@ export class FatLines {
 
   setWidth(w: number): void {
     this.width.value = w;
+  }
+
+  /** The distance from the camera at which a `deep` line has its width. */
+  setDepth(d: number): void {
+    this.depth.value = d;
   }
 
   dispose(): void {

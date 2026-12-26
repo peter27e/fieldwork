@@ -16,8 +16,14 @@ import { borisInit, borisStep } from '../../physics/vectors/boris';
 import { expm2, type Mat2 } from '../../physics/previews/linear2d';
 import { rigidBodyStep, type RigidBodyState } from '../../physics/previews/rigidBody';
 import { createWave1D, setGaussian, waveStep, type Wave1D } from '../../physics/previews/wave1d';
-import { stringPosition, stringVelocity, type StringLoop } from '../../physics/previews/stringLoop';
 import { norm } from '../../physics/core/vec3';
+import { cusps, lengthOf, nextAt, periodOf, position, velocity, type Strand } from '../../physics/strings/strand';
+import { FatLines } from '../../render/lines';
+import { starTexture } from '../strings/ball';
+import { SPEED_FROM } from '../strings/colors';
+import { FLASH, glowOf } from '../strings/motionView';
+import { MOTION_PRESETS, strandOf } from '../strings/sim/motionModel';
+import { Worldsheet } from '../strings/worldsheet';
 
 /** A small live simulation shown inside a home-screen portal. */
 export interface Preview {
@@ -465,62 +471,77 @@ class QuantumPreview implements Preview {
 }
 
 // ---------------------------------------------------------------- Strings
+/** The string that the mode opens with, in the same light. The pointer tilts its two waves against each other. */
 class StringsPreview implements Preview {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  private res = new ResourceTracker();
-  private loop: StringLoop = { m: 1, n: 1, psi: 1.1 };
-  /** The loop as a line that ends on its first point again (WebGPURenderer has no LineLoop). */
-  private line: THREE.Line;
-  private n = 480;
+  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  private thread = new FatLines({ width: 3, pixels: true });
+  private shine = new FatLines({ width: 30, pixels: true, glow: true, opacity: 0.55 });
+  private veil = new Worldsheet();
+  private star = starTexture(128);
+  private flashes = new Dots({ size: 4.2, attenuate: true, vertexColors: true, additive: true, map: this.star });
+  private apart = 90;
+  private strand = this.made();
+  /** m of light */
   private time = 0;
-  private tilt = 0.5;
 
   constructor() {
-    const g = this.res.track(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((this.n + 1) * 3), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array((this.n + 1) * 3), 3));
-    this.line = new THREE.Line(g, this.res.track(new THREE.LineBasicMaterial({ vertexColors: true })));
-    this.line.frustumCulled = false;
-    this.scene.add(this.line);
-    this.placeCamera();
+    this.shine.object.renderOrder = 1;
+    this.thread.object.renderOrder = 2;
+    this.flashes.object.renderOrder = 3;
+    this.scene.add(this.veil.object, this.shine.object, this.thread.object, this.flashes.object);
+    this.look(0.32);
   }
 
-  private placeCamera(): void {
-    this.camera.position.set(0, Math.sin(this.tilt) * 4.2, Math.cos(this.tilt) * 4.2);
+  private made(): Strand {
+    const { left, right } = MOTION_PRESETS.circles!;
+    return strandOf({ ...MOTION_PRESETS.circles!, right: { ...right, tilt: left.tilt + this.apart } });
+  }
+
+  private look(height: number): void {
+    this.camera.position.set(0.39, height, 0.92).normalize().multiplyScalar(13.5);
     this.camera.lookAt(0, 0, 0);
   }
 
   update(dt: number, _t: number, pointer: { x: number; y: number } | null): void {
     if (pointer) {
-      this.loop.psi = 0.15 + 2.8 * (pointer.x + 1) * 0.5;
-      this.tilt = 0.2 + 1.0 * (pointer.y + 1) * 0.5;
-      this.placeCamera();
+      const apart = Math.round(90 + 80 * pointer.x);
+      if (apart !== this.apart) {
+        this.apart = apart;
+        this.strand = this.made();
+      }
+      this.look(0.32 + 0.6 * pointer.y);
     }
-    this.time += dt * 0.9;
-    const pos = this.line.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const col = this.line.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const { strand } = this;
+    this.time += 2 * dt;
+    const L = lengthOf(strand);
+    const N = 240;
+    const [pos, col]: [number[], number[]] = [[], []];
     const c = new THREE.Color();
-    const X: [number, number, number] = [0, 0, 0];
-    const V: [number, number, number] = [0, 0, 0];
-    for (let i = 0; i <= this.n; i++) {
-      const s = ((i % this.n) / this.n) * Math.PI * 2;
-      stringPosition(this.loop, this.time, s, X);
-      stringVelocity(this.loop, this.time, s, V);
-      pos.setXYZ(i, X[0] * 1.6, X[1] * 1.6, X[2] * 1.6);
-      const speed = norm(V);
-      // Colour = local speed |∂X/∂t| (≤ c = 1; its square averages ½ over the loop). Start above the
-      // map's dark end so the slow parts stay visible on black; near-c points (cusps) glow.
-      sampleColormap('sequential', 0.3 + 0.7 * speed * speed, c);
-      const boost = speed > 0.985 ? 2.5 : 1;
-      col.setXYZ(i, c.r * boost, c.g * boost, c.b * boost);
+    for (let i = 0; i < N; i++) {
+      pos.push(...position(strand, this.time, (i * L) / N), ...position(strand, this.time, ((i + 1) * L) / N));
+      for (const k of [i, i + 1]) {
+        const speed = norm(velocity(strand, this.time, (k * L) / N));
+        sampleColormap('sequential', SPEED_FROM + (1 - SPEED_FROM) * speed, c);
+        const g = glowOf(speed);
+        col.push(g * c.r, g * c.g, g * c.b);
+      }
     }
-    pos.needsUpdate = true;
-    col.needsUpdate = true;
+    this.thread.set(pos, col);
+    this.shine.set(pos, col);
+    this.veil.sync([{ strand, now: this.time, from: -Infinity, to: Infinity }], 0.15 * L, 0, 0, this.camera.position);
+    const [at, light]: [number[], number[]] = [[], []];
+    for (const x of cusps(strand).flashes) {
+      const e = nextAt(strand, x, this.time - periodOf(strand) / 2);
+      at.push(...e.at);
+      const f = 1.2 * Math.exp(-(((e.t - this.time) / FLASH) ** 2));
+      light.push(f, f, f);
+    }
+    this.flashes.set(at, light);
   }
 
   dispose(): void {
-    this.res.disposeAll();
+    for (const x of [this.thread, this.shine, this.veil, this.flashes, this.star]) x.dispose();
   }
 }
 

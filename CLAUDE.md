@@ -101,6 +101,10 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   The surface moves paths and arrows in space, never in u, v, which break down at the poles; its mesh is built on the CPU from `Surface.jet`, so no formula exists twice.
   Steps on real ground go through `stride`, which cuts them up near narrow hills, not through a bare `walk`. Contract:
   `docs/contracts/milestone5-physics.md`; choices made: item 8 of "Needs your review" in PROGRESS.md.
+- Strings (milestone 6): a string is two closed curves of unit vectors made of great-circle arcs (`Wave`), so it is exact at any time. Whatever acts on it is an event of the film (`sim/film.ts`): it ends one string and begins others.
+  Knocks work this way, a cut or a join later too, with nothing changed below. A knock belongs to the running state, not to the setup. Contract: `docs/contracts/milestone6-physics.md`; choices made: item 9 of "Needs your review" in PROGRESS.md.
+- The look of Strings is the one the game is meant to have (VISION.md): `src/render/sky.ts` behind the scene, thin lines with `FatLines({ glow })`, where the brighter piece counts, so joints do not show.
+- `Mode.note`: one sentence about a whole mode that stays on screen below the playback bar (Strings: not confirmed by any experiment, as the brief demands).
 - Keys: `onKey` in `src/app/app.ts` lists the global letters; a mode gets a key first (except `H` and `?`), so a tool on a global letter hides that function. Free: a c d e j k n o q s t u v w x y z.
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 

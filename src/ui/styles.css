@@ -47,6 +47,11 @@
   --accent-dim: rgba(185, 162, 255, 0.35);
 }
 
+[data-mode='strings'] {
+  --accent: #ff8ae2;
+  --accent-dim: rgba(255, 138, 226, 0.35);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -901,6 +906,27 @@ select.quality {
   padding: 0 6px;
 }
 
+/* what has to be said about the whole mode, below the bar, where no panel gets in any window */
+.mode-note {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--dim);
+  text-shadow: 0 0 4px #000, 0 0 8px #000;
+}
+
+.noted .timebar {
+  bottom: 28px;
+}
+
+#ui.collapsed .mode-note {
+  left: 50% !important;
+  bottom: 12px;
+}
+
 .timebar .sep {
   width: 1px;
   height: 18px;
@@ -1351,6 +1377,23 @@ kbd {
 /* above the labels of the scene */
 .flat-view {
   z-index: 1;
+}
+
+/* the ball of Strings: it is drawn on the canvas, the frame only stands around it */
+.ball-view {
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.ball-view .panel-head,
+.ball-view .st-read {
+  background: var(--panel);
+}
+
+.ball-area {
+  touch-action: none;
+  pointer-events: auto;
 }
 
 /* beside the guide or the explanation, which share its place */

@@ -64,7 +64,7 @@ for (const id of ['vectors', 'matrices', 'quantum', 'relativity']) {
   });
 }
 
-for (const id of ['vectors', 'matrices', 'quantum', 'relativity', 'tensors']) {
+for (const id of ['vectors', 'matrices', 'quantum', 'relativity', 'tensors', 'strings']) {
   test(`${id}: the portal shows the scene itself, so landing changes nothing in the picture`, async ({ page }) => {
     await page.clock.install();
     await open(page);

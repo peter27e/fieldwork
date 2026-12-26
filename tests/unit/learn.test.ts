@@ -13,9 +13,10 @@ import { BODY_PRESET_ORDER } from '../../src/modes/tensors/sim/bodyModel';
 import { STRESS_PRESET_ORDER } from '../../src/modes/tensors/sim/stressModel';
 import { SURFACE_PRESET_ORDER } from '../../src/modes/tensors/sim/surfaceModel';
 import { WAVE_PRESET_ORDER } from '../../src/modes/quantum/sim/waveModel';
+import { MOTION_PRESET_ORDER } from '../../src/modes/strings/sim/motionModel';
 
 const QUANTUM_PRESETS = [...WAVE_PRESET_ORDER, ...ATOM_PRESET_ORDER, ...SPIN_PRESET_ORDER];
-const PRESETS: Record<string, string[]> = { vectors: VECTORS_PRESETS, matrices: MATRICES_PRESETS, quantum: QUANTUM_PRESETS, relativity: [...COURSE_ORDER, ...HOLE_ORDER, ...MASSES_ORDER], tensors: [...STRESS_PRESET_ORDER, ...BODY_PRESET_ORDER, ...SURFACE_PRESET_ORDER] };
+const PRESETS: Record<string, string[]> = { vectors: VECTORS_PRESETS, matrices: MATRICES_PRESETS, quantum: QUANTUM_PRESETS, relativity: [...COURSE_ORDER, ...HOLE_ORDER, ...MASSES_ORDER], tensors: [...STRESS_PRESET_ORDER, ...BODY_PRESET_ORDER, ...SURFACE_PRESET_ORDER], strings: MOTION_PRESET_ORDER };
 const chapters = [START_CHAPTER, ...MODES.flatMap((m) => m.learn ?? [])];
 
 describe('Learn pages', () => {

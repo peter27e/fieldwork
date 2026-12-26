@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 **Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string comes first and stops for a look test by the user; the other two scenes follow after it. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+with the moving string is on screen and waits for the user's look test; the other two scenes follow after it. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -192,7 +192,22 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - **The search for the nearest spot missed places** up to 6.5 mm away on the square: where a string has corners, a stretch of it can lie on one single spot, and the search for a dip stopped at such a stretch. Now every smooth piece of the
   string is looked at by itself, and a piece is left out only if it cannot hold the nearest spot (|X′| ≤ 1 gives a hard bound). Below 1 ms for every preset. `core/roots.ts`, which Vectors uses, is as it was before, `bottom` is exported.
 - After a knock the string is in the same place to rounding at the ends of its arcs, and to a few hundredths of a millimetre between them; the contract said "to rounding" everywhere.
-- The tests were tested with 60 mistakes made on purpose. The first tests let 17 of them through, all gaps in the tests and not in the code; all are caught now.
+- The tests were tested with 60 mistakes made on purpose. The first tests let 17 of them through: 16 gaps in the tests, all closed now, and one condition that could never matter, which is gone.
+
+### 2026-12-26, the moving string on screen (ready for the look test)
+- `src/modes/strings/`: the scene "Moving string" in the look the user asked for. A star sky with dust (`src/render/sky.ts`, from Relativity's sky, with finer stars), the string as a glowing thread coloured by its speed, its trail as a
+  thin veil with the lines of both waves on it, a ball of glass with the two curves, a star where a cusp flashes. With time pointing up the trail becomes a tube with a time axis, and past cusps stay on it as stars.
+- With the mouse: drag on the string to knock it (time stands still while you aim, the stretch that will be hit glows), draw either wave on the ball. Undo, links, saves and reloads as in the other modes.
+- **"No experiment has confirmed it so far" has to be readable all the time** (brief). As a label of the scene it was covered by panels in narrow windows. It is part of the `Mode` interface now (`note`): one sentence that the shared
+  interface puts below the playback bar, also while the panels are hidden.
+- **The camera jolted by 4 cm at a knock.** The centre of energy really jumps there, because the energy comes in at one spot. The camera, which flies along with it, now follows a jump softly.
+- A thick bright line of the usual kind shows its joints and looks like a ribbon. `FatLines` has a glow now: it fades to the sides, and where two pieces overlap the brighter one counts instead of the sum.
+- A spin that is only rounding was shown as 4.5·10⁻⁵⁶ J·s; it says 0 now, like the momentum before.
+- Learn: three pages with experiments (tension against a rubber band, two waves, tips in a flat world) and eight questions. Pages for the other two scenes come with them.
+- Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.6 to 2.7 ms in all eight presets, 3.3 with time up, 5.6 after 100 knocks, the most there can be. Loading such a save takes 0.8 s, one with five knocks 0.07 s.
+- The portal on the main menu shows the same string in the same light instead of the thin line from milestone 1 (home screen 2.5 ms per frame). The guide ticks "Wait for the star" when a cusp is really there; before, it did so after 1.2 s.
+- Tests: 11 browser tests of its own, a leak test (nothing left over after 11 rounds) and screenshots, plus Strings in the shared ones (layout, guide, flight in, reload). `npm test` 1521, `npm run test:gpu` 96, `npm run test:e2e` 251 passed (8.4 min),
+  9 skipped, which only take the Learn pictures. After that run came the portal, the guide's tick and Escape while drawing; the four specs they touch ran again, 35 passed.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -253,6 +268,10 @@ Decisions taken while you were away that you should check.
    - A knock belongs to what happens, not to the setup (like the poke in Tensors): R gives back the string without knocks, a link does not hold them, Undo does not take one back. A save holds them and plays them again when it is loaded.
    - At most 100 knocks in one film, and no string gets energy for more than 200 m. Lengths 4 to 40 m, tension 0.1 to 10 N, speed up to 0.9 c. The length slider keeps the string as far in its period as it was.
    - Challenge "two cusps": a closed string without knocks, at least one curve drawn by hand. Challenge "stop": a string at 0.5 c brought below 0.05 c with at most 4 knocks.
+   - Time is slowed so that light takes a second for 2 m (6.67 ns per second at ×1). Pulling 1 m on a string of 1 N gives it 1 N·m/c, spread over ±1.2 m (a slider); pulls below 12 cm do nothing.
+   - The veil shows the last 15 % of L/c in space and the last 40 % with time pointing up (a slider). The camera flies along with the string ([C] switches it off).
+   - The ball has the place of the Mohr circles in Tensors, not next to the string in space: there it would cover it, and one could not draw on it while the string flies past.
+   - Keys: A and D choose the wave to draw, U lets time point up, C the camera.
 
 ## Repository map
 - `PROMPT.md`: full brief. `CLAUDE.md`: rules and decisions. `PROGRESS.md`: this file.
@@ -303,7 +322,8 @@ Decisions taken while you were away that you should check.
   base shapes, all derivatives as formulas), `geodesic` (straightest paths, carried arrows, enclosed curvature). Contract: `docs/contracts/milestone5-physics.md`.
 - `src/physics/strings/`: `wave` (a periodic curve of unit vectors made of great-circle arcs: integral, boost, balance), `strand` (one string from two waves: place, velocity, cusps, conserved quantities, nearest spot), `knock` (a blow, exact books).
   Contract: `docs/contracts/milestone6-physics.md`; not built yet from it: `spectrum`, `circle`, `quintic`.
-- `src/modes/strings/sim/`: the moving string without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`, `common` (checks of loaded data). No scene on screen yet.
+- `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it), `worldsheet.ts` + `sheetTable.ts` (the veil, computed on the GPU from a table of both waves),
+  `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`, `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
   `flatPanel.ts` (the flat view beside the scene), `learn/`; sims in `sim/`. Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
@@ -346,7 +366,7 @@ Decisions taken while you were away that you should check.
 - Formula panel: hovering a term no longer makes the page jitter (user's try-out feedback, 2026-12-18).
 
 ## Known bugs / open issues
-- E2E timing (2026-12-21, 2 workers): whole suite 10.4 min; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
+- E2E timing (2 workers): whole suite 10.4 min on 2026-12-21, 8.4 min on 2026-12-26; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
 - All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show). Relativity on ultra: "fps is good" (user, 2026-12-24).
 - Times taken in Chromium are too good for Safari: its engine needed up to three times as long for the same shaders on the same Mac. Measure in WebKit too (how: `docs/progress-log.md`, 2026-12-24).
 - Many masses with ten stars, the most the scene allows, does not hold 60 fps on ultra (at most 29 ms per frame, taken while another page was drawing).
@@ -378,6 +398,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): solvers and scene of the moving string, in the spacey look; then **stop and show it to the user** (look test, their decision). After that: vibrations as particles,
-   hidden dimensions, intro, challenges, Learn chapter, review, every preset in Safari's engine under a watchdog.
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and **waits for the user's look test** (their decision). Go on only after it: the veil on the GPU against `position` on the CPU, `spectrum`, `circle` and
+   `quintic` from the contract (tests first), vibrations as particles, hidden dimensions, intro, the other three challenges, the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

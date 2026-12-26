@@ -86,6 +86,7 @@ export class ModeUI {
   private legend = h('div.panel.legend');
   private legendBody = h('div.legend-body');
   private timebar = h('div.timebar.panel.ui-region');
+  private note = h('div.mode-note');
   private formula = h('div.formula.panel.ui-region');
   private formulaBody = h('div.fbody');
   private termNote = h('div.term-note');
@@ -129,7 +130,7 @@ export class ModeUI {
       this.formulaBody,
     );
     this.probeEl.style.display = 'none';
-    this.root.append(this.top, this.rail, this.right, this.timebar, this.formula, this.info, this.guide, this.probeEl);
+    this.root.append(this.top, this.rail, this.right, this.timebar, this.note, this.formula, this.info, this.guide, this.probeEl);
     parent.append(this.root);
     this.buildTimebar();
   }
@@ -139,6 +140,8 @@ export class ModeUI {
     this.mode = mode;
     document.documentElement.dataset.mode = mode.id;
     this.root.style.display = '';
+    this.note.textContent = mode.note ?? '';
+    this.root.classList.toggle('noted', !!mode.note);
     if (this.guideFor !== mode.id) {
       this.guideFor = mode.id;
       this.guides.clear();
@@ -840,8 +843,8 @@ export class ModeUI {
     this.stacked = this.showFormula && lo > hi;
     const x = this.stacked ? clamp(vw / 2, left + bw / 2, hi) : clamp(vw / 2, lo, hi);
     const pos = `${Math.round(x)}px`;
-    const bottom = this.stacked ? `${12 + this.timebar.offsetHeight + 8}px` : '';
-    if (this.timebar.style.left !== pos) this.timebar.style.left = pos;
+    const bottom = this.stacked ? `${this.barTop() + 8}px` : '';
+    for (const el of [this.timebar, this.note]) if (el.style.left !== pos) el.style.left = pos;
     if (this.formula.style.bottom !== bottom) this.formula.style.bottom = bottom;
     if (this.showFormula) {
       // what stands above it on the left keeps its room: a panel of the scene as high as it is, a card at least CARD
@@ -855,10 +858,15 @@ export class ModeUI {
     }
   }
 
+  /** How far the top of the playback bar is above the bottom of the window. */
+  private barTop(): number {
+    return Math.round(window.innerHeight - this.timebar.getBoundingClientRect().top);
+  }
+
   private layoutInfo(): void {
     this.layoutBottom();
     // the cards above the formula panel leave room for it, and for the playback bar when the formula sits on it
-    const lift = this.stacked ? this.timebar.offsetHeight + 8 : 0;
+    const lift = this.stacked ? this.barTop() - 12 + 8 : 0;
     const fh = (this.showFormula ? this.formula.getBoundingClientRect().height + 20 : 12) + lift;
     const railH = this.rail.getBoundingClientRect();
     for (const el of [this.info, this.guide]) {

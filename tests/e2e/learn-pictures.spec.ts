@@ -130,6 +130,27 @@ test('Tensors', async ({ page }) => {
   }
 });
 
+test('Strings', async ({ page }) => {
+  await page.setViewportSize(SCENE);
+  await open(page, '#/strings/motion');
+  await waitState(page, 'mode');
+  await fw(page, (f) => f.quality('high'));
+  await fw(page, (f) => (f.clock.paused.value = true));
+  await page.mouse.move(5, 5);
+  await fw(page, (f) => f.ui.collapse(true));
+  // the picture says it in its caption and the page in its text
+  await page.addStyleTag({ content: '.mode-note { visibility: hidden }' });
+  // `circles` begins with its two cusps
+  for (const [id, steps] of [['circles', 8], ['whip', 500]] as const) {
+    await preset(page, id);
+    await fw(page, (f) => f.camera([3.2, 2.9, 8.2], [0, 0, 0]));
+    await stepBy(page, steps);
+    await settle(page);
+    await page.waitForTimeout(500);
+    await shot(page, `strings/learn/${id}`);
+  }
+});
+
 test('Quantum: the dots behind two slits', async ({ page }) => {
   await page.setViewportSize(SCENE);
   await open(page);

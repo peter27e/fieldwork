@@ -254,6 +254,8 @@ export interface Mode {
   readonly id: ModeId;
   readonly title: string;
   readonly scenes: SceneInfo[];
+  /** What has to be said about the whole mode, one sentence. It stands below the playback bar all the time, also while the panels are hidden. */
+  readonly note?: string;
   /** Bumped when controls, palette or selection change structure, so the UI rebuilds. */
   readonly version: Signal<number>;
 

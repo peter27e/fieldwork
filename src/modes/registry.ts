@@ -5,6 +5,8 @@ import { RELATIVITY_CHAPTER } from './relativity/learn/learn';
 import { TENSORS_CHAPTER } from './tensors/learn/learn';
 import { TensorsMode } from './tensors/tensorsMode';
 import type { Mode, ModeId } from './mode';
+import { STRINGS_CHAPTER } from './strings/learn/learn';
+import { StringsMode } from './strings/stringsMode';
 import { VectorsMode } from './vectors/vectorsMode';
 import { MatricesMode } from './matrices/matricesMode';
 import { VECTORS_CHAPTER } from './vectors/learn';
@@ -27,7 +29,7 @@ export const MODES: ModeEntry[] = [
   { id: 'tensors', title: 'TENSORS', tagline: 'what does not depend on your axes', built: true, create: () => new TensorsMode(), learn: TENSORS_CHAPTER },
   { id: 'relativity', title: 'RELATIVITY', tagline: 'light, clocks and curved paths', built: true, create: () => new RelativityMode(), learn: RELATIVITY_CHAPTER },
   { id: 'quantum', title: 'QUANTUM', tagline: 'waves of probability', built: true, create: () => new QuantumMode(), learn: QUANTUM_CHAPTER },
-  { id: 'strings', title: 'STRINGS', tagline: 'an unconfirmed framework', built: false },
+  { id: 'strings', title: 'STRINGS', tagline: 'an unconfirmed framework', built: true, create: () => new StringsMode(), learn: STRINGS_CHAPTER },
 ];
 
 export const modeEntry = (id: ModeId): ModeEntry => {

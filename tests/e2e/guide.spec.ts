@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterMode, fw, open, waitState, watchConsole } from './helpers';
+import { enterMode, fw, open, stepBy, waitState, watchConsole } from './helpers';
 
 /** The "how to use" card: every step is done with the real mouse and keyboard, exactly as its text says. */
 test.describe.configure({ mode: 'parallel' });
@@ -307,6 +307,39 @@ const onBody = async (page: Page): Promise<{ x: number; y: number }> => {
   await page.mouse.move(5, 300);
   return search(page, 'pointer');
 };
+
+test('Strings, moving string: a new user can follow all six steps', async ({ page }) => {
+  const problems = await enterScene(page, 'motion', 'strings');
+  await drag(page, 1150, 760, 40, 5);
+  await ticked(page, 'look');
+  // cusps come once in 1280 steps (33.4 ns): the step is ticked when the next one is there, not before
+  await fw(page, (f) => (f.clock.paused.value = true));
+  await fw(page, (f) => f.preset('circles'));
+  await stepBy(page, 1270);
+  await expect(page.locator('.guide [data-step="cusp"]')).not.toHaveClass(/done/);
+  await stepBy(page, 20);
+  await ticked(page, 'cusp');
+  await stepBy(page, 300);
+  await page.waitForTimeout(800); // the camera's damping
+  const at = await search(page, 'grab');
+  await drag(page, at.x, at.y, -60, -60);
+  await ticked(page, 'knock');
+  // a closed line on the ball, whose frame stands beside the card
+  const b = (await page.locator('.ball-area').boundingBox())!;
+  const c = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await page.mouse.move(c.x + 70, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) await page.mouse.move(c.x + 70 * Math.cos((i * Math.PI) / 12), c.y + 60 * Math.sin((i * Math.PI) / 12));
+  await page.mouse.up();
+  await ticked(page, 'draw');
+  await page.keyboard.press('u');
+  await ticked(page, 'up');
+  await page.getByRole('slider', { name: 'Length at rest', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Tab');
+  await ticked(page, 'sliders');
+  await allDone(page, problems);
+});
 
 test('opens once per mode, reopens with G, and shares its place with the explanation', async ({ page }) => {
   await open(page, '#/matrices', { newUser: true });

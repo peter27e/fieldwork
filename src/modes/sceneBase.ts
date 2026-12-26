@@ -4,7 +4,7 @@ import type { Mode, ModeContext } from './mode';
 import { onCameraUse } from '../render/orbitUse';
 
 /** What one scene of a mode with several does itself; `MultiSceneMode` passes everything through to the open one. */
-export type ModeScene = Omit<Mode, 'id' | 'title' | 'scenes' | 'version' | 'init' | 'currentScene' | 'setScene' | 'sceneOf'>;
+export type ModeScene = Omit<Mode, 'id' | 'title' | 'scenes' | 'note' | 'version' | 'init' | 'currentScene' | 'setScene' | 'sceneOf'>;
 
 export interface SceneHost {
   ctx: ModeContext;

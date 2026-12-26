@@ -86,9 +86,9 @@ function layer(table: THREE.Texture, at: { major: AnyNode; rest: AnyNode; grid: 
 
 /**
  * The sky in direction `dir` (unit vector, frame of the stars), seen with frequency factor `shift`: an invented sky, the same every time. `foot`: size of
- * a pixel on the sky (radians). Brightness goes with luminance^gamma, so faint and bright stars show side by side.
+ * a pixel on the sky (radians). Brightness goes with luminance^gamma, so faint and bright stars show side by side. `fine`: below 1, stars are smaller by this factor and brighter by its inverse.
  */
-export function starSky(table: THREE.Texture, dir: AnyNode, shift: AnyNode, foot: AnyNode, gamma: AnyNode = float(0.5)): AnyNode {
+export function starSky(table: THREE.Texture, dir: AnyNode, shift: AnyNode, foot: AnyNode, gamma: AnyNode = float(0.5), fine = 1): AnyNode {
   const size: AnyNode = abs(dir).toVar();
   const x = size.x.greaterThanEqual(size.y).and(size.x.greaterThanEqual(size.z)).toVar();
   const y = size.y.greaterThanEqual(size.z).toVar();
@@ -98,7 +98,7 @@ export function starSky(table: THREE.Texture, dir: AnyNode, shift: AnyNode, foot
     major: abs(main), rest, grid: (atan as AnyNode)(rest).mul(4 / Math.PI).toVar(),
     face: select(x, float(0), select(y, float(2), float(4))).add(select(main.lessThan(0), float(1), float(0))).toVar(),
   };
-  const stars = layer(table, at, shift, gamma, foot, 20, 0.35, 0.0028, 2.6, 11).add(layer(table, at, shift, gamma, foot, 52, 0.48, 0.0016, 0.9, 77));
+  const stars = layer(table, at, shift, gamma, foot, 20, 0.35, 0.0028 * fine, 2.6 / fine, 11).add(layer(table, at, shift, gamma, foot, 52, 0.48, 0.0016 * fine, 0.9 / fine, 77));
   // a band of light like the Milky Way, uneven along its length
   const across = dot(dir, normalize(vec3(0.35, 0.86, -0.37)));
   const wave = dir.x.mul(7).add(dir.z.mul(5)).sin().mul(dir.y.mul(9).sub(dir.x.mul(4)).sin()).mul(0.5).add(0.5);
