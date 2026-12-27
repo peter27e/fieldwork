@@ -143,7 +143,7 @@ export class ModeUI {
     this.root.style.display = '';
     const { intro } = mode;
     this.note.replaceChildren(mode.note ?? '', ...(intro ? [h('button.intro-again', { title: 'From a diamond to a string, about half a minute', onclick: () => intro.play() }, 'Intro')] : []));
-    this.root.classList.toggle('noted', !!mode.note);
+    this.root.classList.toggle('noted', !!(mode.note || intro));
     if (this.guideFor !== mode.id) {
       this.guideFor = mode.id;
       this.guides.clear();

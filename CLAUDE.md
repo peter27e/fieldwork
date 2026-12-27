@@ -15,7 +15,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - `npm run build`: typecheck + production build into `dist/`
 - `npm run test:gpu`: CPU-vs-GPU cross-checks in headless Chromium (Playwright; the real GPU on a Mac), plus a render check that
   the floor grid moves and scales with its region
-- `npm run test:e2e`: end-to-end checks (console errors, GPU leak loop, screenshots)
+- `npm run test:e2e`: end-to-end checks (console errors, GPU leak loop, screenshots). Styles and `src/ui/` belong to all modes: after a change there at least `npx playwright test e2e/layout.spec.ts` (15 s)
 - `npm run shots`: screenshots of every scene into `shots/` (git-ignored); open and look at them
 - `npm run test:safari`: plays every preset in Safari's engine under a watchdog (Mac only, about 75 s); with `FW_WINDOWS=1` it measures times per frame on ultra. The user runs Safari, and Chromium's times are up to 3× too good
 

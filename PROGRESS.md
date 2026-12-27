@@ -326,6 +326,11 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Changing sides on the hidden circle is compared with a twin that did not change sides, also after it has moved on. The veil on the GPU: every point has to have the node of the grid that belongs to it, not just any (a grid in which every second cell repeats its neighbour
   passed before). Time up: the test really drags at the string, where it is drawn and where it is in space, and there is no knock. Each was seen to fail with a fault put into the program.
 
+### 2026-12-27, a dark speck in the older modes (found by the whole browser suite)
+- The dark backing of the sentence below the playback bar (`5e0bd1c`) was drawn in modes without a sentence too: an empty box of 16 × 2 px at the bottom. The layout check of eleven scenes noticed it. The line is hidden now when nothing is in it.
+  Only the specs of Strings had been run after that change of the styles; `CLAUDE.md` says now which one belongs to it.
+- The check of the energy in the test with a hundred blows: with every blow a millionth too strong, or its bell a thousandth too narrow, it is the only one in that test that fails.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

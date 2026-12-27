@@ -1007,6 +1007,11 @@ select.quality {
   border-radius: 3px;
 }
 
+/* with nothing in it, its backing would be left as a dark speck */
+.mode-ui:not(.noted) .mode-note {
+  display: none;
+}
+
 .noted .timebar {
   bottom: 28px;
 }
