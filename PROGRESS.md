@@ -307,6 +307,8 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - A damaged save whose numbers make no string (a knock at step 1e13, an infinite blow) is refused like any other damaged one, instead of ending in an error.
 - Gaps between arcs up to 0.065 count as joined now (0.04 before): the passes of `fitted` add up to 0.063 at worst. What really widens gaps is a blow that takes nearly all energy out of a piece (from 0.001 to 0.07 in one blow); beyond the limit it counts as
   a corner, and a cusp that falls right into it is missed. That is written in the contract now. A string with so many blows has hundreds of cusps.
+- The veil of a vibrating string ended at half a period with a hard edge, although its slider goes to 1.5 T₁. With time pointing up it is drawn over its whole length now and fades out at its end; seen in space it keeps to half a period, or it would lie on itself.
+  A long past hangs down further, so the string stays in the picture (it used to leave it at the top). The note at the bottom has a dark backing, because labels can lie behind it. Longest veil, ultra, Safari's engine: 3.9 ms per frame.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -506,8 +508,6 @@ for Linux). Don't build that yet.
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
 1. Milestone 6 (Strings, the last mode of the brief): everything is built. The second part of the review (2026-12-27) found these points; none is fixed yet. Tests first, then:
-   - Veil of the vibrations: with time pointing up it ends at 0.5 T₁, with a hard edge, although its slider goes to 1.5 (`Weave.sync` in `worldsheet.ts` takes `min(reach, P/2)`, and `DEEP` has room for no more). Seen in the code, not yet on screen.
-     Idea: draw up to 1.5 periods and let the veil fade out where it ends. `tests/gpu/veil.spec.ts` has the cut built in. Measure the longest veil in Safari's engine afterwards.
    - `npm run test:safari` does not hear `console.error`, graphics errors or errors in a worker, so its "no errors" says too little. It also passes if nothing was played (`FW_WINDOWS=0`), and leaves its server behind on SIGTERM and SIGHUP.
    - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `knock.test.ts:377`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `knock`, `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
    After that: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).

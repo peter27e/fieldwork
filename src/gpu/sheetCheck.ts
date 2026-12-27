@@ -35,11 +35,13 @@ export async function sheetCheck(renderer: THREE.WebGPURenderer): Promise<SheetC
   input.dispose();
   output.dispose();
   weave.dispose();
-  return { frames, rows: await rowCheck(renderer) };
+  const rows: SheetCheck['rows'] = [];
+  for (const reach of SHEET_ROWS.reaches) rows.push(await rowCheck(renderer, reach));
+  return { frames, rows };
 }
 
-async function rowCheck(renderer: THREE.WebGPURenderer): Promise<number[][]> {
-  const { width, height, half, reach, ages } = SHEET_ROWS;
+async function rowCheck(renderer: THREE.WebGPURenderer, reach: number): Promise<number[][]> {
+  const { width, height, half, ages } = SHEET_ROWS;
   const sheet = new Worldsheet();
   const camera = new THREE.OrthographicCamera(-half, half, reach / 2 + 1, -reach / 2 - 1, 0.1, 100);
   camera.position.set(50, 0, 0);

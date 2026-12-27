@@ -19,8 +19,10 @@ type AnyNode = any;
 
 /** So many strings can be in the picture of the trail; of more, the newest. */
 const SLOTS = 12;
-/** Cells back in time: one period of place, and two at each end for the edges and for nodes that have moved. */
-const DEEP = SHEET + 5;
+/** The veil goes back so many periods of a string's waves at most, and has faded out by then. */
+const BACK = 1.5;
+/** Cells back in time: each holds half a cell's time, and there are two more at each end for the edges and for nodes that have moved. */
+const DEEP = 2 * BACK * SHEET + 5;
 /** Lines drawn per period and direction. */
 const THREADS = 32;
 /** Brightness. */
@@ -39,9 +41,9 @@ export class Weave {
   /** Strings in the picture, and cells back in time that it needs. */
   shown = 0;
   deep = 1;
-  readonly u = { eye: uniform(new THREE.Vector3()), reach: uniform(1), up: uniform(0), lift: uniform(0) };
+  readonly u = { eye: uniform(new THREE.Vector3()), up: uniform(0), lift: uniform(0) };
   private readonly tables = new Vec4Buffer(SLOTS * 4 * SHEET);
-  /** Per string: place and time now; from, to, first cell, table; drift and period; weight. */
+  /** Per string: place and time now; from, to, first cell, table; drift and period; weight, the age at which it has faded out, and the share of it that is shown. */
   private readonly state = new Vec4Buffer(SLOTS * 4);
   private readonly tableNode = readOnly(this.tables.node, 'vec4');
   private readonly stateNode = readOnly(this.state.node, 'vec4');
@@ -49,7 +51,7 @@ export class Weave {
   private slots: (object | null)[] = new Array<object | null>(SLOTS).fill(null);
 
   /** The corner of a cell, inside a `Fn`: string `id` / SHEET, place `id` % SHEET along it; `i` cells back in time, `k` 0 or 1 for this place or the next. */
-  point(id: AnyNode, i: AnyNode, k: AnyNode): { at: AnyNode; age: AnyNode; since: AnyNode; left: AnyNode; u: AnyNode; v: AnyNode; period: AnyNode; facing: AnyNode; weight: AnyNode } {
+  point(id: AnyNode, i: AnyNode, k: AnyNode): { at: AnyNode; age: AnyNode; share: AnyNode; shown: AnyNode; since: AnyNode; left: AnyNode; u: AnyNode; v: AnyNode; period: AnyNode; facing: AnyNode; weight: AnyNode } {
     const { u } = this;
     const s = id.div(SHEET).toVar();
     const n = id.sub(s.mul(SHEET)).toVar();
@@ -73,7 +75,7 @@ export class Weave {
     l.y.assign(mix(l.y, 1, u.up));
     r.y.assign(mix(r.y, 1, u.up));
     const facing = dot(cross(l, r), normalize((u.eye as AnyNode).sub(at)));
-    return { at, age, since: time.sub(span.x), left: span.y.sub(time), u: L.w, v: R.w, period: move.w, facing, weight: more.x };
+    return { at, age, share: age.div(more.y), shown: more.z, since: time.sub(span.x), left: span.y.sub(time), u: L.w, v: R.w, period: move.w, facing, weight: more.x };
   }
 
   /** As `Worldsheet.sync`. */
@@ -83,7 +85,6 @@ export class Weave {
     this.shown = reach > 0 ? shown.length : 0;
     if (this.shown === 0) return;
     u.eye.value.copy(eye);
-    u.reach.value = reach;
     u.up.value = up;
     u.lift.value = lift;
     for (let i = 0; i < SLOTS; i++) if (this.slots[i] && !shown.some((s) => s.string.key === this.slots[i])) this.slots[i] = null;
@@ -101,10 +102,13 @@ export class Weave {
       const at = addScaled(start, mean, whole) as Vec3;
       const now = s.now - whole;
       const h = P / SHEET;
-      const first = Math.floor((2 * (now - Math.min(reach, P / 2))) / h) - 2;
-      this.deep = Math.max(this.deep, Math.min(DEEP, Math.ceil((2 * Math.min(reach, P / 2)) / h) + 5));
+      const long = Math.min(reach, BACK * P);
+      // seen in space a string is back after half a period: a longer veil would lie on itself. It unrolls as time turns up
+      const back = up * long + (1 - up) * Math.min(long, P / 2);
+      const first = Math.floor((2 * (now - back)) / h) - 2;
+      this.deep = Math.max(this.deep, Math.min(DEEP, Math.ceil((2 * back) / h) + 5));
       const held = (x: number): number => Math.min(1e6, Math.max(-1e6, x));
-      rows.set([...at, now, held(s.from - whole), held(s.to - whole), first, slot, ...mean, P, open ? 0.5 : 1, 0, 0, 0], 16 * i);
+      rows.set([...at, now, held(s.from - whole), held(s.to - whole), first, slot, ...mean, P, open ? 0.5 : 1, long, back / long, 0], 16 * i);
     });
     this.state.upload(rows);
   }
@@ -146,17 +150,18 @@ export class Worldsheet {
     mat.blending = THREE.AdditiveBlending;
     mat.fog = false;
     mat.lights = false;
-    /** Age, time since it began, time until it ended, and l × r seen from the eye. */
+    /** Age as a share of what is shown, time since it began, time until it ended, and l × r seen from the eye. */
     const about: AnyNode = varying(vec4(0), 'vAbout');
     const lattice: AnyNode = varying(vec2(0), 'vLattice');
-    const weight: AnyNode = varying(float(0), 'vWeight');
+    /** Weight, and the share of the age that is shown: the same for a whole string. */
+    const own: AnyNode = varying(vec2(0), 'vOwn');
 
     mat.vertexNode = Fn(() => {
       const corner: AnyNode = positionGeometry;
       const p = weave.point(int(instanceIndex), int(corner.x), int(corner.y));
-      about.assign(vec4(p.age, p.since, p.left, p.facing));
+      about.assign(vec4(p.share, p.since, p.left, p.facing));
       lattice.assign(vec2(p.u, p.v).div(p.period).mul(THREADS));
-      weight.assign(p.weight);
+      own.assign(vec2(p.weight, p.shown));
       return (cameraProjectionMatrix as AnyNode).mul((modelViewMatrix as AnyNode).mul(vec4(p.at, 1)));
     })() as AnyNode;
 
@@ -165,9 +170,8 @@ export class Worldsheet {
       return vec3(c.r, c.g, c.b);
     };
     mat.fragmentNode = Fn(() => {
-      const back = about.x.div(weave.u.reach).toVar();
-      about.x.lessThan(0).or(back.greaterThan(1)).or(about.y.lessThan(0)).or(about.z.lessThan(0)).discard();
-      const fade = back.oneMinus().toVar();
+      about.x.lessThan(0).or(about.x.greaterThan(own.y)).or(about.y.lessThan(0)).or(about.z.lessThan(0)).discard();
+      const fade = about.x.oneMinus().toVar();
       // dσ·dt over the area it covers in the picture: bright where the string was slow to leave, or where one looks along the surface
       const light = float(1).div(abs(about.w).add(0.14)).toVar();
       const line = (x: AnyNode): AnyNode => {
@@ -176,7 +180,7 @@ export class Worldsheet {
         return smoothstep(1.4, 0.2, d).mul(smoothstep(0.45, 0.1, px));
       };
       const woven = color(LEFT_COLOR).mul(line(lattice.x)).add(color(RIGHT_COLOR).mul(line(lattice.y))).mul(0.55);
-      const glow = color(VEIL_COLOR).add(woven).mul(light).mul(fade.mul(fade)).mul(GAIN).mul(weight);
+      const glow = color(VEIL_COLOR).add(woven).mul(light).mul(fade.mul(fade)).mul(GAIN).mul(own.x);
       return vec4(min(glow, vec3(1.6)), 1);
     })() as AnyNode;
   }

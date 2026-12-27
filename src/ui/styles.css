@@ -1001,7 +1001,10 @@ select.quality {
   white-space: nowrap;
   font-size: 11px;
   color: var(--dim);
-  text-shadow: 0 0 4px #000, 0 0 8px #000;
+  /* labels of the scene can lie behind it */
+  background: rgba(3, 5, 9, 0.9);
+  padding: 1px 8px;
+  border-radius: 3px;
 }
 
 .noted .timebar {

@@ -82,7 +82,8 @@ export class VibrationView {
     const size = sizeOf(sim);
     const now = sim.angle(part);
     const reach = TAU * d.tall;
-    const height = (reach / 2) * this.lift;
+    // a past longer than half a period hangs down further: the string itself stays where one looks
+    const height = (Math.min(reach, Math.PI) / 2) * this.lift;
     const seen = vibrations.some((v) => v.turn !== 0);
     const moving = vibrations.length > 0;
 

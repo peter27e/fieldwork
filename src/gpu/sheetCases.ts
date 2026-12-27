@@ -75,6 +75,10 @@ export function sheetFrames(): SheetFrame[] {
     { name: 'time points up', swept: drawn, reach: 8, up: 1, lift: 4, eye },
     { name: 'turning', swept: drawn, reach: 5, up: 0.37, lift: 0.9, eye },
     { name: 'a vibrating string', swept: [{ string: wovenSwing(STATE, STATE.v, false, STATE.size), now: 40.2, ...always }], reach: 3.1, up: 0.8, lift: 1.2, eye: [3, 2, 5] },
+    { name: 'the longest veil it can have', swept: [{ string: wovenSwing(STATE, STATE.v, false, STATE.size), now: 5.7, ...always }], reach: 3 * Math.PI, up: 1, lift: 1.5, eye: [3, 2, 5] },
+    { name: 'the same in space', swept: [{ string: wovenSwing(STATE, STATE.v, false, STATE.size), now: 5.7, ...always }], reach: 3 * Math.PI, up: 0, lift: 0, eye: [3, 2, 5] },
+    { name: 'the same while it turns', swept: [{ string: wovenSwing(STATE, STATE.v, false, STATE.size), now: 5.7, ...always }], reach: 3 * Math.PI, up: 0.3, lift: 0.4, eye: [3, 2, 5] },
+    { name: 'a veil far longer than its string', swept: [seen(presets[0]!, 0.4)], reach: 5 * presets[0]!.left.period, up: 1, lift: 4, eye },
   ];
 }
 
@@ -88,14 +92,14 @@ export function sheetPoints(shown: number, deep: number): [number, number, 0 | 1
   return out;
 }
 
-/** Strings side by side, seen along −x with time pointing up: every row of the picture is one moment. Ages of the beginning and the end of each. */
-export const SHEET_ROWS = { width: 96, height: 256, half: 20, reach: 8, ages: [[Infinity, -Infinity], [3, -Infinity], [Infinity, 3], [6, 1.5]] as [number, number][] };
+/** Strings side by side, seen along −x with time pointing up: every row of the picture is one moment. One picture for each length of the veil; ages of the beginning and the end of each string. */
+export const SHEET_ROWS = { width: 96, height: 256, half: 20, length: 16, reaches: [8, 20, 40], ages: [[Infinity, -Infinity], [3, -Infinity], [Infinity, 3], [6, 1.5]] as [number, number][] };
 
 export function sheetRows(): Swept[] {
-  const { ages, half } = SHEET_ROWS;
+  const { ages, half, length } = SHEET_ROWS;
   const { left, right } = MOTION_PRESETS.circles!;
   // seen along x this one is never narrower than 2.5 m: 6 pixels
-  const ring = strandOf({ ...MOTION_PRESETS.circles!, length: 16, left: { ...left, tilt: 0 }, right: { ...right, tilt: 90 } });
+  const ring = strandOf({ ...MOTION_PRESETS.circles!, length, left: { ...left, tilt: 0 }, right: { ...right, tilt: 90 } });
   const wide = (2 * half) / ages.length;
   const now = 5.3;
   return ages.map(([first, last], i) => ({ string: woven({ ...ring, at: add(ring.at, [0, 0, half - (i + 0.5) * wide]) }), now, from: now - first, to: now - last }));
@@ -104,6 +108,6 @@ export function sheetRows(): Swept[] {
 /** Twelve numbers a point: place, age; u, v, how it faces the eye, weight; time since the beginning, time to the end, 0, 0. */
 export interface SheetCheck {
   frames: { shown: number; deep: number; points: number[] }[];
-  /** Light per row and string, from the top. */
-  rows: number[][];
+  /** Per picture: light per row and string, from the top. */
+  rows: number[][][];
 }

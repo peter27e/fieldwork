@@ -224,6 +224,19 @@ test('a saved file and a reload continue exactly', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('a longer veil hangs down further: the string stays where one looks', async ({ page }) => {
+  const problems = await enter(page, 'vibrations');
+  await settled(page);
+  const before = (await name(page).boundingBox())!;
+  await page.getByRole('slider', { name: 'Length of the veil' }).focus();
+  await page.keyboard.press('End');
+  await expect(page.locator('.scene-label', { hasText: '−1 T₁' })).toBeVisible();
+  await settled(page);
+  const after = (await name(page).boundingBox())!;
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  expect(problems).toEqual([]);
+});
+
 test('keys that belong to the program still work, and the veil can be shortened', async ({ page }) => {
   const problems = await enter(page, 'vibrations');
   await fw(page, (f) => f.ui.formula(true));

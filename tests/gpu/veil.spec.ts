@@ -66,6 +66,12 @@ function nearestNode(nodes: number[], P: number, x: number): { u0: number; k: nu
   return best;
 }
 
+/** How far back the veil of a string shows it: over its whole length, but no more than one and a half periods of the string's waves. In space the string is back after half a period, and a veil of more than that would lie on itself. */
+const longest = (reach: number, period: number, up: number): number => {
+  const all = Math.min(reach, 1.5 * period);
+  return up * all + (1 - up) * Math.min(all, period / 2);
+};
+
 // Playwright's `expect` takes half a millisecond: what is asked of every point is collected in a list
 test('every point of the veil lies on its string, and is as old as it says', () => {
   const failures: string[] = [];
@@ -155,36 +161,48 @@ test('the grid holds the whole string over the whole time', () => {
       const s = Math.floor(id / SHEET);
       const { period: P } = shown[s]!.string;
       const age = got.points[12 * j + 3]!;
-      // the row of cells begins before the oldest moment shown and ends after now; a surface further back than half a period is the same one again
-      if (k === 0 && !(i === 0 ? age > Math.min(f.reach, P / 2) : age < 0)) failures.push(`${f.name}, place ${id}, ${i} cells back: age ${age}`);
+      // the row of cells begins before the oldest moment shown, by less than two and a half cells, and ends after now
+      const back = longest(f.reach, P, f.up);
+      if (k === 0 && !(i === 0 ? age > back && age < back + (2.5 * P) / SHEET : age < 0)) failures.push(`${f.name}, place ${id}, ${i} cells back: age ${age}`);
       if (id % SHEET === 0 && i === 0 && k === 0) seam[s]![0] = got.points[12 * j + 5]!;
       if (id % SHEET === SHEET - 1 && k === 1) seam[s]![1] = got.points[12 * j + 5]!;
     });
     // the last place along the string is the first one again, a period later
     seam.forEach(([a, b], s) => expect(Math.abs(b - a - shown[s]!.string.period), `${f.name}, string ${s}`).toBeLessThanOrEqual(8 * U * shown[s]!.string.period));
   });
-  expect(failures.slice(0, 8), `${failures.length} ends too early`).toEqual([]);
+  expect(failures.slice(0, 8), `${failures.length} ends too early or too late`).toEqual([]);
 });
 
 test('shows each string for as long as it was there, and nothing older than the veil is long', () => {
-  const { height, reach, ages } = SHEET_ROWS;
-  const { rows } = run.result.veil;
-  const tall = (reach + 2) / height;
-  ages.forEach(([first, last], s) => {
-    const [oldest, newest] = [Math.min(first, reach), Math.max(last, 0)];
-    let lit = 0;
-    rows.forEach((row, y) => {
-      // the middle of a row, from one unit above the present downwards
-      const age = (y + 0.5) * tall - 1;
-      const light = row[s]!;
-      if (age < newest - tall || age > oldest + tall) expect(light, `string ${s}, age ${age}`).toBe(0);
-      // at its old end the veil fades out as the square of what is left: below 1 % of it half floats may round to 0
-      if (age > newest + tall && age < oldest - tall && age < 0.9 * reach) {
-        expect(light, `string ${s}, age ${age}`).toBeGreaterThan(0);
-        lit++;
-      }
+  const { height, reaches, length, ages } = SHEET_ROWS;
+  reaches.forEach((reach, n) => {
+    const rows = run.result.veil.rows[n]!;
+    const tall = (reach + 2) / height;
+    const back = longest(reach, length, 1);
+    ages.forEach(([first, last], s) => {
+      const what = `veil of ${reach} m, string ${s}`;
+      const [oldest, newest] = [Math.min(first, back), Math.max(last, 0)];
+      let lit = 0;
+      /** Light near the present, and at the end where the veil has faded out. */
+      let [fresh, faded] = [0, 0];
+      rows.forEach((row, y) => {
+        // the middle of a row, from one unit above the present downwards
+        const age = (y + 0.5) * tall - 1;
+        const light = row[s]!;
+        if (age < newest - tall || age > oldest + tall) expect(light, `${what}, age ${age}`).toBe(0);
+        // at its old end the veil fades out as the square of what is left: below 1 % of it half floats may round to 0
+        if (age > newest + tall && age < oldest - tall && age < 0.9 * back) {
+          expect(light, `${what}, age ${age}`).toBeGreaterThan(0);
+          lit++;
+        }
+        if (age < 0.25 * back) fresh = Math.max(fresh, light);
+        if (age > 0.95 * back) faded = Math.max(faded, light);
+      });
+      // all rows of that time but one at each end, and one that rounding may take
+      expect(lit, what).toBeGreaterThanOrEqual((Math.min(oldest, 0.9 * back) - newest) / tall - 3);
+      // no edge at its end: of 5 % of the way (0.25 % of the light), and three times as much where one looks along the surface
+      if (first >= back && last <= 0) expect(faded, what).toBeLessThan(0.01 * fresh);
     });
-    expect(lit, `string ${s}`).toBeGreaterThan(30);
   });
 });
 
