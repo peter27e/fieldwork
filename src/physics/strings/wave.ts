@@ -175,7 +175,7 @@ export class Wave {
     return out;
   }
 
-  corners(angle = 0.05): number[] {
+  corners(angle = 0.07): number[] {
     const out: number[] = [];
     for (let i = 0; i < this.count; i++) {
       const before = this.arc((i + this.count - 1) % this.count).to;
@@ -287,10 +287,13 @@ export interface Stretch {
  * How far an arc may be from what it stands for, at its ends and in its middle; anywhere else it is less than twice that. A wave that is made anew and then thinned is so off by less than 1e-3.
  */
 const CLOSE = 2.5e-4;
-/** The same in `fitted`, at the coarsest: 2⁶ times as much. */
+/** The same in `fitted`, at the coarsest: 2⁶ times as much. The errors of its passes add up: at a join to 2 + 4 + … + 2⁶ times `CLOSE`, 0.0315, at worst. */
 const COARSEST = 0.016;
-/** Two arcs next to each other, each this far off at the coarsest, are no further apart than this: a gap between arcs and no corner of the string. */
-export const JOIN = 0.04;
+/**
+ * Two arcs next to each other, each that far off, are no further apart than this: a gap between arcs and no corner of the string. A later blow can widen it, where it leaves next to no energy
+ * and the directions turn fast. Then it counts as a corner, and a cusp that falls right into it is missed.
+ */
+export const JOIN = 0.065;
 
 /** Where |integral| is a smaller share of the length than this, a wave turns by more than 90°. */
 const STRAIGHT = 0.9;

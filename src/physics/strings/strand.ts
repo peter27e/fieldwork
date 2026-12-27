@@ -179,9 +179,10 @@ export function cusps(s: Strand): { flashes: Cusp[]; lasting: boolean } {
       const q = B[j]!;
       // too far apart on the sphere to meet
       if (dot(p.mid, q.mid) < Math.cos(Math.min(Math.PI, p.half + q.half + 1e-6))) continue;
-      // of an open string the right wave is the left one backwards. An arc meets itself and its neighbours at the ends of the string, all the time
+      // Of an open string the right wave is the left one backwards. An arc meets itself at the ends of the string, all the time, and a neighbour where they are joined: there, and as both are shorter than half a circle, nowhere else.
+      // Where the wave jumps from one to the next they are two arcs like any others
       const own = s.open ? (n - 1 - j - i + 2 * n) % n : -1;
-      const near = own === 0 || own === 1 || own === n - 1;
+      const near = own === 0 || (own === 1 && distance(p.b, q.b) < ON) || (own === n - 1 && distance(p.a, q.a) < ON);
       const x = near ? null : crossing(p, q);
       if (!x) {
         if (lasting || (near && p.half >= ON && own !== 0)) continue;

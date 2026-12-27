@@ -26,7 +26,7 @@ export class Wave {
   readonly middle: Vec3;
   /** ∫ integral × value over the period from 0. */
   readonly area: Vec3;
-  /** Where the value jumps by more than `angle` (radians, default 0.05: smaller ones can come from `fitted`). */
+  /** Where the value jumps by more than `angle` (radians, default 0.07: smaller ones can come from `fitted`). */
   corners(angle?: number): number[];
 }
 /** The arcs from u0 to u1 > u0 (any reals), the outer ones cut. */
@@ -121,7 +121,8 @@ export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken
 ```
 Closure and the balance of momentum hold to rounding, and so do the places of the string at the ends of the new arcs, because every arc is made to have the right integral (`arcWith`). Between the ends of an arc
 the new directions are off by less than 1e-3, as in `boosted`, and a place by less than 5e-4 of the arc's length (a few hundredths of a millimetre on a string of 20 m). Only when a wave gets more than 900 arcs, after many blows, is it `fitted` as a whole, so that the search for cusps stays quick: then directions
-are off by up to 0.03 (2°) in the worst case, and the books are as exact as before.
+are off by up to 0.03 (2°) at the joins in the worst case, and the books are as exact as before. Arcs that leave a gap below 0.065 count as joined. A blow that takes nearly all energy out of a piece can widen such a gap; beyond 0.065 it counts
+as a corner, and a cusp that falls right into it is missed (seen after a dozen strong blows and more).
 
 ## Spectrum (`spectrum.ts`)
 α′·M², bosonic, D dimensions of spacetime, critical for D = 26. d = D − 2: the directions across the string's light, in which it can swing.

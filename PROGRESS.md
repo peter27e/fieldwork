@@ -300,7 +300,13 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Its open points, fixed afterwards (tests first for the two that change what the program does): a link to the very scene that was left there started the film; ⌘S and ⌘O during the film opened the browser's own dialogs; "the nearest star" in the film would
   be the Sun, so it says "stars"; Learn claimed too much about other theories; the main menu looked for the cusps of its string in every frame; the closed formula of a string, which only tests use, moved from `src/` to `tests/physics/strings/`.
 - After these fixes: `npm test` 1661, GPU checks 100, the specs of the film and the addresses 13, all passed. The whole browser suite: 305 passed, 12 skipped, none failed (10.6m).
-- Second part of the review (solvers, veil, Safari command, styles, tests): the open points are under "Exact next step".
+
+### 2026-12-27, second part of the review (solvers, veil, Safari command, styles, tests)
+- Each point was checked with numbers first; those not named here are still under "Exact next step".
+- `cusps` skipped every pair of neighbouring arcs of an open string, but only neighbours that are joined cannot cross. With corners between them they can: 17 of 47 cusps had been found in 398 random strings, now all.
+- A damaged save whose numbers make no string (a knock at step 1e13, an infinite blow) is refused like any other damaged one, instead of ending in an error.
+- Gaps between arcs up to 0.065 count as joined now (0.04 before): the passes of `fitted` add up to 0.063 at worst. What really widens gaps is a blow that takes nearly all energy out of a piece (from 0.001 to 0.07 in one blow); beyond the limit it counts as
+  a corner, and a cusp that falls right into it is missed. That is written in the contract now. A string with so many blows has hundreds of cusps.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -503,9 +509,6 @@ Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
    - Veil of the vibrations: with time pointing up it ends at 0.5 T₁, with a hard edge, although its slider goes to 1.5 (`Weave.sync` in `worldsheet.ts` takes `min(reach, P/2)`, and `DEEP` has room for no more). Seen in the code, not yet on screen.
      Idea: draw up to 1.5 periods and let the veil fade out where it ends. `tests/gpu/veil.spec.ts` has the cut built in. Measure the longest veil in Safari's engine afterwards.
    - `npm run test:safari` does not hear `console.error`, graphics errors or errors in a worker, so its "no errors" says too little. It also passes if nothing was played (`FW_WINDOWS=0`), and leaves its server behind on SIGTERM and SIGHUP.
-   - `cusps` (`strand.ts`) misses cusps of open strings with corners where two neighbouring arcs cross: 17 of 47 found in 398 random ones. Neighbours may only be skipped where the gap between them is closed.
-   - `MotionSim.resume` throws on a damaged save (a step of 1e11, an impulse of 1.7e308) instead of returning false.
-   - `fitted` (`wave.ts`) adds up the errors of its passes: 0.023 measured where the comment says 0.016. Idea: begin every pass from the original arcs.
    - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `knock.test.ts:377`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `knock`, `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
    After that: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

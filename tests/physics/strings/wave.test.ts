@@ -112,10 +112,10 @@ describe('Wave', () => {
     expectVecNear(w.value(1), [0, 0, 1], 2 * EPS, 'after the jump');
     expect(w.corners()).toEqual([1]);
     expect(circle(0, 1).corners()).toEqual([]);
-    // two waves fitted to 0.016 at each end may gape by 0.032: that is none
+    // two arcs that `fitted` has put 0.0315 off at worst, each to its own side, gape by 0.063: that is none
     const gaping = (gap: number): Wave => new Wave([0, gap].map((a) => ({ from: [Math.cos(a), Math.sin(a), 0], to: [Math.cos(a), Math.sin(a), 0], length: 1 })));
-    expect(gaping(0.035).corners()).toEqual([]);
-    expect(gaping(0.06).corners()).toEqual([0, 1]);
+    expect(gaping(0.063).corners()).toEqual([]);
+    expect(gaping(0.08).corners()).toEqual([0, 1]);
     // from the end of the last arc to the start of the first one is a jump like any other
     expect(new Wave([{ from: [1, 0, 0], to: [0, 1, 0], length: 1 }]).corners()).toEqual([0]);
   });
@@ -337,8 +337,9 @@ describe('fitted', () => {
       let off = 0;
       for (let i = 0; i < 1000; i++) off = Math.max(off, norm(sub(f.value(i / 100), w.value(i / 100))));
       expect(off).toBeGreaterThanOrEqual(coarser);
-      expect(off).toBeLessThan(0.03);
-      expect(f.corners()).toEqual([]); // the gaps at the joins, up to twice 0.016, are none
+      // each pass may be off by 2, 4, … 2⁶ times 2.5e-4 at a join, and they add up; between the joins of arcs as short as these it is hardly more
+      expect(off).toBeLessThan(0.0315);
+      expect(f.corners()).toEqual([]); // the gaps at the joins are none
       coarser = off;
     }
     expect(fitted(arcs, 5000)).toBe(arcs); // few enough: as they were

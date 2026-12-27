@@ -135,9 +135,16 @@ describe('motion: bad input', () => {
       { ...r, knocks: [r.knocks[0], { ...k, step: 90.5 }] }, { ...r, knocks: [r.knocks[0], { ...k, sigma: null }] }, { ...r, knocks: [r.knocks[0], { ...k, impulse: [0, 1] }] }, { ...r, knocks: [r.knocks[0], { ...k, impulse: [0, 1e7, 0] }] },
       { ...r, knocks: [r.knocks[0], { ...k, width: 0 }] }, { ...r, knocks: Array.from({ length: MAX_KNOCKS + 1 }, (_, i) => ({ ...r.knocks[0]!, string: i, impulse: [0, 1e-3, 0] })) },
       { ...r, knocks: [r.knocks[0], { ...r.knocks[0]!, step: 3 }] },
+      // numbers, but nothing a string could be made of: so late that the clock no longer knows metres, and a blow whose size is infinite
+      ...[1e13, Number.MAX_SAFE_INTEGER].map((step) => ({ ...r, knocks: [{ ...r.knocks[0]!, step }] })), { ...r, knocks: [{ ...r.knocks[0]!, impulse: [1.7e308, 1.7e308, 0] }] },
     ];
     runs.forEach((x, i) => expect(sim.resume(x), `run ${i}`).toBe(false));
     expect(all(sim)).toEqual(before);
+    // the same with a knock given at such a time
+    expect(sim.resume({ stepIndex: Number.MAX_SAFE_INTEGER, knocks: [] })).toBe(true);
+    const late = all(sim);
+    expect(sim.knock(0, 3, [0, 2, 1], 1).ok).toBe(false);
+    expect(all(sim)).toEqual(late);
   });
 });
 

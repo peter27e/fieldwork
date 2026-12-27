@@ -384,7 +384,13 @@ export class MotionSim {
 function play(film: Film, k: Knock): Vec3 | string {
   const life = film.alive(k.step).find((l) => l.id === k.string);
   if (!life) return 'This string is not there any more.';
-  const hit = knock(life.strand, film.own(life, k.step), k);
+  let hit: ReturnType<typeof knock>;
+  try {
+    hit = knock(life.strand, film.own(life, k.step), k);
+  } catch (error) {
+    if (error instanceof RangeError) return 'These numbers make no string.'; // only from a damaged save
+    throw error;
+  }
   if (!hit) return 'This string has too many corners to be knocked again.';
   if (lengthOf(hit.strand) > MAX_LENGTH) return `That is too hard: with so much energy it could be ${MAX_LENGTH} m long.`;
   film.event(k.step, k.string, [hit.strand]);

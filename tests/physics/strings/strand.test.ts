@@ -4,7 +4,7 @@ import { boost, gammaOf } from '../../../src/physics/relativity/lorentz';
 import {
   angularMomentum, centre, closedStrand, cusps, driftOf, lengthOf, measured, nearest, nearestToRay, nextAt, openStrand, periodOf, position, tangent, velocity, type Strand,
 } from '../../../src/physics/strings/strand';
-import { balanced, boosted, mirrored, Wave, waveThrough } from '../../../src/physics/strings/wave';
+import { balanced, boosted, JOIN, mirrored, Wave, waveThrough } from '../../../src/physics/strings/wave';
 import { EPS, diff4Vec, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
 import { circle, doodle, randomLoop, randomOpen, randomWave, sample, seam, square, TAU } from './shapes';
 import { stringPosition, stringVelocity } from './stringLoop';
@@ -335,6 +335,55 @@ describe('cusps', () => {
       expectNear(later.sigma, 4 - c.sigma, 1e-12, 'on the string, with its ends exchanged');
       expect(norm(tangent(s, later.t, later.sigma))).toBeLessThan(10 * tol);
     }
+  });
+
+  it('an open string with corners: one wherever two pieces of its curve cross, neighbours too', () => {
+    const rand = mulberry32(635);
+    let [neighbours, others] = [0, 0];
+    for (let j = 0; j < 300; j++) {
+      const n = 2 + Math.floor(5 * rand());
+      const arcs = Array.from({ length: n }, () => {
+        const from = randomUnitVector(rand);
+        return { from, to: normalize(addScaled(from, randomUnitVector(rand), 0.8)), length: uniform(rand, 0.5, 1.5) };
+      });
+      if (arcs.some((a, i) => distance(a.to, arcs[(i + 1) % n]!.from) < JOIN)) continue; // no corner there
+      // two great circles meet in two points; the pieces cross there if both of them hold it
+      const normals = arcs.map((a) => normalize(cross(a.from, a.to)));
+      const holds = (i: number, x: Vec3): boolean => dot(cross(arcs[i]!.from, x), normals[i]!) > 0 && dot(cross(x, arcs[i]!.to), normals[i]!) > 0;
+      const want: { x: Vec3; tol: number }[] = [];
+      for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
+        const line = cross(normals[i]!, normals[k]!);
+        for (const x of [normalize(line), scale(normalize(line), -1)]) {
+          if (!holds(i, x) || !holds(k, x)) continue;
+          // the line in which two planes meet is as exact as the angle between them is large
+          want.push({ x, tol: (100 * EPS) / norm(line) });
+          if (k === i + 1 || k - i === n - 1) neighbours++;
+          else others++;
+        }
+      }
+      const s = openStrand(new Wave(arcs));
+      const { flashes, lasting } = cusps(s);
+      expect(lasting, `string ${j}`).toBe(false);
+      expect(flashes, `string ${j}`).toHaveLength(want.length);
+      for (const { x, tol } of want) {
+        const c = flashes.find((f) => distance(f.dir, x) < tol)!;
+        expect(c, `string ${j}: the crossing at ${x}`).toBeDefined();
+        expect(norm(tangent(s, c.t, c.sigma))).toBeLessThan(tol);
+        expect(c.sigma).toBeGreaterThan(0);
+        expect(c.sigma).toBeLessThan(lengthOf(s));
+      }
+    }
+    expect(Math.min(neighbours, others)).toBeGreaterThan(10);
+  });
+
+  it('a gap as `fitted` can leave it is no hole in the curve: what goes through it crosses, what goes through a corner does not', () => {
+    const on = (a: number): Vec3 => [Math.cos(a), Math.sin(a), 0];
+    // a circle of four quarters with a gap on both sides, and a second circle through the middle of both gaps
+    const gaping = (gap: number): Wave => new Wave([0, Math.PI].flatMap((a) => [[a + gap / 2, a + Math.PI / 2], [a + Math.PI / 2, a + Math.PI - gap / 2]]).map(([a, b]) => ({ from: on(a!), to: on(b!), length: 1 })));
+    const through = (gap: number): number => cusps(closedStrand(gaping(gap), circle(0, 4))).flashes.length;
+    expect(through(0)).toBe(2);
+    expect(through(0.063)).toBe(2);
+    expect(through(0.08)).toBe(0);
   });
 
   it('there are strings without any: a curve that keeps to one side of the other', () => {
