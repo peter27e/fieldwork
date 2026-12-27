@@ -1013,6 +1013,222 @@ select.quality {
   bottom: 12px;
 }
 
+.intro-again {
+  margin-left: 8px;
+  pointer-events: auto;
+  color: var(--accent);
+  border-bottom: 1px solid var(--accent-dim);
+}
+
+/* ---------- the film that opens a mode ---------- */
+.mode-ui.filming > *,
+#scene-overlay.filming > :not(.film) {
+  display: none !important;
+}
+
+.film {
+  position: absolute;
+  inset: 0;
+  /* what lies behind it waits: nothing there can be pressed */
+  pointer-events: auto;
+  cursor: default;
+  color: var(--text);
+  user-select: none;
+}
+
+.film-text {
+  position: absolute;
+  left: 50%;
+  bottom: 11vh;
+  transform: translateX(-50%);
+  margin: 0;
+  width: min(46em, 62vw);
+  font-size: clamp(17px, 2.7vh, 27px);
+  font-weight: 300;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  color: #f2f5ff;
+  text-shadow: 0 0 6px #000, 0 0 18px #000, 0 0 30px #000;
+}
+
+/* the text stays readable in front of whatever the picture shows */
+.film::before {
+  content: '';
+  position: absolute;
+  inset: 76% 0 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 30%, transparent);
+}
+
+.film::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 330px;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.72) 45%, transparent);
+}
+
+.film > * {
+  z-index: 1;
+}
+
+.film sup {
+  font-size: 0.78em;
+  vertical-align: 0.45em;
+  line-height: 0;
+}
+
+.film-foot {
+  position: absolute;
+  left: 18px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.film-skip {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--dim);
+  border: 1px solid var(--line-2);
+  background: rgba(6, 8, 12, 0.5);
+}
+
+.film-held {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+  opacity: 0;
+}
+
+.film.held .film-held {
+  opacity: 1;
+}
+
+.film-skip:hover {
+  color: var(--text);
+}
+
+/* 33 powers of ten from top to bottom, the lower half of them unseen */
+.film-scale {
+  position: absolute;
+  right: 172px;
+  top: 12vh;
+  bottom: 20vh;
+  width: 1px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.film-scale .seen,
+.film-scale .unseen {
+  position: absolute;
+  left: 0;
+  width: 1px;
+}
+
+.film-scale .seen {
+  top: 0;
+  background: rgba(160, 185, 240, 0.55);
+}
+
+.film-scale .unseen {
+  bottom: 0;
+  background: repeating-linear-gradient(to bottom, rgba(150, 120, 255, 0.75) 0 3px, transparent 3px 8px);
+}
+
+.film-scale .mark {
+  position: absolute;
+  left: 10px;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.film-scale .mark span {
+  display: inline-block;
+  width: 5em;
+  color: var(--dim);
+}
+
+.film-scale .mark::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  width: 7px;
+  height: 1px;
+  background: currentColor;
+}
+
+.film-scale .here {
+  position: absolute;
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 2px rgba(160, 190, 255, 0.9);
+}
+
+.film-scale .here.dark {
+  box-shadow: 0 0 10px 2px rgba(150, 110, 255, 0.95);
+}
+
+.film-scale .here span {
+  position: absolute;
+  right: 17px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 15px;
+  color: #fff;
+}
+
+.film-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: -18px 0 0 5px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-shadow: 0 0 4px #000, 0 0 9px #000;
+  color: #a9bdf2;
+  opacity: 0;
+}
+
+.film-ring.dark {
+  color: #b39bff;
+}
+
+.film-ring.edge {
+  color: #ffd9a0;
+}
+
+.film-dark {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  animation: film-lift 0.9s ease-in forwards;
+}
+
+@keyframes film-lift {
+  to {
+    opacity: 0;
+  }
+}
+
 .timebar .sep {
   width: 1px;
   height: 18px;

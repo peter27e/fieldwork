@@ -1,13 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { watchConsole, open, fw, enterVectors } from './helpers';
-
-/** Encode a state with the app's own share-link encoder (loaded through the dev server). */
-async function encoded(page: Page, state: unknown): Promise<string> {
-  return (await page.evaluate(`(async () => {
-    const { encodeState } = await import('/src/app/router.ts');
-    return encodeState(${JSON.stringify(state)});
-  })()`)) as string;
-}
+import { watchConsole, open, fw, encoded, enterVectors } from './helpers';
 
 async function setHash(page: Page, hash: string): Promise<void> {
   await page.evaluate((h) => {

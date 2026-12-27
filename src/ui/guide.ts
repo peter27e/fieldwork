@@ -36,25 +36,34 @@ export function splitKeys(text: string): ({ text: string } | { key: string })[] 
     .map((p) => (p.startsWith('[') ? { key: p.slice(1, -1) } : { text: p }));
 }
 
-const SEEN_KEY = 'fieldwork.guide.seen';
+/** Modes for which something has been seen, in the browser's storage. */
+class Seen {
+  constructor(private readonly key: string) {}
 
-function seen(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return []; // storage blocked or damaged: the guide just opens again
+  private list(): string[] {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(this.key) ?? '[]');
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return []; // storage blocked or damaged: it just comes again
+    }
+  }
+
+  has(id: ModeId): boolean {
+    return this.list().includes(id);
+  }
+
+  mark(id: ModeId): void {
+    if (this.has(id)) return;
+    try {
+      localStorage.setItem(this.key, JSON.stringify([...this.list(), id]));
+    } catch {
+      // storage blocked
+    }
   }
 }
 
-/** True once the user has closed or finished this mode's guide; it no longer opens by itself then. */
-export const guideSeen = (id: ModeId): boolean => seen().includes(id);
-
-export function markGuideSeen(id: ModeId): void {
-  if (guideSeen(id)) return;
-  try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...seen(), id]));
-  } catch {
-    // storage blocked
-  }
-}
+/** Modes whose guide the user has closed or finished; it no longer opens by itself then. */
+export const guides = new Seen('fieldwork.guide.seen');
+/** Modes whose intro has run to its end or was skipped. */
+export const intros = new Seen('fieldwork.intro.seen');

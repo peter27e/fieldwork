@@ -14,6 +14,8 @@ export class Sky {
   readonly object: THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial>;
   /** For whatever reflects the sky. */
   readonly table = blackbodyTexture();
+  /** Factor on the brightness, for a sky that comes and goes. */
+  readonly light = uniform(1);
   private readonly u = { right: uniform(new THREE.Vector3()), up: uniform(new THREE.Vector3()), forward: uniform(new THREE.Vector3()) };
 
   /** `brightness` counts from the sky of Relativity; `fine` as in `starSky`. */
@@ -28,7 +30,7 @@ export class Sky {
       const q: AnyNode = (screenUV as AnyNode).mul(2).sub(1).mul(vec2(1, -1));
       const n = normalize((this.u.forward as AnyNode).add((this.u.right as AnyNode).mul(q.x)).add((this.u.up as AnyNode).mul(q.y))).toVar();
       const foot = max(length(dFdx(n)).max(length(dFdy(n))).mul(0.5), 1e-5);
-      return vec4(starSky(this.table, n, float(1), foot, float(0.5), fine).mul(brightness), 1);
+      return vec4(starSky(this.table, n, float(1), foot, float(0.5), fine).mul(brightness).mul(this.light), 1);
     })() as AnyNode;
     this.object = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     this.object.frustumCulled = false;

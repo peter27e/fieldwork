@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 **Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string is done and has passed the user's look test; vibrations, hidden circle and hidden shape are done too; the intro and the rest of the Learn chapter are being built. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+with the moving string is done and has passed the user's look test; vibrations, hidden circle, hidden shape and the intro are done too; the rest of the Learn chapter is being written. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -256,6 +256,20 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   compared with the string in float64. All lie within the bound for rounding (at most 0.68 of it, 0.02 mm on 20 m). A picture checks that each string is shown exactly as long as it was there. 36 mistakes made on purpose, all noticed.
 - `Weave` in `worldsheet.ts` holds the points, so picture and check use the same formulas. The harness page has a part for it (`gpu-check.html?part=veil`).
 
+### 2026-12-27, the intro of Strings
+- On the first visit a film of 36 seconds plays: a diamond of 1 cm, the atoms in it, one atom, its nucleus, a proton with its quarks, the smallest distance any experiment has seen (10⁻¹⁹ m), 16 powers of ten in the dark, a string of 10⁻³⁵ m, and
+  the sentence that no experiment has confirmed it. Beside the picture stands a scale of all sizes, in it rings that are 1, 2, 5, 10 … across. Badge ILLUSTRATION: the sizes are real, the looks are made up.
+- `[Esc]` skips it, `[Space]` holds it, the button "Intro" beside the permanent note plays it again. It does not play for someone who comes by a link or from Learn, and it comes again if one leaves in the middle. The scene waits behind it, its clock too.
+  Where the system asks for less motion it is a row of pictures that stand still.
+- For the shared interface: any mode can have such a film (`Mode.intro`). For the game: a cut stone (`src/render/gem.ts`, light followed through it by the real laws), balls that stay round however near one comes (`balls.ts`).
+- **The stone was far too slow at first**: 23 to 78 ms per frame in Safari's engine, 461 ms for a single one when it fills the picture, because every pixel tested all 73 planes for each of five turns and three colours. The stone looks the same
+  in each of its 16 sectors, so 7 planes are enough, and Newton's method from outside finds the exact way out in at most 5 steps. While it fills the picture, fewer turns are followed.
+  The whole film takes 1.5 to 5.5 ms per frame now (ultra, 1440 × 812 @2x), the longest single one 17 ms.
+- Found by the tests: whoever left in the middle had no panels in the next mode; a link opened while the film played was loaded behind it.
+- The star of a cusp (also in the moving string) ended in a step one could see, because its picture had 8 bits. It has 16 now.
+- 19 unit tests (script, stone, convex bodies; 60 mistakes made on purpose, all noticed after three gaps were closed), 9 browser tests; one measures nucleus and string in the picture against the scale. `npm test` 1649, and the browser tests of all that
+  was touched, 112.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -320,6 +334,8 @@ Decisions taken while you were away that you should check.
    - The ball has the place of the Mohr circles in Tensors, not next to the string in space: there it would cover it, and one could not draw on it while the string flies past.
    - Keys: A and D choose the wave to draw, U lets time point up, C the camera.
    - Hidden circle: radius 0.2 to 5 string lengths, momentum and winding up to 4, ladder up to α′M² = 12. Above that the string is held at the top, with an arrow at its number. Swings along the tube are drawn at 15 % and only show that it vibrates.
+   - Intro: 36 s. "Smallest ever seen" is 10⁻¹⁹ m (what the large colliders resolve), the string 10⁻³⁵ m (near the Planck length; the theory leaves its size open). Atoms are drawn as balls of 0.3 Å, so that one can look between them. The three quarks
+     are the ones that make a proton a proton; the many short-lived ones between them are left out.
    - Hidden shape: it turns by 12° per second at ×1, the net has 40 × 20 cells per piece, and the slice is cut off at |x| = 1. The 5 × 5 × 5 copies in the lattice are drawn far too large and far too few, and the notes say so.
 
 ## Repository map
@@ -373,7 +389,8 @@ Decisions taken while you were away that you should check.
   `spectrum` (masses, numbers of states), `swing` (the classical motion of a state), `circle` (wound strings, T-duality), `quintic` (slice of the Calabi–Yau space). Contract: `docs/contracts/milestone6-physics.md`.
 - `src/modes/strings/`: `stringsMode.ts`; the scene `motion*` with `ball.ts` + `ballPanel.ts` (the glass ball with the two waves, drawing on it); the scene `vibration*` with `ladderPanel.ts` (masses and spins); the scene `circle*` with `tube.ts` (glass) and `massPanel.ts` (all masses at every radius); the scene `shape*` with `shapeMesh.ts` (the body on the GPU) and `slicePanel.ts` (both complex planes, the dial); shared: `worldsheet.ts` +
   `sheetTable.ts` (the veil, computed on the GPU from a table of both waves), `thread.ts` (the glowing string); `learn/`. `sim/`, without a view: `film` (strings and events in time), `motionModel` (curves, presets, challenges), `motionSim`,
-  `vibration*`, `circle*`, `shape*` (`…Model`: presets and limits, `…Sim`), `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene).
+  `vibration*`, `circle*`, `shape*` (`…Model`: presets and limits, `…Sim`), `common` (checks of loaded data). Shared: `src/render/sky.ts` (stars and dust behind a scene). `intro/`: the film of the first visit (`journey` script and sizes, `introView` picture,
+  `introPanel` texts and scale, `intro` plays it); its things: `src/render/gem.ts` + `stone.ts` (cut diamond), `balls.ts`, `src/physics/core/convex.ts` (faces of a body given by planes).
 - `src/modes/tensors/`: `tensorsMode.ts`; scenes `stress*` (with `mohrPanel.ts`), `body*` (`spherePanel.ts`: L seen from the body), `surface*` (`surfaceMesh.ts`, `mapPanel.ts`); shared: `axesHandle.ts` (your axes),
   `learn/`; sims in `sim/`. Shared with Strings: `src/ui/flatPanel.ts` (the flat view beside the scene). Shared with Quantum: `src/render/arrow.ts` (solid arrow), `src/render/dragging.ts` (what the pointer is on, dragging on a ball or a plane).
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
@@ -448,6 +465,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle and hidden shape are done, and the veil is checked on the GPU. Still to do: the intro,
-   the rest of the Learn chapter, review by a Sonnet agent, every preset in Safari's engine under a watchdog.
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle, hidden shape and the intro are done, and the veil is checked on the GPU. Still to do:
+   the rest of the Learn chapter, every preset in Safari's engine under a watchdog, review by a Sonnet agent, the game-readiness note.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

@@ -11,7 +11,7 @@ import { createCounters } from './counters';
 import { createMatrixInput } from './matrixInput';
 import { renderRichText, renderTex } from './tex';
 import { effect } from './signals';
-import { GuideProgress, guideSeen, markGuideSeen, splitKeys } from './guide';
+import { GuideProgress, guides, splitKeys } from './guide';
 
 export interface ModeUIHost {
   goHome(): void;
@@ -141,12 +141,13 @@ export class ModeUI {
     this.mode = mode;
     document.documentElement.dataset.mode = mode.id;
     this.root.style.display = '';
-    this.note.textContent = mode.note ?? '';
+    const { intro } = mode;
+    this.note.replaceChildren(mode.note ?? '', ...(intro ? [h('button.intro-again', { title: 'From a diamond to a string, about half a minute', onclick: () => intro.play() }, 'Intro')] : []));
     this.root.classList.toggle('noted', !!mode.note);
     if (this.guideFor !== mode.id) {
       this.guideFor = mode.id;
       this.guides.clear();
-      this.showGuide = !guideSeen(mode.id);
+      this.showGuide = !guides.has(mode.id);
       if (this.showGuide) this.showInfo = false; // they share one place
     }
     // each scene has steps of its own
@@ -175,6 +176,7 @@ export class ModeUI {
         this.buildFormula();
       }),
     );
+    if (intro) this.disposers.push(effect(() => this.root.classList.toggle('filming', intro.playing.value)));
     const canvas = document.getElementById('gl');
     if (canvas) {
       const move = (e: PointerEvent): void => {
@@ -199,6 +201,7 @@ export class ModeUI {
     this.mode?.highlight(null);
     this.mode = null;
     this.root.style.display = 'none';
+    this.root.classList.remove('filming'); // left in the middle of the film
     this.probeEl.style.display = 'none';
     this.lastTex.clear();
   }
@@ -786,7 +789,7 @@ export class ModeUI {
       if (this.guideSteps.complete()) this.guideSteps.restart();
       this.guideOpen = this.guideSteps.current();
       this.toggleInfo(false);
-    } else markGuideSeen(this.mode.id);
+    } else guides.mark(this.mode.id);
     this.guideBtn.classList.toggle('on', show);
     this.buildGuide();
     this.layoutInfo();
@@ -796,7 +799,7 @@ export class ModeUI {
   did(action: GuideAction): void {
     if (!this.showGuide || !this.mode || !this.guideSteps.did(action)) return;
     this.guideOpen = this.guideSteps.current();
-    if (this.guideSteps.complete()) markGuideSeen(this.mode.id);
+    if (this.guideSteps.complete()) guides.mark(this.mode.id);
     this.buildGuide();
   }
 

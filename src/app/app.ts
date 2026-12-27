@@ -4,6 +4,7 @@ import { MODES, modeEntry } from '../modes/registry';
 import { Home } from '../modes/home/home';
 import { gpuMemory } from '../render/gpuMemory';
 import { Post } from '../render/post';
+import { intros } from '../ui/guide';
 import { ModeUI } from '../ui/modeUI';
 import { Learn } from '../ui/learn';
 import { START_CHAPTER } from '../modes/home/learn';
@@ -191,6 +192,7 @@ export class App {
     }
     if (this.mode?.id === r.mode) {
       if (r.scene && r.scene !== this.mode.currentScene()) this.switchScene(r.scene);
+      if (state) this.mode.intro?.end();
       // A link can decode to valid JSON that is still not a scene of this mode; deserialize then
       // throws, and inside this async handler that would be an unhandled rejection.
       // the link to the scene as it is here (Back and Forward after sharing it) changes nothing
@@ -263,6 +265,7 @@ export class App {
       mode.loadPreset(preset);
       visiting = 'Open the example';
     }
+    this.introduce(mode, visiting === null);
     if (visiting && kept) {
       // the kept scene waits behind this one: Undo leads to it, and it stays kept until this one is changed
       this.history.reset(setupOf(kept.state));
@@ -274,6 +277,16 @@ export class App {
     this.history.reset(mode.serialize());
     this.keeper.start(true);
     return mode;
+  }
+
+  /** The film of a mode plays by itself until it was seen to its end or skipped once, unless one comes for a certain scene. */
+  private introduce(mode: Mode, may: boolean): void {
+    const { intro } = mode;
+    if (!intro) return;
+    intro.playing.subscribe(() => {
+      if (!intro.playing.peek()) intros.mark(mode.id);
+    });
+    if (may && !intros.has(mode.id)) intro.play();
   }
 
   private resumeKept(mode: Mode, kept: SavedScene): void {
@@ -361,6 +374,7 @@ export class App {
   /** `id` may come from a URL or a saved file: an unknown id is ignored (it would wipe the undo history). */
   private switchScene(id: string): void {
     if (!this.mode || this.mode.currentScene() === id || !hasScene(this.mode, id)) return;
+    this.mode.intro?.end();
     this.toastHost.replaceChildren(); // they are about the scene that goes
     void this.keeper.keep();
     this.mode.setScene(id);
@@ -397,6 +411,7 @@ export class App {
       const before = await this.whole();
       if (this.mode !== mode) return;
       this.toastHost.replaceChildren(); // they are about the scene that goes
+      mode.intro?.end(); // a link or a file: that is what one wants to see now
       change(mode);
       this.clock.reset();
       this.history.commit(label, mode.serialize(), before);
@@ -527,6 +542,12 @@ export class App {
       this.learn.onKey(e);
       return;
     }
+    const film = this.state === 'mode' && this.mode?.intro?.playing.peek() ? this.mode.intro : null;
+    if (film && !mod) {
+      if (film.onKey(e)) e.preventDefault();
+      else if (e.key === 'm' || e.key === 'M' || e.key === 'Home') this.goHome();
+    }
+    if (film) return;
     if (e.key === '?') {
       this.ui.toggleShortcuts();
       return;
@@ -611,7 +632,11 @@ export class App {
     this.last = now;
     const m = this.mode;
     let alpha = 0;
-    if (m && this.state !== 'home') {
+    if (m?.intro?.playing.peek() && this.state !== 'home') {
+      // the scene waits, its clock too
+      if (this.state === 'mode') m.intro.advance(realDt);
+      m.render(0);
+    } else if (m && this.state !== 'home') {
       const t = m.time();
       const { steps, alpha: part } = this.clock.advance(realDt, t.stepsPerSecond, t.reversible, t.maxStepsPerFrame);
       const n = Math.abs(steps);
@@ -671,6 +696,12 @@ export class App {
         collapse: (b: boolean) => this.uiRoot.classList.toggle('collapsed', b),
       },
       clock: this.clock,
+      intro: {
+        playing: () => this.mode?.intro?.playing.peek() ?? false,
+        play: () => this.mode?.intro?.play(),
+        seek: (seconds: number) => this.mode?.intro?.seek(seconds),
+        end: () => this.mode?.intro?.end(),
+      },
       /** Nothing pending: no queued steps, and the mode has no unfinished work (see `Mode.settled`). */
       settled: () => this.mode !== null && this.clock.pendingSteps === 0 && (this.mode?.settled?.() ?? true),
       quality: (p: QualityPreset) => this.quality.setPreset(p),

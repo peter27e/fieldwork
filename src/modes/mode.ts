@@ -267,12 +267,28 @@ export interface ModeContext {
   uiBusy(): boolean;
 }
 
+/** A film that introduces a whole mode. While it plays there is nothing else: the app holds the clock of the scene, hides the panels and passes the keys on. */
+export interface ModeIntro {
+  readonly playing: Signal<boolean>;
+  /** From the beginning. */
+  play(): void;
+  /** So many seconds have passed. The app calls this once the mode is there, not while it is still on its way through the portal. */
+  advance(seconds: number): void;
+  /** Leave it, before its end or at it. */
+  end(): void;
+  onKey(e: KeyboardEvent): boolean;
+  /** Test hook: the picture of this moment, held. */
+  seek(seconds: number): void;
+}
+
 export interface Mode {
   readonly id: ModeId;
   readonly title: string;
   readonly scenes: SceneInfo[];
   /** What has to be said about the whole mode, one sentence. It stands below the playback bar all the time, also while the panels are hidden. */
   readonly note?: string;
+  /** Plays by itself on the first visit, unless one comes for a certain scene (a link, an example of Learn). `render` draws it while it plays. */
+  readonly intro?: ModeIntro;
   /** Bumped when controls, palette or selection change structure, so the UI rebuilds. */
   readonly version: Signal<number>;
 

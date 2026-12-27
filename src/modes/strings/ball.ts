@@ -243,14 +243,15 @@ export function starTexture(n = 256): THREE.DataTexture {
 }
 
 function picture(n: number, alpha: (r: number, x: number, y: number) => number): THREE.DataTexture {
-  const data = new Uint8Array(4 * n * n).fill(255);
+  // in 8 bits a faint glow would end in a step one can see
+  const data = new Uint16Array(4 * n * n).fill(THREE.DataUtils.toHalfFloat(1));
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const [x, y] = [(2 * i + 1) / n - 1, (2 * j + 1) / n - 1];
-      data[4 * (j * n + i) + 3] = Math.round(255 * alpha(Math.hypot(x, y), x, y));
+      data[4 * (j * n + i) + 3] = THREE.DataUtils.toHalfFloat(alpha(Math.hypot(x, y), x, y));
     }
   }
-  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;

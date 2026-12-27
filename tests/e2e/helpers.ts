@@ -20,6 +20,8 @@ export interface FW {
   clock: { paused: { value: boolean }; speedIndex: { value: number }; reverse: { value: boolean }; singleStep(): void };
   /** No queued steps and no unfinished work in the mode (field worker, throttled overlays, GPU steps). */
   settled(): boolean;
+  /** The film that opens Strings. `seek` holds it at a moment (s). */
+  intro: { playing(): boolean; play(): void; seek(seconds: number): void; end(): void };
   quality(p: 'auto' | 'low' | 'medium' | 'high' | 'ultra'): void;
   /** Camera at `position` looking at `target` (world units), closer than orbiting allows. */
   camera(position: [number, number, number], target: [number, number, number]): void;
@@ -37,8 +39,9 @@ export function watchConsole(page: Page): string[] {
   return problems;
 }
 
-/** Open the app as someone who has closed the guides, so they cover nothing; `newUser` leaves them on. */
-export async function open(page: Page, hash = '', { newUser = false } = {}): Promise<void> {
+/** Open the app as someone who has closed the guides, so they cover nothing; `newUser` leaves them on. The intro of Strings has been seen, too, unless `intro` asks for it. */
+export async function open(page: Page, hash = '', { newUser = false, intro = false } = {}): Promise<void> {
+  if (!intro) await page.addInitScript(() => localStorage.setItem('fieldwork.intro.seen', '["strings"]'));
   if (!newUser) await page.addInitScript(() => localStorage.setItem('fieldwork.guide.seen', '["vectors","matrices","quantum","relativity","tensors","strings"]'));
   await page.goto(`/${hash}`);
   await page.waitForFunction(() => !!(window as unknown as { __fieldwork?: unknown }).__fieldwork);
@@ -69,4 +72,12 @@ export async function stepBy(page: Page, n: number, batch = 400): Promise<void> 
       return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     }, Math.min(batch, n - done));
   }
+}
+
+/** Encode a state with the app's own share-link encoder (loaded through the dev server). */
+export async function encoded(page: Page, state: unknown): Promise<string> {
+  return (await page.evaluate(`(async () => {
+    const { encodeState } = await import('/src/app/router.ts');
+    return encodeState(${JSON.stringify(state)});
+  })()`)) as string;
 }
