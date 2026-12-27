@@ -1,4 +1,4 @@
-# Progress log, milestones 1 to 5
+# Progress log, milestones 1 to 6
 
 Older entries of the session log in `PROGRESS.md`, moved here unchanged when a milestone closes (oldest first). A record to look things up in,
 not needed at the start of a session. "Above" and "below" in an entry refer to this file or to `PROGRESS.md` as it was then.
@@ -653,3 +653,206 @@ Session 2026-12-20 (Opus, high effort, usage budget low). Task: review Codex's m
 - Test pass on `be580e7`, Tensors and these leftovers together: physics and unit 1308/1308, GPU and browser 327 passed, 0 failed (8 run only on request), build and typecheck clean, no console errors, no GPU leak in any
   mode. All pictures of Tensors and Vectors looked at.
 - The middle tick of a signed logarithmic legend is right: all such scales in the program go from −x to +x.
+
+### 2026-12-26, milestone 5 closed by the user ("tensor 60fps, all modes, ultra, looks good")
+- "All modes" is taken to mean the three scenes of Tensors. The choices in item 8 of "Needs your review" stand.
+
+### 2026-12-26, leftovers in Vectors ("Clean up vector leftovers")
+- **Gauss's and Ampère's law where a surface or loop cuts a charge or wire** (listed as "field-line cut detection" by mistake). Both sides of the check looked for a cut at fixed sample points and did not know where
+  the field has its kink, so each could step over a thin cut in its own way: up to 1·10⁻⁴ apart, while the warning comes at 10⁻⁶; on pulled-out shapes 7 to 44 of 100 such places gave a false warning. Now the places
+  where the surface or loop enters a ball or wire are found first: (distance from its centre or axis)² − a² is as smooth as the surface itself (`src/physics/core/roots.ts`, which also finds two changes of sign closer
+  together than its steps), and every integral is divided there (`integratePieces`).
+- **The first review found a fault of the same kind, and its cause led to three more**: a small second cut right behind the end of a wide one was still missed; a hole that opens inside a wide cut; a wire whose rim runs
+  close to the loop's centre (off by up to 6.8·10⁻⁶, above the warning); and the quadrature's own estimate |K15 − G7|, which is zero wherever a kink lies in the wrong place of a panel, so that the panel was taken for
+  finished. There are two estimates now that are not small at the same places, and the integral over the rings is divided exactly where the number of kinks on a ring changes.
+- **The second review found two scenes on which the new solver never came to an end** (not committed at any time): a strong uniform field through a large surface without a charge, where the quadrature went after its own
+  rounding, and a ball that is the same sphere as the surface. The quadrature now stops at 50ε·∫|f|, the flux is asked for at no less than 1·10⁻¹³ of what can go in and out, the same sphere is recognised, and the number of
+  divisions has a limit. A search through scenes made of slider values, equal and touching spheres included, found no other: 2032 surfaces and 82 691 loops, at most 1 million points; the old solver went over 2 million 63 times.
+- **Two dents next to each other could push a surface or loop through its own centre** (older than this work, found by the same search). It then has no inside, and the check gave a warning of up to 15 %. `limitBump`
+  (`sim/model.ts`) stops a dent when about a tenth of the radius is left around it: right next to a dent of −0.6 a second one goes to −0.4, from 0.7 rad on to −0.6 as before. Older scenes with deeper dents load as they were.
+- A thin wire on a large loop (0.05 cm on 25 cm) lost five digits in the enclosed current; a cross product instead of a difference keeps them (error 10⁻¹⁴ instead of 5·10⁻¹¹).
+- Checked with the final code at new random places: at 2198 cut balls the two sides differ by at most 5.4·10⁻¹⁰, at 1475 where a second cut or a hole has only just begun by 2.7·10⁻⁹, at 78 504 wires by 8.3·10⁻¹¹, on 187 000
+  shapes pushed and pulled at random by 1.5·10⁻⁹; of 4871 balls cut by a millionth to a ten-thousandth of their radius none is missed. What can still escape is a second cut narrower than 0.05 rad right behind the end of a wide
+  one, about 1·10⁻⁷ of the ball. With one of four balls cut the flux takes 22 ms instead of 47 and the charge inside 11 instead of 145, with none cut 6.4 instead of 5.1; the slowest of 220 random places 0.1 s instead of 1.0.
+- **Frame times of the heavier scenes** (WebKit on the user's Mac, ultra, 1440 × 812 @2x, every frame worth 1/60 s): presets 1.8 to 5.2 ms (gun beam 5.2, trap 2.0). The fullest scene, 16 charges, 8 wires, 4 guns and every
+  overlay: 6.7 ms, at ×16 15 ms.
+- **Every array in Safari was on a slow path**, found while measuring single particles: ten electrons took 15.3 ms per frame, twenty 29.5. three.js gives its shader nodes getters named 0 … 31 on a prototype, and from
+  then on WebKit treats all arrays of the page with care (`map` 7 times slower, `splice` at the front 36 times). `vite.config.ts` takes these getters out of three.js; the shaders of sprites, batched meshes, billboards,
+  metal and glass come out the same, character by character. Ten electrons now take 3.3 ms, twenty 5.5; the other modes had short arrays only and are as fast as before. In a shader write `matrix.element(0)`, not `matrix[0]`.
+  With any three.js other than 0.187 the build stops and says where to look, because another version may use the getters in other places (tried with 0.188, which has them too).
+- The review minors: a drag in a region that its host has turned follows the pointer; a ray meets a region where it is now, not where it was drawn last; `Region` is read-only through and through; the slice is told its size;
+  no made-up quality at the start; a save in the middle of a challenge has a round-trip test (seen to fail without its palette and without its challenge).
+- Files edited by hand: an id that is missing or taken twice is replaced; a direction of any length counts by where it points; an object with damaged numbers is left out, and so is one with sizes far from all that the app
+  can make (below 0.001 or above 1000 cm). Before, such an object could break off the loading halfway, stop the field lines or keep the integrals busy for minutes.
+
+### 2026-12-26, a reload could lose the last seconds of a running scene (found by the browser tests)
+- A page that closes writes the latest reading during `beforeunload`. The write began in time but waited for an event in the page before the browser kept it, and was dropped if the page was gone by then (5 to 30 ms). The
+  scene came back as at the last regular write, up to ten seconds older. Quantum has the largest state: 10 of 68 reloads in Chromium, 2 of 56 in Safari's engine. There since the saves came in (milestone 3).
+- `commit()` ends the write without the page (`src/app/sceneStore.ts`): none lost in 68 and 56 reloads. A new test in `saves.spec.ts` holds the page still after the write while a worker looks; without the fix it fails every time.
+- Test pass on the final code, everything of this day together: physics and unit 1382/1382, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
+
+### 2026-12-26, "it crashes on the fall in preset" (the user, in Safari)
+- The page hung, and it could in any browser. `traceSight` had no exit for light from inside the horizon that leads inwards again, and followed it into the centre with ever shorter steps. That happens to all light with next to
+  no energy: it leaves the horizon and is back within one step of the path. With the coarse steps of `dark()` (the note "Every path of light you look along leads into the hole", five times a second, since `47b819b` of
+  2026-12-24) it was all light with E below 0.005 to 0.02, and each of its five directions passes E = 0 once in a fall. In Safari's engine three of four runs hung.
+- Such light now belongs to the hole at once, and no path takes more than 20 000 steps (the longest of 6.9 million random ones: 4143). 18 falls in Safari's engine ran through.
+- Why no test had seen it: the one from inside the horizon left out |E| < 0.02, and the browser test goes through the fall in six leaps. The new one goes from E = 10⁻¹⁴ to 1 at three tolerances and compares with the exact
+  criterion b < 3√3.
+- Searched for more of the kind: all 74 presets of the eleven scenes in Safari's engine under a watchdog, at ×1, with random mouse and keys, at ×16; about 256 000 random bodies, thrusts and rays in the other loops of Relativity. Nothing
+  else hangs.
+- Test pass: physics and unit 1384/1384, GPU and browser 329 passed, 0 failed (8 run only on request), types and build clean.
+- Corrected later the same day: this entry first said 24 falls, "three of three second falls" and 290 000. The numbers above are the ones that were measured.
+
+### 2026-12-26, milestone 6 (Strings) begins
+- The user approved the plan, with three decisions: a string can be knocked; cutting it comes later, but the basis allows for it and for anything else that acts on a string; the intro is a zoom.
+  Their wish for the look of the game, cool and spacey, is in `VISION.md`.
+- Written: design and physics contract. A string is two curves of unit vectors (directions of movement) on a sphere, made of great-circle arcs: exact at any time, and it can hold corners, drift, knocks and later cuts.
+
+### 2026-12-26, physics of the moving string
+- `src/physics/strings/`: `wave.ts` (a curve of directions; seen from a moving frame, balanced so that the string closes), `strand.ts` (the string, its cusps, momentum, the nearest spot), `knock.ts` (a blow). 72 tests, written first.
+  Compared with the closed formula of two circles, the rotating rod (J = α′E²), the ring, the square, the same string seen by a moving observer, and cusps counted in a second way.
+- The tests were tested too, with 66 versions of the code that were made wrong on purpose: 64 are caught, the other two only cost speed. This showed four real mistakes that the first tests had let through: a blow right next to a cusp
+  could end in an error, and so could one that brings a piece to rest; a closed string of exactly three arcs lost its cusps; the limit for the number of arcs counted only half of an open string.
+- One accuracy in the contract was changed, not to pass a test but for speed: between the ends of its arcs a direction after a blow or in another frame may be off by 1e-3 (0.06°) instead of 1e-4. With 1e-4 every string had three times
+  as many arcs, and the search for cusps grows with their square. Closure, energy and momentum are not touched by it: they stay exact to rounding.
+- After many blows a wave had thousands of arcs, and the search for cusps took 0.13 s. Now a wave with more than 900 arcs is drawn a little more coarsely (`fitted`), so a smooth string takes a hundred blows and more, and the search stays
+  under about 15 ms. A string made again from its arcs is the same to the last bit, which saves need. Straight pieces stay exactly straight after a blow; before, rounding could turn them by 3e-7, and one test had only passed by luck. Now 81 tests.
+
+### 2026-12-26, the moving string without a picture
+- `src/modes/strings/sim/`: `film.ts` (which strings there are at which step; an event ends one and begins others, and time runs back through it), `motionModel.ts` (curves from sliders or drawn by hand, eight presets, two challenges),
+  `motionSim.ts` (setup, clock, knocks, checks, questions of a host, saves). 45 tests in `tests/unit/`.
+- **The search for the nearest spot missed places** up to 6.5 mm away on the square: where a string has corners, a stretch of it can lie on one single spot, and the search for a dip stopped at such a stretch. Now every smooth piece of the
+  string is looked at by itself, and a piece is left out only if it cannot hold the nearest spot (|X′| ≤ 1 gives a hard bound). Below 1 ms for every preset. `core/roots.ts`, which Vectors uses, is as it was before, `bottom` is exported.
+- After a knock the string is in the same place to rounding at the ends of its arcs, and to a few hundredths of a millimetre between them; the contract said "to rounding" everywhere.
+- The tests were tested with 60 mistakes made on purpose. The first tests let 17 of them through: 16 gaps in the tests, all closed now, and one condition that could never matter, which is gone.
+
+### 2026-12-26, the moving string on screen (ready for the look test)
+- `src/modes/strings/`: the scene "Moving string" in the look the user asked for. A star sky with dust (`src/render/sky.ts`, from Relativity's sky, with finer stars), the string as a glowing thread coloured by its speed, its trail as a
+  thin veil with the lines of both waves on it, a ball of glass with the two curves, a star where a cusp flashes. With time pointing up the trail becomes a tube with a time axis, and past cusps stay on it as stars.
+- With the mouse: drag on the string to knock it (time stands still while you aim, the stretch that will be hit glows), draw either wave on the ball. Undo, links, saves and reloads as in the other modes.
+- **"No experiment has confirmed it so far" has to be readable all the time** (brief). As a label of the scene it was covered by panels in narrow windows. It is part of the `Mode` interface now (`note`): one sentence that the shared
+  interface puts below the playback bar, also while the panels are hidden.
+- **The camera jolted by 4 cm at a knock.** The centre of energy really jumps there, because the energy comes in at one spot. The camera, which flies along with it, now follows a jump softly.
+- A thick bright line of the usual kind shows its joints and looks like a ribbon. `FatLines` has a glow now: it fades to the sides, and where two pieces overlap the brighter one counts instead of the sum.
+- A spin that is only rounding was shown as 4.5·10⁻⁵⁶ J·s; it says 0 now, like the momentum before.
+- Learn: three pages with experiments (tension against a rubber band, two waves, tips in a flat world) and eight questions. Pages for the other two scenes come with them.
+- Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.6 to 2.7 ms in all eight presets, 3.3 with time up, 5.6 after 100 knocks, the most there can be. Loading such a save takes 0.8 s, one with five knocks 0.07 s.
+- The portal on the main menu shows the same string in the same light instead of the thin line from milestone 1 (home screen 2.5 ms per frame). The guide ticks "Wait for the star" when a cusp is really there; before, it did so after 1.2 s.
+- Tests: 11 browser tests of its own, a leak test (nothing left over after 11 rounds) and screenshots, plus Strings in the shared ones (layout, guide, flight in, reload). `npm test` 1521, `npm run test:gpu` 96, `npm run test:e2e` 251 passed (8.4 min),
+  9 skipped, which only take the Learn pictures. After that run came the portal, the guide's tick and Escape while drawing; the four specs they touch ran again, 35 passed.
+
+### 2026-12-26, look test passed ("it looks good, fps is good on ultra settings")
+- The look of the moving string stands, and with it the look for the game. The five commits up to `f05d372` are on GitHub.
+
+### 2026-12-26, physics of the other two scenes
+- `src/physics/strings/`: `spectrum` (masses in any number of dimensions, number of states of a level, also sorted by spin), `swing` (the classical motion that belongs to a state), `circle` (a wound string: masses, partner at 1/R, the
+  complete list of masses up to a limit), `quintic` (the slice of the Calabi–Yau space). 39 tests, written first.
+- The picture of a state is more than decoration: its waves carry exactly the level and the spin of the state, for any mixture of vibrations, and for one overtone it is the exact relativistic rod or ring. It stays an illustration, because a
+  quantum state has no such definite shape.
+- The tests were tested with 54 mistakes made on purpose. Two got through at first (both gaps in the tests, closed); one is left that changes nothing.
+
+### 2026-12-26, vibrations as particles, on screen
+- Scene "Vibrations": you add quanta one by one on a pad (overtone 1 to 4, turning one way, the other way, or swinging in a hidden direction, on the wave to the left and the one to the right). The string takes the shape that belongs to the state, with
+  its past below it as a column of light, and a star moves on a ladder of masses: a rung for every level with its number of states, a dot for every spin. A press on a dot builds a state that belongs there.
+- `[U]` changes the height from time to the hidden direction, `[O]` opens or closes the string, `[X]` takes all vibrations away. Colour says how far out the string is in the hidden direction; the pointer reads the number.
+- A slider for the dimensions (4 to 30): away from 26 the lowest vibration has a mass, but only as many directions as something without mass. The rung turns red and the name says "Does not fit".
+- Challenge: build the graviton, starting from an open string in 10 dimensions. The ladder does not build it for you there.
+- The veil and the glowing thread of the moving string draw this string too: the veil now takes any string that is two waves with a table (`Woven`). New in the shared interface: a table of counters (`src/ui/counters.ts`); the flat view beside a scene
+  moved from Tensors to `src/ui/flatPanel.ts`.
+- **The names of the live checks were written only once**, so "Levels left and right" stayed when the string was opened and had only one. They follow the state now, in every mode.
+- 23 unit tests of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests of its own, plus layout, guide and screenshots. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.2 to 2.9 ms.
+
+### 2026-12-27, the hidden circle, on screen
+- Scene "Hidden circle": a direction of space rolled up, next to its partner with the radius α′/R. Two tubes of glass, both to the same scale, a string on each, and between them the ladder of all masses there are with this circle. Both strings always
+  float at the same height, which is their mass, while momentum round the circle (green) and winding (purple) change places. In each tube stands a column of light with the parts of the mass.
+- Drag a tube wider or narrower, press a rung to take a state with its mass (again for the next one), `[T]` changes sides. In the flat view: every mass at every radius, a picture that is its own mirror image. It stays at R = √α′ when you come near.
+- A change of a slider never makes the string jump: it goes on from where it is, and time runs back exactly.
+- Two challenges: the radius at which the circle is its own partner, and a string that is wound, vibrates and still has no mass (it exists only at that radius).
+- 21 unit tests of the simulation, written first (77 mistakes made on purpose, 76 noticed, the last one changes nothing: that mass is never negative), 10 browser tests of its own, plus layout, guide, screenshots and a leak test for each scene of Strings.
+  Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.9 to 3.0 ms.
+
+### 2026-12-27, the hidden shape, on screen
+- Scene "Hidden shape": the slice z₁⁵ + z₂⁵ = 1 of the quintic Calabi–Yau space as a polished body before the stars. It lies in four dimensions, so one sees its shadow; time, a dial and a slider turn it through the fourth direction. The colour says how
+  far a point is out in the direction that the shadow leaves out. It is a scene of its own, not a second view of the hidden circle as planned: the two have nothing on screen in common.
+- 1 to 25 pieces, with holes and open ends counted from the pieces and the edges where they meet (25 pieces: 6 holes, 5 ends). The pointer reads the point under it, and a flat view shows where it comes from in both complex planes.
+- `[E]` puts a small copy at every point of a lattice of ordinary space: what "hidden dimensions" means.
+- The body is made on the GPU from a fixed net of points; the light uses the exact directions along the surface at every pixel. New physics for it, tests first: `leftOut`, `quinticTangents`, `quinticNet`, `quinticTopology`.
+- Only setting the angle sets it. At first every change wrote the angle just shown into the setup, and Undo made the shape jump.
+- This scene has no challenge (the five of the plan are in the other scenes): the shared interface leaves out the tab "Challenges" then, and the guide does not send you there. With four scenes the top bar was too long for a window 1100 pixels wide:
+  below 1180 pixels only the ring of the name FIELDWORK is left.
+- 10 new tests of the physics and 15 of the simulation (62 mistakes made on purpose, 61 noticed, the last one changes nothing), 9 browser tests, one of which compares colours in the picture with the formula (38 mistakes in picture and scene, 36 noticed, two
+  change nothing visible). Memory is the same after 1 and 11 rounds. Frame times on ultra (Safari's engine, 1440 × 812 @2x): 2.6 to 3.4 ms.
+
+### 2026-12-27, the veil on the GPU against the string itself
+- `tests/gpu/veil.spec.ts`: 2700 points of the veil in each of nine pictures (all presets, knocked strings, more strings than fit, after a million periods, with time pointing up and on the way there, a vibrating string) are computed by the shader and
+  compared with the string in float64. All lie within the bound for rounding (at most 0.68 of it, 0.02 mm on 20 m). A picture checks that each string is shown exactly as long as it was there. 36 mistakes made on purpose, all noticed.
+- `Weave` in `worldsheet.ts` holds the points, so picture and check use the same formulas. The harness page has a part for it (`gpu-check.html?part=veil`).
+
+### 2026-12-27, the intro of Strings
+- On the first visit a film of 36 seconds plays: a diamond of 1 cm, the atoms in it, one atom, its nucleus, a proton with its quarks, the smallest distance any experiment has seen (10⁻¹⁹ m), 16 powers of ten in the dark, a string of 10⁻³⁵ m, and
+  the sentence that no experiment has confirmed it. Beside the picture stands a scale of all sizes, in it rings that are 1, 2, 5, 10 … across. Badge ILLUSTRATION: the sizes are real, the looks are made up.
+- `[Esc]` skips it, `[Space]` holds it, the button "Intro" beside the permanent note plays it again. It does not play for someone who comes by a link or from Learn, and it comes again if one leaves in the middle. The scene waits behind it, its clock too.
+  Where the system asks for less motion it is a row of pictures that stand still.
+- For the shared interface: any mode can have such a film (`Mode.intro`). For the game: a cut stone (`src/render/gem.ts`, light followed through it by the real laws), balls that stay round however near one comes (`balls.ts`).
+- **The stone was far too slow at first**: 23 to 78 ms per frame in Safari's engine, 461 ms for a single one when it fills the picture, because every pixel tested all 73 planes for each of five turns and three colours. The stone looks the same
+  in each of its 16 sectors, so 7 planes are enough, and Newton's method from outside finds the exact way out in at most 5 steps. While it fills the picture, fewer turns are followed.
+  The whole film takes 1.5 to 5.5 ms per frame now (ultra, 1440 × 812 @2x), the longest single one 17 ms.
+- Found by the tests: whoever left in the middle had no panels in the next mode; a link opened while the film played was loaded behind it.
+- The star of a cusp (also in the moving string) ended in a step one could see, because its picture had 8 bits. It has 16 now.
+- 19 unit tests (script, stone, convex bodies; 60 mistakes made on purpose, all noticed after three gaps were closed), 9 browser tests; one measures nucleus and string in the picture against the scale. `npm test` 1649, and the browser tests of all that
+  was touched, 112.
+
+### 2026-12-27, the rest of the Learn chapter
+- Four more pages, so seven: "One string, many particles" (add quanta, find every particle on a rung), "Why 26 dimensions?" (what is left of 1 + 2 + 3 + … once the overtones are faded out, and the number of dimensions in which one vibration has no mass),
+  "Rolled-up directions" (waves and turns on a circle; the same two costs on a wide and on a narrow one), "The hidden shape" (shadows of a cube, then of a cube with four dimensions). With questions, and pictures of the scenes.
+- Tests first, then checked with 47 mistakes made on purpose: eight got through at first; five were gaps in the tests, three conditions that were not needed (removed).
+- The preset "Clover" is called "Propeller" now: its string is a triangle with three sharp points that turns.
+
+### 2026-12-27, every preset in Safari's engine, as a command
+- `npm run test:safari` plays all 103 presets, the film of Strings and the main menu in Safari's engine: at normal speed, with wild mouse and keys, and 16 times as fast, in about 75 seconds. It is how the hang of "Fall in" would have been found; Chromium
+  did not show it. Each mode runs in two windows of its own with a watchdog; a page that is silent for four seconds is reported with the preset and a sample of what it was doing.
+- With `FW_WINDOWS=1` it gives the times per frame on ultra. Checked with pages that hang, throw errors, stop drawing or do not load: all noticed. Three rounds with different mouse and keys: nothing hangs.
+
+### 2026-12-27, review of milestone 6
+- Read the texts, scenes, views, the intro and the shared changes; the physics solvers only in part, they had been tested hard already.
+- Fixed: the hidden shape said [Space] makes it turn, but it turns by itself and [Space] stops it. One note gave another length of a string than the other texts, without saying it is a guess. The intro said all sizes are real, also that of
+  the string. The hidden shape took sine and cosine on the GPU outside ±π, where they are not specified; they are computed on the CPU now.
+- `npm test` 1661, type check clean, the specs of the hidden shape, the intro and the vibrations (27) passed. 1500 random changes and knocks on the moving string stayed inside the limits of its checks.
+- Its open points, fixed afterwards (tests first for the two that change what the program does): a link to the very scene that was left there started the film; ⌘S and ⌘O during the film opened the browser's own dialogs; "the nearest star" in the film would
+  be the Sun, so it says "stars"; Learn claimed too much about other theories; the main menu looked for the cusps of its string in every frame; the closed formula of a string, which only tests use, moved from `src/` to `tests/physics/strings/`.
+- After these fixes: `npm test` 1661, GPU checks 100, the specs of the film and the addresses 13, all passed. The whole browser suite: 305 passed, 12 skipped, none failed (10.6m).
+
+### 2026-12-27, second part of the review (solvers, veil, Safari command, styles, tests)
+- Each point was checked with numbers first; those not named here are still under "Exact next step".
+- `cusps` skipped every pair of neighbouring arcs of an open string, but only neighbours that are joined cannot cross. With corners between them they can: 17 of 47 cusps had been found in 398 random strings, now all.
+- A damaged save whose numbers make no string (a knock at step 1e13, an infinite blow) is refused like any other damaged one, instead of ending in an error.
+- Gaps between arcs up to 0.065 count as joined now (0.04 before): the passes of `fitted` add up to 0.063 at worst. What really widens gaps is a blow that takes nearly all energy out of a piece (from 0.001 to 0.07 in one blow); beyond the limit it counts as
+  a corner, and a cusp that falls right into it is missed. That is written in the contract now. A string with so many blows has hundreds of cusps.
+- The veil of a vibrating string ended at half a period with a hard edge, although its slider goes to 1.5 T₁. With time pointing up it is drawn over its whole length now and fades out at its end; seen in space it keeps to half a period, or it would lie on itself.
+  A long past hangs down further, so the string stays in the picture (it used to leave it at the top). The note at the bottom has a dark backing, because labels can lie behind it. Longest veil, ultra, Safari's engine: 3.9 ms per frame.
+- `npm run test:safari` said "no errors" but heard only those that end a script. It reports now what three.js and the graphics write to the console, and a worker that does not start; it fails when a mode of the program is not played or nothing is there to
+  play, and it takes its server with it when it is stopped from outside. Tried with a wrong buffer, a shader with a mistake, two broken workers, a registry it cannot read and three signals. With all that: 105 played, nothing hangs, no errors.
+
+### 2026-12-27, a freeze when one spot is hit again and again (found while the tests of `knock` got their tolerances)
+- Whoever stopped the clock and hit the same spot some 15 to 60 times could freeze the page: 28 of 177 random films of such blows never came to an end. Every blow makes X′ = ½·(l − r) there shorter by 1/ε. After a dozen it is 1e-11 of its length, and the difference
+  of two values that are nearly the same is only their rounding, another one at every point. The solver looked for a direction that settles and halved every piece 24 times.
+- Fixed at the root: l − r is put together from what the two arcs differ in (`apart`), so it has no noise from point to point. Below 1e-11 there is no direction left, and all of the blow counts. On top of that a blow may be cut into 20,000 pieces at most (about 0.3 s);
+  a blow that needs more is refused with a message (1 of 16,000 in 240 random films). None ran away any more, nor did any of 28,900 blows with up to 1e20 times the usual strength.
+- Found with the exact answer for a ring: after some blows on one spot up to 24 % of the momentum went in wrongly (the books agreed with each other, but the wrong part of the blow counted), because both waves were thinned on their own. They are thinned in step now (`inStep`): right to 1 %
+  down to |X′| = 1e-8. Also: a cusp exactly half way between two joins made needlessly short arcs.
+- `knock.test.ts`: every tolerance is derived from the rounding of the sums now (`sumError`, `bookError`), and the check that could not fail is one of the energy. New tests for all of the above, each seen to fail with the old solver. `npm test`: 1670 passed.
+
+### 2026-12-27, the checks that could not fail (last points of the review)
+- Every tolerance in the tests of the four Strings scenes is derived from the rounding of its sums and angles now; none is wider than before, many are 10 to 1000 times tighter. Where both sides do the same arithmetic the tests ask for equality.
+- Changing sides on the hidden circle is compared with a twin that did not change sides, also after it has moved on. The veil on the GPU: every point has to have the node of the grid that belongs to it, not just any (a grid in which every second cell repeats its neighbour
+  passed before). Time up: the test really drags at the string, where it is drawn and where it is in space, and there is no knock. Each was seen to fail with a fault put into the program.
+
+### 2026-12-27, a dark speck in the older modes (found by the whole browser suite)
+- The dark backing of the sentence below the playback bar (`5e0bd1c`) was drawn in modes without a sentence too: an empty box of 16 × 2 px at the bottom. The layout check of eleven scenes noticed it. The line is hidden now when nothing is in it.
+  Only the specs of Strings had been run after that change of the styles; `CLAUDE.md` says now which one belongs to it.
+- The check of the energy in the test with a hundred blows: with every blow a millionth too strong, or its bell a thousandth too narrow, it is the only one in that test that fails.
+
+### 2026-12-27, all runs on the final code of milestone 6 (`6d8d0fb`)
+- `npm test` 1670 passed. GPU checks 100 passed. Whole browser suite: 306 passed, 12 skipped (the pictures for Learn, taken only on request), none failed (10.6 min). `npm run test:safari`: 105 played, none hangs, no errors (64 s). Type check and build clean.
+- Hammering in the running app: 40 blows with the mouse on one spot while the clock stands. All arrive, the longest gap between two pictures is 26 ms, every drift stays inside its limit.
+- All pictures of the four scenes looked at once more. Only a narrow window has a flaw, see "Known bugs".
