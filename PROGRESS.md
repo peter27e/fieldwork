@@ -23,8 +23,8 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
   When an AI wrote the commit, end the message with the `Co-Authored-By` line that Claude Code gives for the running model.
 
 ## Current milestone
-**Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string is done and has passed the user's look test; vibrations, hidden circle, hidden shape, the intro and the Learn chapter are done too, and it has been reviewed; what the review found and is still open stands under "Exact next step". **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+**Milestone 6 (Strings) is built, reviewed and tested** (2026-12-27) and waits for the user to look at it and close it. Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`; choices made: item 9
+of "Needs your review". The moving string has passed the user's look test (2026-12-26); vibrations, hidden circle, hidden shape, the intro and the Learn chapter are new since then. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -331,6 +331,11 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   Only the specs of Strings had been run after that change of the styles; `CLAUDE.md` says now which one belongs to it.
 - The check of the energy in the test with a hundred blows: with every blow a millionth too strong, or its bell a thousandth too narrow, it is the only one in that test that fails.
 
+### 2026-12-27, all runs on the final code of milestone 6 (`6d8d0fb`)
+- `npm test` 1670 passed. GPU checks 100 passed. Whole browser suite: 306 passed, 12 skipped (the pictures for Learn, taken only on request), none failed (10.6 min). `npm run test:safari`: 105 played, none hangs, no errors (64 s). Type check and build clean.
+- Hammering in the running app: 40 blows with the mouse on one spot while the clock stands. All arrive, the longest gap between two pictures is 26 ms, every drift stays inside its limit.
+- All pictures of the four scenes looked at once more. Only a narrow window has a flaw, see "Known bugs".
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -504,6 +509,7 @@ Decisions taken while you were away that you should check.
 - Two tabs with the same scene (seen while reading `Keeper.read`, never observed): if one tab is copying its state from the GPU at the very moment the other one keeps its own, the older one is still written. The next save of the
   tab in use (10 s at most while it runs, or closing it) puts it right.
 - `src/physics/previews/pointLens.ts` is used by nothing but its own test, since the lens on the main menu is computed in a shader. In the polish milestone: compare the shader with it, or take it out.
+- Strings, hidden circle: in a window only 1100 px wide the partner tube is half behind the right column; at 1280 px the last sign of its title is cut, from 1366 px on all is free. For the polish milestone.
 - Learn: the order demo's second goal needs the first solved again in the same visit; demos start fresh each time a page opens.
 
 ## Decisions and why
@@ -528,5 +534,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): everything is built. All points of the review (2026-12-27) are done. Next: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
+1. Milestone 6 (Strings, the last mode of the brief) waits for the user: a look at vibrations, hidden circle, hidden shape, the intro and the Learn pages, the choices in item 9 of "Needs your review", and the permission to push (GitHub stands at `f05d372`, everything after it is local).
+   Once the user closes it: move its log to `docs/progress-log.md`, then plan milestone 7 (polish: transitions, sound, balance of the challenges, performance, README; the five older modes get the look of Strings).
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
