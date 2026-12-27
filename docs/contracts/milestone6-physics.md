@@ -200,7 +200,7 @@ export function convexFaces(planes: readonly Plane[]): { plane: number; corners:
 ```
 
 ## For the tests
-- Two uniform great circles, once round, normals at the angle ψ: `stringPosition` of `src/physics/previews/stringLoop.ts` is the same string (exact formula).
+- Two uniform great circles, once round, normals at the angle ψ: `stringPosition` of `tests/physics/strings/stringLoop.ts` is the same string (exact formula).
 - Rotating rod, open: F′ once round a great circle in the period 2L. Length of the rod 2L/π, J = L²/(2π) = α′E² with α′ = 1/(2π·T₀). Closed, the same rod folded double (r(u) = l(−u) once round in the period L): J = L²/(4π) = α′E²/2.
 - Ring at rest (r(u) = −l(u)), radius L/(2π): it shrinks as (L/2π)·|cos(2πt/L)| and is a point after L/4.
 - Square at rest with the side s = L/4: corners split and run at c; at t = s/2 it is a square turned by 45°, at t = s a point. (Each side moves inwards only where a corner has passed.)

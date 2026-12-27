@@ -80,9 +80,9 @@ describe('the film from a diamond to a string', () => {
     // the best limits on the size of a quark: 4.3·10⁻¹⁹ m (ZEUS 2016); the LHC sees to about 10⁻¹⁹ m and a little below
     expect(DARK).toEqual({ from: 1e-19, to: 1e-35 });
     expect(Math.round(Math.log10(DARK.from / DARK.to))).toBe(16);
-    // from a person (1.7 m) to Proxima Centauri (4.02·10¹⁶ m)
+    // from a person (1.7 m) to Proxima Centauri (4.02·10¹⁶ m); "stars", because the nearest single one is the Sun
     expect(Math.round(Math.log10(4.02e16 / 1.7))).toBe(16);
-    expect(text('dark')).toMatch(/16 powers of ten.*as many as from you to the nearest star/);
+    expect(text('dark')).toMatch(/16 powers of ten.*as many as from you to the nearest stars\./);
     expect(text('unconfirmed')).toMatch(/no experiment has confirmed/i);
     // the length of strings, if there are any, is an estimate near the Planck length, 1.6·10⁻³⁵ m
     expect(SIZES.string).toBe(DARK.to);

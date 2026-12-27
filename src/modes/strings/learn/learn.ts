@@ -206,7 +206,7 @@ $$\alpha' M^2=1-\frac{D-2}{24}$$
 
 **This has to be zero.** The quantum can swing in $D-2$ directions, so there are $D-2$ kinds of this particle. A particle with mass can stand still. Then all $D-1$ directions of space are alike for it, and it would need $D-1$ kinds. One is missing. Only something that is always as fast as light gets by with one less, as light itself does: in our four dimensions it swings in two directions, across its path.
 
-So the mass has to be zero, and that is only so for $D=26$. No other theory says how many dimensions there have to be.
+So the mass has to be zero, and that is only so for $D=26$. No theory before it had said how many dimensions there must be.
 
 **But we see four.** If the theory is right, the others have to be hidden. Superstrings, which also describe matter, need only 10.`,
       demo: dimensionsDemo,

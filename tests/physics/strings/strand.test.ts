@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { add, addScaled, cross, distance, dot, norm, normalize, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
-import { stringPosition, stringVelocity } from '../../../src/physics/previews/stringLoop';
 import { boost, gammaOf } from '../../../src/physics/relativity/lorentz';
 import {
   angularMomentum, centre, closedStrand, cusps, driftOf, lengthOf, measured, nearest, nearestToRay, nextAt, openStrand, periodOf, position, tangent, velocity, type Strand,
@@ -8,6 +7,7 @@ import {
 import { balanced, boosted, mirrored, Wave, waveThrough } from '../../../src/physics/strings/wave';
 import { EPS, diff4Vec, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
 import { circle, doodle, randomLoop, randomOpen, randomWave, sample, seam, square, TAU } from './shapes';
+import { stringPosition, stringVelocity } from './stringLoop';
 
 const V: Vec3 = [0.3, -0.2, 0.1];
 

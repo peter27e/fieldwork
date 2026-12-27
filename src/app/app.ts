@@ -251,7 +251,8 @@ export class App {
     this.clock.restart();
     this.linked = false;
     // the link to the very scene that is kept (made here with "Copy share link"): simply go on with it
-    if (state && kept && JSON.stringify(state) === JSON.stringify(setupOf(kept.state))) state = null;
+    const own = state !== null && kept !== null && JSON.stringify(state) === JSON.stringify(setupOf(kept.state));
+    if (own) state = null;
     let visiting: string | null = null;
     if (state) {
       try {
@@ -265,7 +266,7 @@ export class App {
       mode.loadPreset(preset);
       visiting = 'Open the example';
     }
-    this.introduce(mode, visiting === null);
+    this.introduce(mode, visiting === null && !own);
     if (visiting && kept) {
       // the kept scene waits behind this one: Undo leads to it, and it stays kept until this one is changed
       this.history.reset(setupOf(kept.state));
@@ -543,11 +544,14 @@ export class App {
       return;
     }
     const film = this.state === 'mode' && this.mode?.intro?.playing.peek() ? this.mode.intro : null;
-    if (film && !mod) {
-      if (film.onKey(e)) e.preventDefault();
+    if (film) {
+      if (mod) {
+        // the shortcuts of the scene wait, and the browser is not to take them for its own (save the page, open a file)
+        if (/^[sozyd]$/i.test(e.key)) e.preventDefault();
+      } else if (film.onKey(e)) e.preventDefault();
       else if (e.key === 'm' || e.key === 'M' || e.key === 'Home') this.goHome();
+      return;
     }
-    if (film) return;
     if (e.key === '?') {
       this.ui.toggleShortcuts();
       return;

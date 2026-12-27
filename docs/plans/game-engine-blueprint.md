@@ -694,7 +694,7 @@ step becomes a numerical propagator (exact rotation per step for the step's mean
 - Holds: a′ and b′ (closed curves on the unit sphere, sampled or as Fourier series), or F′ for an open
   string. Closed form in t.
 - Query: X(t, σ), Ẋ, X′; cusp times and positions; the point of the string nearest to a given point
-  (contact); exact `jumpTo(t)` while free (the preview already evaluates at any t [code: `stringLoop.ts`]).
+  (contact); exact `jumpTo(t)` while free (built in milestone 6 [code: `strand.ts`]).
 - Cost: 512 samples per frame plus the worldsheet mesh: < 0.5 ms [est.].
 - Time: endpoints move at c. A 1 m string at real c changes on a time scale of L/c ≈ 3 ns, so a named time
   scale (or a slowed c) is unavoidable.

@@ -27,7 +27,7 @@ export const CAPTIONS: readonly Caption[] = [
   caption('nucleus', 10.9, 14.9, 'The point is the nucleus, 30\u202f000 times smaller: protons and neutrons.'),
   caption('quarks', 15.2, 19.6, 'In a proton: three quarks. As closely as anyone has looked, they are points.'),
   caption('edge', 19.9, 22.7, 'No experiment has ever seen anything smaller.'),
-  caption('dark', 23.2, 27.3, '16 powers of ten in the dark: as many as from you to the nearest star.'),
+  caption('dark', 23.2, 27.3, '16 powers of ten in the dark: as many as from you to the nearest stars.'),
   caption('string', 28.2, 33, 'The idea: the point is a tiny string. How it vibrates decides which particle it is.'),
   caption('unconfirmed', 33.3, 35.9, 'No experiment has confirmed it so far.'),
 ];

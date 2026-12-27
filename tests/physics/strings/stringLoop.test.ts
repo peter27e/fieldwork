@@ -4,7 +4,7 @@ import {
   stringTangent,
   stringVelocity,
   type StringLoop,
-} from '../../../src/physics/previews/stringLoop';
+} from './stringLoop';
 import { dot, norm, type Vec3 } from '../../../src/physics/core/vec3';
 import { EPS, diff4Vec, expectNear, expectVecNear, mulberry32, uniform } from '../helpers';
 

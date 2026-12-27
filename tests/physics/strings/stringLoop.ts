@@ -1,4 +1,5 @@
-import type { Vec3 } from '../core/vec3';
+/** A family of closed strings in one closed formula: a reference for the strings made of arcs. */
+import type { Vec3 } from '../../../src/physics/core/vec3';
 
 export interface StringLoop {
   m: number;

@@ -101,6 +101,20 @@ test('the space bar holds it and says so; the keys of the scene do nothing meanw
   expect(problems).toEqual([]);
 });
 
+test('shortcuts of the scene do not reach the browser meanwhile: no dialog to save or open the page', async ({ page }) => {
+  const problems = await firstVisit(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { left: string[] };
+    w.left = [];
+    window.addEventListener('keydown', (e) => { if (!e.defaultPrevented) w.left.push(e.key); });
+  });
+  for (const key of ['s', 'o', 'z', 'y', 'd', 'c']) await page.keyboard.press(`ControlOrMeta+${key}`);
+  const left = await page.evaluate(() => (window as unknown as { left: string[] }).left);
+  expect(left.filter((k) => k.length === 1), 'only what the app has no use for').toEqual(['c']);
+  expect(await playing(page)).toBe(true);
+  expect(problems).toEqual([]);
+});
+
 test('left in the middle, it leaves nothing behind, and plays again next time', async ({ page }) => {
   const problems = await firstVisit(page);
   await seek(page, 8);
@@ -139,6 +153,20 @@ test('a link to a scene shows that scene, not the film; one opened while it play
   await page.locator('.intro-again').click();
   await page.keyboard.press('Escape');
   expect(await seen(page)).toBe('["strings"]');
+  expect(problems).toEqual([]);
+});
+
+test('the link to the very scene that was left there is a link, too', async ({ page }) => {
+  const problems = await firstVisit(page);
+  const link = `#/strings/motion?s=${await encoded(page, await setup(page))}`;
+  await page.keyboard.press('m'); // left in the middle: the scene is kept, the film not yet seen
+  await waitState(page, 'home');
+  await page.goto('about:blank');
+  await page.goto(`/${link}`);
+  await waitState(page, 'mode');
+  await expect(page, 'it goes on with the kept scene').toHaveURL(/#\/strings\/motion$/);
+  expect(await seen(page)).toBeNull();
+  expect(await playing(page)).toBe(false);
   expect(problems).toEqual([]);
 });
 

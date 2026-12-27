@@ -297,6 +297,8 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - Fixed: the hidden shape said [Space] makes it turn, but it turns by itself and [Space] stops it. One note gave another length of a string than the other texts, without saying it is a guess. The intro said all sizes are real, also that of
   the string. The hidden shape took sine and cosine on the GPU outside ±π, where they are not specified; they are computed on the CPU now.
 - `npm test` 1661, type check clean, the specs of the hidden shape, the intro and the vibrations (27) passed. 1500 random changes and knocks on the moving string stayed inside the limits of its checks.
+- Its open points, fixed afterwards (tests first for the two that change what the program does): a link to the very scene that was left there started the film; ⌘S and ⌘O during the film opened the browser's own dialogs; "the nearest star" in the film would
+  be the Sun, so it says "stars"; Learn claimed too much about other theories; the main menu looked for the cusps of its string in every frame; the closed formula of a string, which only tests use, moved from `src/` to `tests/physics/strings/`.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

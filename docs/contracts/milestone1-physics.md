@@ -235,7 +235,7 @@ export function lensMap(theta: [number, number], thetaE: number): [number, numbe
 /** The two image positions along the source direction: θ± = (β ± √(β² + 4θ_E²))/2. */
 export function imagePositions(beta: number, thetaE: number): [number, number];
 ```
-`stringLoop.ts`: exact classical closed string (c = 1), X(t, σ) = ½[a(σ − t) + b(σ + t)] with
+`stringLoop.ts` (since milestone 6 a reference for the tests, in `tests/physics/strings/`): exact classical closed string (c = 1), X(t, σ) = ½[a(σ − t) + b(σ + t)] with
 the Burden-type loop a′(u) = (cos mu, sin mu, 0), b′(v) = (cos ψ·cos nv, sin nv, sin ψ·cos nv),
 m, n positive integers, a(0) = b(0) chosen so that a, b are the antiderivatives with zero mean.
 ```ts

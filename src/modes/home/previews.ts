@@ -17,7 +17,7 @@ import { expm2, type Mat2 } from '../../physics/previews/linear2d';
 import { rigidBodyStep, type RigidBodyState } from '../../physics/previews/rigidBody';
 import { createWave1D, setGaussian, waveStep, type Wave1D } from '../../physics/previews/wave1d';
 import { norm } from '../../physics/core/vec3';
-import { cusps, lengthOf, nextAt, periodOf, position, velocity, type Strand } from '../../physics/strings/strand';
+import { cusps, lengthOf, nextAt, periodOf, position, velocity, type Cusp, type Strand } from '../../physics/strings/strand';
 import { FatLines } from '../../render/lines';
 import { starTexture } from '../strings/ball';
 import { SPEED_FROM } from '../strings/colors';
@@ -482,7 +482,7 @@ class StringsPreview implements Preview {
   private star = starTexture(128);
   private flashes = new Dots({ size: 4.2, attenuate: true, vertexColors: true, additive: true, map: this.star });
   private apart = 90;
-  private strand = this.made();
+  private string = this.made();
   /** m of light */
   private time = 0;
 
@@ -494,9 +494,10 @@ class StringsPreview implements Preview {
     this.look(0.32);
   }
 
-  private made(): Strand {
+  private made(): { strand: Strand; tips: Cusp[] } {
     const { left, right } = MOTION_PRESETS.circles!;
-    return strandOf({ ...MOTION_PRESETS.circles!, right: { ...right, tilt: left.tilt + this.apart } });
+    const strand = strandOf({ ...MOTION_PRESETS.circles!, right: { ...right, tilt: left.tilt + this.apart } });
+    return { strand, tips: cusps(strand).flashes };
   }
 
   private look(height: number): void {
@@ -509,11 +510,11 @@ class StringsPreview implements Preview {
       const apart = Math.round(90 + 80 * pointer.x);
       if (apart !== this.apart) {
         this.apart = apart;
-        this.strand = this.made();
+        this.string = this.made();
       }
       this.look(0.32 + 0.6 * pointer.y);
     }
-    const { strand } = this;
+    const { strand, tips } = this.string;
     this.time += 2 * dt;
     const L = lengthOf(strand);
     const N = 240;
@@ -532,7 +533,7 @@ class StringsPreview implements Preview {
     this.shine.set(pos, col);
     this.veil.sync([{ string: woven(strand), now: this.time, from: -Infinity, to: Infinity }], 0.15 * L, 0, 0, this.camera.position);
     const [at, light]: [number[], number[]] = [[], []];
-    for (const x of cusps(strand).flashes) {
+    for (const x of tips) {
       const e = nextAt(strand, x, this.time - periodOf(strand) / 2);
       at.push(...e.at);
       const f = 1.2 * Math.exp(-(((e.t - this.time) / FLASH) ** 2));
