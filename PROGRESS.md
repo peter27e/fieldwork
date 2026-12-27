@@ -292,6 +292,12 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   did not show it. Each mode runs in two windows of its own with a watchdog; a page that is silent for four seconds is reported with the preset and a sample of what it was doing.
 - With `FW_WINDOWS=1` it gives the times per frame on ultra. Checked with pages that hang, throw errors, stop drawing or do not load: all noticed. Three rounds with different mouse and keys: nothing hangs.
 
+### 2026-12-27, review of milestone 6
+- Read the texts, scenes, views, the intro and the shared changes; the physics solvers only in part, they had been tested hard already.
+- Fixed: the hidden shape said [Space] makes it turn, but it turns by itself and [Space] stops it. One note gave another length of a string than the other texts, without saying it is a guess. The intro said all sizes are real, also that of
+  the string. The hidden shape took sine and cosine on the GPU outside ±π, where they are not specified; they are computed on the CPU now.
+- `npm test` 1661, type check clean, the specs of the hidden shape, the intro and the vibrations (27) passed. 1500 random changes and knocks on the moving string stayed inside the limits of its checks.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.

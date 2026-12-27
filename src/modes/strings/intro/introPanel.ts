@@ -43,7 +43,7 @@ export class IntroPanel {
     this.root = h(
       'div.film', {},
       ...this.rings.map((r) => r.root), this.scale, this.text,
-      h('div.film-foot', {}, h('span.badge.ILLUSTRATION', {}, 'ILLUSTRATION'), 'Sizes are real, the looks are made up.'),
+      h('div.film-foot', {}, h('span.badge.ILLUSTRATION', {}, 'ILLUSTRATION'), 'Sizes are real, but that of a string is a guess. The looks are made up.'),
       h('p.film-held', {}, 'Paused, ', h('kbd', {}, 'Space'), ' goes on'),
       h('button.film-skip', { onclick: skip }, 'Skip ', h('kbd', {}, 'Esc')),
     );

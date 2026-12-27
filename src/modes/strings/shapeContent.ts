@@ -4,7 +4,7 @@ import type { GuideStep, InfoContent } from '../mode';
 
 export const SHAPE_GUIDE: GuideStep[] = [
   { id: 'look', on: ['look'], title: 'Look around', text: 'Drag to turn the shape and scroll to come closer.' },
-  { id: 'turn', on: ['move', 'slider'], title: 'Turn it through the fourth direction', text: 'Drag the dial on the left; [Space] keeps it turning. The shape stays the same, only its shadow changes.' },
+  { id: 'turn', on: ['move', 'slider'], title: 'Turn it through the fourth direction', text: 'Drag the dial on the left. The clock turns it too, and [Space] stops and starts the clock. The shape stays the same, only its shadow changes.' },
   { id: 'build', on: ['build'], title: 'Build it piece by piece', text: 'Set the slider "Pieces" to 1, then drag it up to 25. The name above the shape counts holes and open ends.' },
   { id: 'point', on: ['reading'], title: 'Point at it', text: 'The two planes on the left show where this point comes from.' },
   { id: 'everywhere', on: ['view'], title: 'At every point of space', text: '[E] puts a tiny copy at every point of ordinary space. That is the idea of hidden dimensions.' },
@@ -21,7 +21,7 @@ export const SHAPE_INFO: InfoContent = {
 
 **Why does the shape matter?** Strings are small enough to vibrate in these directions too. As the body of a violin decides how it sounds, this shape would decide which particles there are, which forces, and how strong they are.
 
-**What you see** is a slice. Even that needs four dimensions, so the picture is its shadow. Where the shape seems to pass through itself, the two parts are apart in the fourth direction: look at the colours, orange is out one way and blue the other. Press [Space], and it turns through this direction.
+**What you see** is a slice. Even that needs four dimensions, so the picture is its shadow. Where the shape seems to pass through itself, the two parts are apart in the fourth direction: look at the colours, orange is out one way and blue the other. It turns through this direction as time runs; [Space] stops it and starts it again.
 
 **Which shape is the right one?** That is the trouble. Lists hold almost half a billion ways to build one, and nobody has found a rule that picks one. This one, the best known, would give 100 families of particles. We see three.`,
     equation: String.raw`**The slice** is the surface

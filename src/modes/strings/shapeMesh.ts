@@ -3,7 +3,7 @@
  * Colour: how far a point is out in the fourth direction, the one that the shadow leaves out.
  */
 import {
-  Fn, abs, attribute, cameraPosition, cameraWorldMatrix, cos, cross, dFdx, dFdy, dot, exp, float, fract, fwidth, instanceIndex, length, max, mix, normalize, positionGeometry, positionWorld, pow, reflect, select, sin, smoothstep, uniform, varying, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, cameraWorldMatrix, cross, dFdx, dFdy, dot, exp, float, fract, fwidth, instanceIndex, length, max, mix, normalize, positionGeometry, positionWorld, pow, reflect, select, smoothstep, uniform, varying, vec3, vec4,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { quinticNet } from '../../physics/strings/quintic';
@@ -26,7 +26,7 @@ export class ShapeMesh {
   private readonly geometry = new THREE.InstancedBufferGeometry();
   private readonly material = new THREE.NodeMaterial();
   private readonly indices: number;
-  private readonly u = { alpha: uniform(0), first: uniform(1), others: uniform(1), far: uniform(0), front: uniform(0), lines: uniform(1) };
+  private readonly u = { cos: uniform(1), sin: uniform(0), first: uniform(1), others: uniform(1), far: uniform(0), front: uniform(0), lines: uniform(1) };
 
   /** `places`: where copies of it stand, three numbers each; the first is the one that can have a size of its own. */
   constructor(table: THREE.Texture, net: ReturnType<typeof quinticNet>, places: Float32Array) {
@@ -49,7 +49,8 @@ export class ShapeMesh {
     const { u, material: mat } = this;
     mat.fog = mat.lights = false;
     mat.side = THREE.DoubleSide;
-    const [c, s]: [AnyNode, AnyNode] = [cos(u.alpha), sin(u.alpha)];
+    // made here, not on the GPU: there sin and cos are only specified up to ±π, and the angle goes once round
+    const [c, s]: [AnyNode, AnyNode] = [u.cos, u.sin];
     const shadow = (v: AnyNode): AnyNode => vec3(v.x, v.z, v.y.mul(c).add(v.w.mul(s)));
     const four: AnyNode = attribute('four', 'vec4');
     const size = select(instanceIndex.equal(0), u.first, u.others);
@@ -101,7 +102,8 @@ export class ShapeMesh {
   /** `alpha`: angle of the shadow (radians). `first`, `others`: sizes of the first copy and of the rest. `far`: 1 when copies farther away than `front` get darker. */
   sync(o: { alpha: number; pieces: number; first: number; others: number; far: number; front: number; lines: boolean }): void {
     const { u } = this;
-    u.alpha.value = o.alpha;
+    u.cos.value = Math.cos(o.alpha);
+    u.sin.value = Math.sin(o.alpha);
     u.first.value = o.first;
     u.others.value = o.others;
     u.far.value = o.far;

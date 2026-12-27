@@ -85,8 +85,8 @@ At $N=2$ there are $\tfrac12(D-2)(D+1)$ states, and that is a complete set for a
 **The picture.** With the amplitude $\sqrt{\alpha' N_n/n}$ for each wave the classical string has exactly the level and the spin of the state. For a single overtone that turns it is the exact motion of a relativistic string, the ends of an open one at the speed of light. Anything else is the motion in the time of light-cone coordinates, in which vibrations simply add up.`,
   },
   notes: [
-    'Every state is drawn equally large. The bar has the length √α′ of a string. How long that is, nobody knows; often it is taken to be 10⁻³⁴ m, ten billion billion times smaller than a proton.',
-    'Time is slowed down: the lowest vibration takes 5 s here. T₁ is its period; for a string as small as that it would be about 10⁻⁴² s.',
+    'Every state is drawn equally large. The bar has the length √α′ of a string. How long that is, nobody knows; guesses lie between 10⁻³⁵ and 10⁻³⁴ m, at least ten billion billion times smaller than a proton.',
+    'Time is slowed down: the lowest vibration takes 5 s here. T₁ is its period; for a string of 10⁻³⁴ m it would be about 10⁻⁴² s.',
     'The simplest string theory has 22 hidden directions. The picture shows one of them, by colour, or as the height ([U]).',
     'A state with a definite number of vibrations has no definite phase. The phases in the picture are made up.',
     'A string without any vibration is drawn as a point. In quantum theory it still trembles; that is not drawn.',
