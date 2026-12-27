@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 **Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string is done and has passed the user's look test; vibrations, hidden circle, hidden shape, the intro and the Learn chapter are done too; the final checks and the review are left. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+with the moving string is done and has passed the user's look test; vibrations, hidden circle, hidden shape, the intro and the Learn chapter are done too, and it has been reviewed; what the review found and is still open stands under "Exact next step". **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -299,6 +299,8 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - `npm test` 1661, type check clean, the specs of the hidden shape, the intro and the vibrations (27) passed. 1500 random changes and knocks on the moving string stayed inside the limits of its checks.
 - Its open points, fixed afterwards (tests first for the two that change what the program does): a link to the very scene that was left there started the film; ⌘S and ⌘O during the film opened the browser's own dialogs; "the nearest star" in the film would
   be the Sun, so it says "stars"; Learn claimed too much about other theories; the main menu looked for the cusps of its string in every frame; the closed formula of a string, which only tests use, moved from `src/` to `tests/physics/strings/`.
+- After these fixes: `npm test` 1661, GPU checks 100, the specs of the film and the addresses 13, all passed. The whole browser suite was still running when this was written.
+- Second part of the review (solvers, veil, Safari command, styles, tests): the open points are under "Exact next step".
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -381,7 +383,7 @@ Decisions taken while you were away that you should check.
 - `src/physics/`: pure TypeScript, float64, may not import anything outside `src/physics/`
   (enforced by `tests/unit/layering.test.ts`). `core/format.ts` holds the number formatters (`fmt`, `fmtSI`, …).
 - `src/render/`: shared Three.js helpers (`post.ts` bloom pipeline, `colormapTexture.ts`, `lines.ts`, `dots.ts` sized points,
-  `buffers.ts` reused vertex buffers, `gpuMemory.ts` counters for the leak tests, `labels.ts`, `floorGrid.ts`). Missing: `colormaps.ts` (OKLab colour maps, in the contract).
+  `buffers.ts` reused vertex buffers, `gpuMemory.ts` counters for the leak tests, `labels.ts`, `floorGrid.ts`, `colormaps.ts` the OKLab colour maps).
 - `src/gpu/`: heavy solvers as WebGPU compute shaders: `gpuSwarm.ts` (Boris beam), `flowTracers.ts`, `fieldSampler.ts`, the shared field
   library `fieldsTSL.ts`, the toolkit `gpgpu.ts` (storage buffers, kernels, hash), `check.ts` + `checkCases.ts` (test harness).
 - `src/app/`: `app.ts` (main loop, mode switching, shortcuts, `window.__fieldwork` debug hook),
@@ -426,6 +428,7 @@ Decisions taken while you were away that you should check.
 - `tests/e2e/`: Playwright specs (console errors, leak loop, share link, challenge solvability, screenshots; `matrices*.spec.ts` for Matrices; `layout.spec.ts` for bottom-bar/panel overlap at many widths; `pixels.ts` helper).
 - `tests/gpu/`: Playwright CPU-vs-GPU specs on `gpu-check.html` (harness `src/gpu/check.ts`, cases
   `src/gpu/checkCases.ts`, float32 error model `tests/gpu/errorModel.ts`).
+- `tests/safari/`: `run.ts` plays every preset in Safari's engine, in windows of its own (`window.swift`): `npm run test:safari`.
 - `tests/physics/`, `tests/unit/`: Vitest, one file per contract module.
 
 ## Branches
@@ -465,12 +468,13 @@ Decisions taken while you were away that you should check.
 ## Known bugs / open issues
 - E2E timing (2 workers): whole suite 10.4 min on 2026-12-21, 8.4 min on 2026-12-26; the controls checks are one test per object, 25–50 s each (the old single ~10 min test is gone).
 - All modes, Quantum included: around 60 fps (user, 2026-12-23, after milestone 3; quality level not named; 60 Hz screen, so the headroom does not show). Relativity on ultra: "fps is good" (user, 2026-12-24).
-- Times taken in Chromium are too good for Safari: its engine needed up to three times as long for the same shaders on the same Mac. Measure in WebKit too (how: `docs/progress-log.md`, 2026-12-24).
+- Times taken in Chromium are too good for Safari: its engine needed up to three times as long for the same shaders on the same Mac. Measure there too: `FW_WINDOWS=1 npm run test:safari` (with `FW_ONLY=relativity` for one mode).
 - Many masses with ten stars, the most the scene allows, does not hold 60 fps on ultra (at most 29 ms per frame, taken while another page was drawing).
 - Matrices: fps 60 on high and ultra since the WebGPU port (user; 43 on ultra before); the flow particles are on the CPU (≤ 50 000, float64). `analysis()` limits 1e-9 / 1e-12 in the diagnostics are plain thresholds without a written derivation (not test tolerances). Changing A while the flow runs does not reset the carried flow map (it stays the product of the steps taken, which is what Liouville's check uses).
 
 - Two tabs with the same scene (seen while reading `Keeper.read`, never observed): if one tab is copying its state from the GPU at the very moment the other one keeps its own, the older one is still written. The next save of the
   tab in use (10 s at most while it runs, or closing it) puts it right.
+- `src/physics/previews/pointLens.ts` is used by nothing but its own test, since the lens on the main menu is computed in a shader. In the polish milestone: compare the shader with it, or take it out.
 - Learn: the order demo's second goal needs the first solved again in the same visit; demos start fresh each time a page opens.
 
 ## Decisions and why
@@ -495,6 +499,13 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle, hidden shape and the intro and the Learn chapter are done, and the veil is checked on the GPU. Still to do:
-   every preset in Safari's engine under a watchdog, review by a Sonnet agent, the game-readiness note.
+1. Milestone 6 (Strings, the last mode of the brief): everything is built. The second part of the review (2026-12-27) found these points; none is fixed yet. Tests first, then:
+   - Veil of the vibrations: with time pointing up it ends at 0.5 T₁, with a hard edge, although its slider goes to 1.5 (`Weave.sync` in `worldsheet.ts` takes `min(reach, P/2)`, and `DEEP` has room for no more). Seen in the code, not yet on screen.
+     Idea: draw up to 1.5 periods and let the veil fade out where it ends. `tests/gpu/veil.spec.ts` has the cut built in. Measure the longest veil in Safari's engine afterwards.
+   - `npm run test:safari` does not hear `console.error`, graphics errors or errors in a worker, so its "no errors" says too little. It also passes if nothing was played (`FW_WINDOWS=0`), and leaves its server behind on SIGTERM and SIGHUP.
+   - `cusps` (`strand.ts`) misses cusps of open strings with corners where two neighbouring arcs cross: 17 of 47 found in 398 random ones. Neighbours may only be skipped where the gap between them is closed.
+   - `MotionSim.resume` throws on a damaged save (a step of 1e11, an impulse of 1.7e308) instead of returning false.
+   - `fitted` (`wave.ts`) adds up the errors of its passes: 0.023 measured where the comment says 0.016. Idea: begin every pass from the original arcs.
+   - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `knock.test.ts:377`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `knock`, `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
+   After that: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
