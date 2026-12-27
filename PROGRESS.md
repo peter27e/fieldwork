@@ -312,6 +312,15 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - `npm run test:safari` said "no errors" but heard only those that end a script. It reports now what three.js and the graphics write to the console, and a worker that does not start; it fails when a mode of the program is not played or nothing is there to
   play, and it takes its server with it when it is stopped from outside. Tried with a wrong buffer, a shader with a mistake, two broken workers, a registry it cannot read and three signals. With all that: 105 played, nothing hangs, no errors.
 
+### 2026-12-27, a freeze when one spot is hit again and again (found while the tests of `knock` got their tolerances)
+- Whoever stopped the clock and hit the same spot some 15 to 60 times could freeze the page: 28 of 177 random films of such blows never came to an end. Every blow makes X′ = ½·(l − r) there shorter by 1/ε. After a dozen it is 1e-11 of its length, and the difference
+  of two values that are nearly the same is only their rounding, another one at every point. The solver looked for a direction that settles and halved every piece 24 times.
+- Fixed at the root: l − r is put together from what the two arcs differ in (`apart`), so it has no noise from point to point. Below 1e-11 there is no direction left, and all of the blow counts. On top of that a blow may be cut into 20,000 pieces at most (about 0.3 s);
+  a blow that needs more is refused with a message (1 of 16,000 in 240 random films). None ran away any more, nor did any of 28,900 blows with up to 1e20 times the usual strength.
+- Found with the exact answer for a ring: after some blows on one spot up to 24 % of the momentum went in wrongly (the books agreed with each other, but the wrong part of the blow counted), because both waves were thinned on their own. They are thinned in step now (`inStep`): right to 1 %
+  down to |X′| = 1e-8. Also: a cusp exactly half way between two joins made needlessly short arcs.
+- `knock.test.ts`: every tolerance is derived from the rounding of the sums now (`sumError`, `bookError`), and the check that could not fail is one of the energy. New tests for all of the above, each seen to fail with the old solver. `npm test`: 1670 passed.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -367,7 +376,7 @@ Decisions taken while you were away that you should check.
    - Keys: E main axes in all three scenes; the letters differ from scene to scene, because M, P, F, H and others belong to the whole program.
 
 9. Strings (milestone 6), choices made while you were away:
-   - Between the ends of an arc a direction may be off by 1e-3 (see the log, "physics of the moving string"). After many blows (more than 900 arcs in a wave) it may be 0.03 (2°) in the worst case, so that the search for cusps stays quick. A string with more than 2000 corners takes no further blow, and the scene says so.
+   - Between the ends of an arc a direction may be off by 1e-3 (see the log, "physics of the moving string"). After many blows (more than 900 arcs in a wave) it may be 0.03 (2°) in the worst case, so that the search for cusps stays quick. A string with more than 2000 corners takes no further blow, and neither does one that was hit so often on one spot that the next blow would take more than about 0.3 s to work out; the scene says so.
    - A knock belongs to what happens, not to the setup (like the poke in Tensors): R gives back the string without knocks, a link does not hold them, Undo does not take one back. A save holds them and plays them again when it is loaded.
    - At most 100 knocks in one film, and no string gets energy for more than 200 m. Lengths 4 to 40 m, tension 0.1 to 10 N, speed up to 0.9 c. The length slider keeps the string as far in its period as it was.
    - Challenge "two cusps": a closed string without knocks, at least one curve drawn by hand. Challenge "stop": a string at 0.5 c brought below 0.05 c with at most 4 knocks.
@@ -510,6 +519,6 @@ for Linux). Don't build that yet.
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
 1. Milestone 6 (Strings, the last mode of the brief): everything is built. Of what the second part of the review (2026-12-27) found, this is still open:
-   - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `knock.test.ts:377`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `knock`, `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
+   - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
    After that: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

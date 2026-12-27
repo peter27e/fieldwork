@@ -1,8 +1,8 @@
 /** Curves of directions and strings for the tests of `src/physics/strings/`. */
-import { add, normalize, scale, type Vec3 } from '../../../src/physics/core/vec3';
+import { add, norm, normalize, scale, type Vec3 } from '../../../src/physics/core/vec3';
 import { balanced, boosted, Wave, waveThrough } from '../../../src/physics/strings/wave';
-import { closedStrand, openStrand, type Strand } from '../../../src/physics/strings/strand';
-import { randomUnitVector, uniform } from '../helpers';
+import { closedStrand, lengthOf, openStrand, type Strand } from '../../../src/physics/strings/strand';
+import { randomUnitVector, sumError, uniform } from '../helpers';
 
 export const TAU = 2 * Math.PI;
 
@@ -44,3 +44,9 @@ export const SIDES: Vec3[] = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]];
 /** A square at rest in the plane y = 0 with side s, first corner at `at`: Ẋ = 0, so l = X′ and r = −X′. */
 export const square = (s: number, at: Vec3 = [0, 0, 0]): Strand =>
   closedStrand(new Wave(SIDES.map((d) => still(d, s))), new Wave(SIDES.map((d) => still(scale(d, -1), s))), at);
+
+/**
+ * Rounding in the books of a blow that made this string. Its momentum is a sum over the arcs of a wave; what it has taken in is one over the pieces of the stretch that was hit,
+ * at most 701 where this bound is used (counted).
+ */
+export const bookError = (made: Strand, impulse: Vec3): number => sumError(made.left.count) * lengthOf(made) + sumError(1000) * norm(impulse);

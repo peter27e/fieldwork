@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cross, dot, norm, normalize, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
+import { add, addScaled, cross, dot, norm, normalize, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
 import { integrateGL } from '../../../src/physics/core/quadrature';
 import { addVelocities, gammaOf } from '../../../src/physics/relativity/lorentz';
-import { arcFor, arcsWith, arcWith, balanced, boosted, fitted, mirrored, slice, stretched, thinned, Wave, waveThrough, type Arc } from '../../../src/physics/strings/wave';
-import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
+import { apart, arcFor, arcsWith, arcWith, balanced, boosted, fitted, inStep, mirrored, slice, stretched, thinned, Turn, Wave, waveThrough, type Arc } from '../../../src/physics/strings/wave';
+import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, sumError, uniform } from '../helpers';
 import { circle, doodle, sample, seam, TAU } from './shapes';
 
 const angle = (a: Vec3, b: Vec3): number => Math.atan2(norm(cross(a, b)), dot(a, b));
@@ -141,6 +141,37 @@ describe('Wave', () => {
     expect(() => new Wave([{ from: [1.1, 0, 0], to: x, length: 1 }])).toThrow(RangeError);
     expect(() => new Wave([{ from: x, to: [NaN, 0, 0], length: 1 }])).toThrow(RangeError);
     expect(() => new Wave([{ from: x, to: [-1, 0, 0], length: 1 }])).toThrow(RangeError); // which way round?
+  });
+});
+
+describe('apart', () => {
+  it('is the difference of the values of two arcs', () => {
+    const rand = mulberry32(671);
+    for (let i = 0; i < 50; i++) {
+      const [a, b] = [0, 1].map(() => new Turn({ from: randomUnitVector(rand), to: randomUnitVector(rand), length: 2 })) as [Turn, Turn];
+      // on one side four products of factors up to 2, on the other two values
+      for (const x of [0, 0.3, 1, 2]) expectVecNear(apart(a, b, x), sub(a.value(x), b.value(x)), 16 * EPS, `at ${x}`);
+    }
+  });
+
+  it('of two arcs that are nearly the same: goes on smoothly from point to point, where the difference of the values is only their rounding', () => {
+    const rand = mulberry32(672);
+    for (const off of [1e-4, 1e-8, 1e-12]) {
+      for (let i = 0; i < 20; i++) {
+        const from = randomUnitVector(rand);
+        const side = normalize(cross(from, randomUnitVector(rand)));
+        const t = uniform(rand, 0.3, 1);
+        const to = addScaled(scale(from, Math.cos(t)), side, Math.sin(t));
+        const moved = (v: Vec3): Vec3 => normalize(addScaled(v, randomUnitVector(rand), off));
+        const [a, b] = [new Turn({ from, to, length: 1 }), new Turn({ from: moved(from), to: moved(to), length: 1 })];
+        for (let k = 0; k < 10; k++) {
+          const x = uniform(rand, 0.1, 0.9);
+          const [d, e, f] = [x - 1e-8, x, x + 1e-8].map((y) => apart(a, b, y)) as [Vec3, Vec3, Vec3];
+          // Over 1e-8 it is straight, but for (1e-8)² of its size. What is left is the rounding of 4 values: 4 products each, together 20 times `off` at most (the direction of the turn moves by up to 2·off/sin 0.3)
+          expect(norm(sub(add(d, f), scale(e, 2))), `${off} apart`).toBeLessThan(4 * 8 * EPS * 20 * off);
+        }
+      }
+    }
   });
 });
 
@@ -321,6 +352,60 @@ describe('thinned', () => {
     expect(thinned(beside(0, 0.01)).length).toBeGreaterThan(1);
     // and a last short part in which it turns on 15 times as fast
     expect(thinned([{ from: on(0), to: on(0.01), length: 1 }, { from: on(0.01), to: on(0.0115), length: 0.01 }])).toHaveLength(2);
+  });
+});
+
+describe('inStep', () => {
+  /** Two waves cut at the same places, `off` apart, the way from the one to the other the same everywhere. */
+  const pair = (off: number): [Arc[], Arc[]] => {
+    const curve = seam(1, 3, 0.7, 0.4);
+    const points = Array.from({ length: 1001 }, (_, i) => curve(i / 1000));
+    const beside = points.map((p) => normalize(addScaled(p, [0.6, 0, 0.8], off)));
+    const arcs = (p: Vec3[]): Arc[] => p.slice(1).map((to, i) => ({ from: p[i]!, to, length: 0.005 }));
+    return [arcs(points), arcs(beside)];
+  };
+  const waves = (arcs: Arc[][]): [Wave, Wave] => [new Wave(arcs[0]!), new Wave(arcs[1]!)];
+
+  it('leaves both waves cut at the same places, and their difference is right to a share of itself, however small it is', () => {
+    for (const off of [1e-3, 1e-6, 1e-9]) {
+      // for a hundredth of its length the second one is somewhere else
+      const [l, r] = pair(off);
+      const all = [l, r.map((a, i) => (i < 500 || i >= 510 ? a : { ...a, from: scale(a.from, -1), to: scale(a.to, -1) }))];
+      const few = inStep(all);
+      expect(few[0]!.length).toBe(few[1]!.length);
+      expect(few[0]!.length).toBeLessThan(1000 / 3);
+      const [a, b] = waves(all);
+      /** How far the difference is off, as a share of itself, where the second wave is next to the first. */
+      const missed = ([p, q]: [Wave, Wave]): number => {
+        let worst = 0;
+        for (let u = 0.0021; u < 5; u += 0.01) {
+          if (u > 2.5 && u < 2.55) continue;
+          const was = sub(a.value(u), b.value(u));
+          worst = Math.max(worst, norm(sub(sub(p.value(u), q.value(u)), was)) / norm(was));
+        }
+        return worst;
+      };
+      // an arc turns by 0.2 rad at most and is off by 1e-3 at most. Both waves are rounded off alike, so their difference is off by that share of itself; and it is one of two values, each of them rounded
+      expect(missed(waves(few)), `${off} apart`).toBeLessThan(1e-3 / 0.2 + (4 * EPS) / off);
+      // each on its own, they would be cut at different places from there on
+      if (off < 1e-5) expect(missed(waves(all.map((w) => thinned(w)))), `${off} apart, each on its own`).toBeGreaterThan(1);
+    }
+  });
+
+  it('a corner in one of the waves stays a join in both; integral and length are kept', () => {
+    const [l, r] = pair(0.01);
+    const turned = r.map((a, i) => (i < 500 ? a : { ...a, from: scale(a.from, -1), to: scale(a.to, -1) }));
+    const few = inStep([l, turned]);
+    const [[a, b], [p, q]] = [waves([l, turned]), waves(few)];
+    for (const [w, was] of [[p, a], [q, b]] as const) {
+      const joins = Array.from({ length: w.count }, (_, i) => w.start(i));
+      // 500 lengths are added up on both sides
+      expect(Math.min(...joins.map((x) => Math.abs(x - 2.5)))).toBeLessThan(sumError(1000) * 5);
+      expectNear(w.period, 5, sumError(1000) * 5, 'length');
+      expectVecNear(w.integral(4.9999), was.integral(4.9999), 1e-3 * 0.005 + sumError(1000) * 5, 'integral up to the last bit of the last arc');
+    }
+    expect(q.corners()).toContain(q.start(Array.from({ length: q.count }, (_, i) => q.start(i)).findIndex((x) => Math.abs(x - 2.5) < 1e-9)));
+    expect(p.corners().some((x) => Math.abs(x - 2.5) < 1e-9)).toBe(false);
   });
 });
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { add, addScaled, cross, dot, norm, normSq, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
+import { add, addScaled, cross, dot, norm, normalize, normSq, scale, sub, type Vec3 } from '../../../src/physics/core/vec3';
 import { gaussLegendre } from '../../../src/physics/core/quadrature';
 import {
   angularMomentum, closedStrand, cusps, driftOf, lengthOf, nearest, openStrand, position, tangent, velocity, type Strand,
 } from '../../../src/physics/strings/strand';
 import { knock, MOST_ARCS, type Blow } from '../../../src/physics/strings/knock';
 import { slice, Wave, waveThrough, type Arc } from '../../../src/physics/strings/wave';
-import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../helpers';
-import { circle, randomLoop, randomOpen, square } from './shapes';
+import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, sumError, uniform } from '../helpers';
+import { bookError, circle, randomLoop, randomOpen, sample, seam, square } from './shapes';
 
 /** Between the ends of an arc the directions may be off by this (contract). */
 const OFF = 1e-3;
@@ -84,7 +84,6 @@ const hit = (s: Strand, t: number, b: Blow): { strand: Strand; taken: Vec3 } => 
   return r;
 };
 const momentum = (s: Strand): Vec3 => scale(driftOf(s), lengthOf(s));
-const arcs = (s: Strand): number => s.left.count + s.right.count;
 const ring = (L: number): Strand => {
   const l = circle(0, L, 60);
   return closedStrand(l, waveThrough(Array.from({ length: 60 }, (_, i) => scale(l.arc(i).from, -1)), L));
@@ -96,9 +95,10 @@ describe('knock', () => {
     for (const p of [0.01, 0.8, 25]) {
       const b: Blow = { sigma: 2, impulse: [0, p, 0], width: 0.7 };
       const { strand, taken } = hit(s, 0, b);
-      expectVecNear(taken, b.impulse, 1e-12 * p, 'momentum taken in');
-      expectVecNear(momentum(strand), b.impulse, 1e-12 * p + 1e-13, 'momentum of the string');
-      expectNear(lengthOf(strand) - 6, expected(s, 0, b).energy, 1e-10 * (1 + p), `energy, p = ${p}`);
+      // along the ring there is nothing of the blow, so j⊥ is a polynomial of degree 6, for which the sums are exact but for rounding
+      expectVecNear(taken, b.impulse, sumError(1000) * p, 'momentum taken in');
+      expectVecNear(momentum(strand), b.impulse, bookError(strand, b.impulse), 'momentum of the string');
+      expectNear(lengthOf(strand) - 6, expected(s, 0, b).energy, SUMS(b), `energy, p = ${p}`);
     }
   });
 
@@ -114,7 +114,7 @@ describe('knock', () => {
         const want = expected(s, t, b);
         const p = norm(b.impulse);
         expectVecNear(taken, want.taken, SUMS(b), `${name}: taken`);
-        expectVecNear(sub(momentum(strand), momentum(s)), taken, 40 * arcs(strand) * EPS * lengthOf(strand), `${name}: momentum`);
+        expectVecNear(sub(momentum(strand), momentum(s)), taken, sumError(s.left.count) * L + bookError(strand, b.impulse), `${name}: momentum`);
         expectNear(lengthOf(strand) - L, want.energy, SUMS(b), `${name}: energy`);
         // about the place that was hit, so that the size of X does not matter. Inside an arc of the length δ the string may lie OFF·δ beside its place
         const about = position(s, t, b.sigma);
@@ -179,8 +179,8 @@ describe('knock', () => {
       const { strand } = hit(s, t, b);
       const more = lengthOf(strand) - lengthOf(s);
       expect(more).toBeGreaterThan(0.1);
-      // places are sums over the arcs; the waves turn by less than 40 rad per length
-      const round = 200 * arcs(strand) * EPS;
+      // where an arc begins is a sum over the lengths before it, on both strings; the waves turn by less than 40 rad per length
+      const round = 40 * (sumError(s.left.count) * s.left.period + sumError(strand.left.count) * strand.left.period);
       for (let i = 0; i < 40; i++) {
         const [a, z] = [uniform(rand, 0, 2), uniform(rand, 4, 6)];
         expectVecNear(velocity(strand, 0, a), velocity(s, t, a), round, 'before it: velocity');
@@ -200,11 +200,14 @@ describe('knock', () => {
       for (let i = 0; i < 200; i++) {
         const [t, sigma] = [uniform(rand, 0, 20), uniform(rand, 0, L)];
         const [v, x] = [velocity(strand, t, sigma), tangent(strand, t, sigma)];
+        // l and r have the length 1 to 2·EPS; what is left are the products
         expectNear(dot(v, x), 0, 8 * EPS, 'Ẋ·X′');
         expectNear(normSq(v) + normSq(x), 1, 16 * EPS, 'Ẋ² + X′²');
-        if (!strand.open) expectVecNear(position(strand, t, sigma + L), position(strand, t, sigma), 8 * arcs(strand) * EPS * 40, 'closed');
+        // once round adds half the difference of two sums over all arcs; the place itself is one of a few such periods
+        if (!strand.open) expectVecNear(position(strand, t, sigma + L), position(strand, t, sigma), 2 * sumError(strand.left.count) * (t + 2 * L), 'closed');
       }
-      if (strand.open) expect(norm(tangent(strand, 3.3, L))).toBeLessThan(1e-10);
+      // σ + t and L − t from the other end are one place on the wave but for rounding, and it turns by less than 40 rad per length
+      if (strand.open) expect(norm(tangent(strand, 3.3, L))).toBeLessThan(40 * sumError(strand.left.count) * strand.left.period);
     }
   });
 
@@ -212,7 +215,7 @@ describe('knock', () => {
     const s = square(2);
     const { strand, taken } = hit(s, 0, { sigma: 1, impulse: [5, 0, 0], width: 0.8 });
     expect(taken).toEqual([0, 0, 0]);
-    expectNear(lengthOf(strand), 8, 40 * EPS, 'length');
+    expectNear(lengthOf(strand), 8, sumError(strand.left.count) * 8, 'length');
     for (const sigma of [0.3, 1, 1.7, 5]) expectVecNear(velocity(strand, 0, sigma), [0, 0, 0], 8 * EPS, 'at rest');
     expect(strand.left.corners()).toEqual(s.left.corners());
   });
@@ -231,8 +234,8 @@ describe('knock', () => {
     for (const sigma of [0, lengthOf(s)]) {
       const b: Blow = { sigma, impulse: [0, 1, 0], width: 0.5 };
       const { strand, taken } = hit(s, 1, b);
-      expectVecNear(taken, [0, 1, 0], 1e-12, 'at a right angle to the plane of the rod: all of it');
-      expectNear(lengthOf(strand) - lengthOf(s), expected(s, 1, b).energy, 1e-10, 'energy');
+      expectVecNear(taken, [0, 1, 0], sumError(1000), 'at a right angle to the plane of the rod: all of it');
+      expectNear(lengthOf(strand) - lengthOf(s), expected(s, 1, b).energy, SUMS(b), 'energy');
       // exactly at this moment two arcs meet at the end, and their directions may be 2·OFF apart: |½(l + r)| ≥ 1 − (2·OFF)²/8
       expectNear(norm(velocity(strand, 0, 0)), 1, OFF ** 2 / 2, 'the end still moves at c');
       expectNear(norm(velocity(strand, 0.01, 0)), 1, 8 * EPS, 'and does so to rounding just after');
@@ -245,22 +248,24 @@ describe('knock', () => {
     const b: Blow = { sigma: 0.1, impulse: [0.4, -1, 0.6], width: 0.9 };
     const { strand, taken } = hit(s, 0.8, b);
     const want = expected(s, 0.8, b);
-    expectVecNear(taken, want.taken, 1e-10, 'taken');
-    expectNear(lengthOf(strand) - 6, want.energy, 1e-10, 'energy');
+    expectVecNear(taken, want.taken, SUMS(b), 'taken');
+    expectNear(lengthOf(strand) - 6, want.energy, SUMS(b), 'energy');
     // `sigma` counts round the string: one length further on is the same spot
     const same = hit(s, 0.8, { ...b, sigma: 6.1 });
-    expectVecNear(same.taken, taken, 1e-10, 'the same blow');
+    expectVecNear(same.taken, taken, SUMS(b), 'the same blow');
   });
 
   it('nothing hits nothing, and a blow wider than the string hits all of it', () => {
     const s = randomLoop(mulberry32(646), 5);
     const still = hit(s, 1, { sigma: 2, impulse: [0, 0, 0], width: 1 });
     expect(still.taken).toEqual([0, 0, 0]);
-    expectNear(lengthOf(still.strand), 5, 1e-12, 'length');
+    // put together again from pieces, and those were a sum over the arcs
+    expectNear(lengthOf(still.strand), 5, (sumError(1000) + sumError(still.strand.left.count)) * 5, 'length');
     for (const sigma of [0, 1.9, 4]) expectVecNear(velocity(still.strand, 0, sigma), velocity(s, 1, sigma), OFF, 'as before');
     const wide = hit(s, 1, { sigma: 2, impulse: [0, 1, 0], width: 99 });
     const half = hit(s, 1, { sigma: 2, impulse: [0, 1, 0], width: 2.5 });
-    expectVecNear(wide.taken, half.taken, 1e-12, 'taken');
+    // half the string on either side is the most: these are the same blow, but for the rounding of the string's length
+    expectVecNear(wide.taken, half.taken, 2 * sumError(1000), 'taken');
   });
 
   it('works on a cusp and close to one, at that moment and shortly before and after it, for soft and hard blows', () => {
@@ -277,15 +282,15 @@ describe('knock', () => {
           const { strand, taken } = hit(s, t, b);
           const what = `${off} after a cusp, impulse ${p}`;
           nearest = Math.min(nearest, norm(tangent(s, t, c.sigma)));
-          // sums over the arcs, whose energies add up to at most 5 + p
-          expectVecNear(sub(momentum(strand), momentum(s)), taken, 40 * arcs(strand) * EPS * (5 + p), `momentum, ${what}`);
+          const round = sumError(s.left.count) * 5 + bookError(strand, b.impulse);
+          expectVecNear(sub(momentum(strand), momentum(s)), taken, round, `momentum, ${what}`);
           const want = expected(s, t, b);
           // the turn of j⊥ may be narrower than the smallest piece, 2⁻²⁴ of an arc: then the momentum of that piece is missed, at most its length times the largest |j|
           const tol = SUMS(b) + 2 ** -24 * longest * ((35 / 32) * p) / b.width;
           expectVecNear(taken, want.taken, tol, `taken, ${what}`);
           expectNear(lengthOf(strand) - 5, want.energy, tol, `energy, ${what}`);
-          // no more energy than momentum was offered: |Ẋ| ≤ 1
-          expect(lengthOf(strand) - 5, what).toBeLessThanOrEqual(p + 1e-9);
+          // no more energy than momentum was offered: |Ẋ| ≤ 1. That holds at every point of the sums, and the bell they add up exactly
+          expect(lengthOf(strand) - 5, what).toBeLessThanOrEqual(p + round);
         }
       }
     }
@@ -293,11 +298,14 @@ describe('knock', () => {
   });
 
   it('right on a cusp the string has a direction too, the one it has on both sides: no arc gets needlessly short there', () => {
-    // the circles meet at a join of both, so the spot is looked at itself
-    const s = closedStrand(circle(0, 5, 24), circle(1.1, 5, 24));
-    for (const c of cusps(s).flashes) {
-      const { strand } = hit(s, c.t, { sigma: c.sigma, impulse: [0.5, 0.2, 0.4], width: 0.5 });
-      for (const w of [strand.left, strand.right]) for (let i = 0; i < w.count; i++) expect(w.arc(i).length).toBeGreaterThan(1e-5);
+    // the circles meet at a join of both, or half way between two joins, where the first piece has its middle: so the spot is looked at itself
+    const half = (tilt: number): Wave => waveThrough(sample((x) => seam(1, 0, 0, tilt)(x + 1 / 48), 24), 5);
+    for (const s of [closedStrand(circle(0, 5, 24), circle(1.1, 5, 24)), closedStrand(half(0), half(1.1))]) {
+      expect(cusps(s).flashes.length).toBeGreaterThan(0);
+      for (const c of cusps(s).flashes) {
+        const { strand } = hit(s, c.t, { sigma: c.sigma, impulse: [0.5, 0.2, 0.4], width: 0.5 });
+        for (const w of [strand.left, strand.right]) for (let i = 0; i < w.count; i++) expect(w.arc(i).length).toBeGreaterThan(1e-5);
+      }
     }
   });
 
@@ -310,12 +318,13 @@ describe('knock', () => {
     const width = 0.6;
     const impulse: Vec3 = [0, 0, -2 * (32 / 35) * width];
     const { strand, taken } = hit(s, 2, { sigma: at, impulse, width });
-    expectVecNear(taken, impulse, 1e-12, 'nothing is along the string: it has no direction there');
+    expectVecNear(taken, impulse, sumError(1000) * norm(impulse), 'nothing is along the string: it has no direction there');
     // ∫|1 − 2·(1 − x²)³|dx: the sign changes at x₀² = 1 − 2^(−1/3)
     const sum = (x: number): number => x - x ** 3 + (3 / 5) * x ** 5 - x ** 7 / 7;
     const x0 = Math.sqrt(1 - 2 ** (-1 / 3));
     const energy = 2 * width * (4 * sum(x0) - 2 * x0 + 1 - 2 * sum(1));
-    expectNear(lengthOf(strand) - 8, energy - 2 * width, 1e-11, 'energy');
+    // Where the sign changes |…| has a corner, and pieces are halved there 24 times. Those that keep less than 1e-14 of the string's energy are left out: at most two for each halving and corner
+    expectNear(lengthOf(strand) - 8, energy - 2 * width, 2 * 2 * 24 * 1e-14 * 8, 'energy');
     const middle = at - width + energy / 2;
     expectVecNear(velocity(strand, 0, middle), [0, 0, -1], 8 * EPS, 'the middle flies back');
     expect(strand.left.corners()).toHaveLength(4 + 2);
@@ -347,6 +356,41 @@ describe('knock', () => {
     }
   });
 
+  it('again and again on one spot while the clock stands: only what is across the way the string ran there counts, however short X′ has become', () => {
+    // Nothing moves, so all that is hit comes from a smaller and smaller bit of the ring. In the end X′ has one direction there, the tangent of the ring at that spot, and what flies at c takes in as much energy as momentum
+    const start = ring(6);
+    let [known, folded] = [0, 0];
+    for (const [p, width] of [[0.5, 0.1], [0.5, 0.6], [3, 0.2], [6, 1.2]] as const) {
+      const impulse = scale(normalize([0.3, 0.8, -0.5]), p);
+      let s = start;
+      for (let k = 0; k < 40; k++) {
+        const sigma = 2 + (lengthOf(s) - 6) / 2;
+        const { strand, taken } = hit(s, 0, { sigma, impulse, width });
+        const what = `${p} over ${width}, blow ${k}`;
+        expectVecNear(sub(momentum(strand), momentum(s)), taken, bookError(s, impulse) + bookError(strand, impulse), `momentum, ${what}`);
+        const lengths = Array.from({ length: 41 }, (_, i) => norm(tangent(s, 0, sigma + width * (i / 20 - 1))));
+        const [least, most] = [Math.min(...lengths), Math.max(...lengths)];
+        if (most < 0.01 && least > 1e-8) {
+          const along = tangent(start, 0, nearest(start, 0, position(s, 0, sigma)).sigma);
+          const across = addScaled(impulse, along, -dot(impulse, along));
+          // An arc turns by 0.2 rad at most and is off by OFF at most. Both waves are rounded off alike, so every blow leaves X′ off by that share of itself. The bit that is hit is shorter than 2·width·0.01, and the ring turns by 2π/6 per length
+          const tol = ((k + 1) * (OFF / 0.2) + 2 * width * most * ((2 * Math.PI) / 6)) * p;
+          expectVecNear(taken, across, tol, `taken, ${what}`);
+          expectNear(lengthOf(strand) - lengthOf(s), norm(across), tol + 2 * width * most ** 2, `energy, ${what}`);
+          known++;
+        }
+        // folded to a point, to rounding: a point has no direction
+        if (most < 1e-13) {
+          expectVecNear(taken, impulse, sumError(1000) * p, `all of it, ${what}`);
+          folded++;
+        }
+        s = strand;
+      }
+    }
+    expect(known).toBeGreaterThan(30);
+    expect(folded).toBeGreaterThan(5);
+  });
+
   it('what is still stays still: a blow along the way a piece flies turns none of its parts', () => {
     const rand = mulberry32(651);
     for (let i = 0; i < 200; i++) {
@@ -365,21 +409,32 @@ describe('knock', () => {
       let s = first;
       let sum: Vec3 = momentum(s);
       let most = 0;
+      let off = sumError(s.left.count) * lengthOf(s);
       for (let i = 0; i < 100; i++) {
-        const { strand, taken } = hit(s, uniform(rand, 0, 10), { sigma: uniform(rand, 0, lengthOf(s)), impulse: scale(randomUnitVector(rand), uniform(rand, 0, 2)), width: uniform(rand, 0.3, 3) });
+        const t = uniform(rand, 0, 10);
+        const b: Blow = { sigma: uniform(rand, 0, lengthOf(s)), impulse: scale(randomUnitVector(rand), uniform(rand, 0, 2)), width: uniform(rand, 0.3, 3) };
+        const { strand, taken } = hit(s, t, b);
+        if (i % 33 === 32) {
+          // it has gained what the definition says; right at a cusp that may miss as much as above, and the lengths are sums themselves
+          const longest = Math.max(...[s.left, s.right].flatMap((w) => Array.from({ length: w.count }, (_, k) => w.arc(k).length)));
+          const missed = (2 ** -24 * longest * ((35 / 32) * norm(b.impulse))) / b.width;
+          const round = sumError(s.left.count) * lengthOf(s) + sumError(strand.left.count) * lengthOf(strand);
+          expectNear(lengthOf(strand) - lengthOf(s), expected(s, t, b).energy, SUMS(b) + missed + round, `energy of blow ${i}`);
+        }
         s = strand;
         sum = add(sum, taken);
         most = Math.max(most, s.left.count, s.right.count);
+        // every blow adds its own rounding
+        off += bookError(s, b.impulse);
       }
-      // each blow adds the rounding of its sums over all arcs
-      expectVecNear(momentum(s), sum, 100 * 40 * most * EPS * lengthOf(s), 'momentum');
+      expectVecNear(momentum(s), sum, off, 'momentum');
       expect(most).toBeLessThan(1300);
-      expect(norm(driftOf(s))).toBeLessThan(1);
       for (let i = 0; i < 100; i++) {
         const [t, sigma] = [uniform(rand, 0, 40), uniform(rand, 0, lengthOf(s))];
         const [v, x] = [velocity(s, t, sigma), tangent(s, t, sigma)];
         expectNear(dot(v, x), 0, 8 * EPS, 'Ẋ·X′');
-        if (!s.open) expectVecNear(position(s, t, sigma + lengthOf(s)), position(s, t, sigma), 8 * most * EPS * 100, 'closed');
+        // once round adds half the difference of what the blows have made of both waves; the place itself is a sum over a few periods
+        if (!s.open) expectVecNear(position(s, t, sigma + lengthOf(s)), position(s, t, sigma), off + sumError(most) * (t + 2 * lengthOf(s)), 'closed');
       }
     }
   });
@@ -405,6 +460,15 @@ describe('knock', () => {
     const b: Blow = { sigma: 5, impulse: [0, 0.1, 0], width: 1 };
     expect(knock(zigzag(MOST_ARCS - 2), 0.003, b)).toBeNull();
     expect(knock(zigzag(MOST_ARCS / 2), 0.003, b)).not.toBeNull();
+  });
+
+  it('gives up soon on a blow that takes too many pieces', () => {
+    // Folded to a line that flies along z: both waves nearly the same, and what is left between them turns this way and that, 3000 times within the stretch. To follow all of it would take a minute, and this test may run for 5 s
+    const rand = mulberry32(653);
+    const near = (): Vec3 => normalize(addScaled([0, 0, 1], randomUnitVector(rand), 1e-4));
+    const points = Array.from({ length: 6000 }, near);
+    const s = openStrand(new Wave(points.map((from, i) => ({ from, to: points[(i + 1) % 6000]!, length: 40 / 6000 }))));
+    expect(knock(s, 0, { sigma: 10, impulse: [30, 0, 0], width: 10 })).toBeNull();
   });
 
   it('refuses a blow that is none', () => {

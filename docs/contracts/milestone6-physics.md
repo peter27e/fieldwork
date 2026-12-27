@@ -45,6 +45,11 @@ export interface Stretch { first: Vec3; mid: Vec3; last: Vec3; share: number; in
 export function arcFor(s: Stretch): Arc | null;
 /** Neighbours that one arc can stand for (to `close` at every join, default 2.5e-4) become one, with the same integral and length. Corners stay. */
 export function thinned(arcs: readonly Arc[], close?: number): Arc[];
+/** The same for waves that are cut at the same places: neighbours become one only where one arc will do in each of them. They stay cut at the same places and are rounded off alike, so their difference stays right to a share of
+ *  itself (5e-3), where it is much smaller than 2.5e-4 too. */
+export function inStep(waves: readonly (readonly Arc[])[], close?: number): Arc[][];
+/** value of a − value of b at x, for two arcs of the same length: right to rounding of itself from point to point, however close they are. */
+export function apart(a: Turn, b: Turn, x: number): Vec3;
 /** Thinned until there are at most `most` arcs, twice as coarse each time, up to 0.016. There may be more left: corners stay. */
 export function fitted(arcs: readonly Arc[], most: number): readonly Arc[];
 /** The wave seen from a frame that moves with velocity v (RangeError above γ = 3000, where rounding would show). (1, value)·du is a light-like four-vector, so du′ = γ·(1 − v·value)·du. Integral and period transform to rounding. The values in
@@ -116,13 +121,18 @@ export interface Blow {
 }
 /** The string after a blow at time t: j(σ) = impulse·(1 − x²)³/N with x = (σ − blow.sigma)/width, N so that the impulse is offered in full, also where the stretch reaches beyond an end.
  *  Its own time begins at the blow, σ = 0 stays the same spot, and position(after, 0, …) is the shape position(s, t, …) had. Before the stretch both waves are what they were, after it they are only moved on.
- *  `taken`: the momentum it has really taken in, ∫j⊥ dσ. null if a wave would keep more than `MOST_ARCS` arcs. */
+ *  `taken`: the momentum it has really taken in, ∫j⊥ dσ. null if a wave would keep more than `MOST_ARCS` arcs, or
+ *  if the blow would have to be cut into more than `MOST_PIECES` pieces (about 0.3 s): only a string that has been hit many times on one spot can come to that. */
 export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken: Vec3 } | null;
 ```
 Closure and the balance of momentum hold to rounding, and so do the places of the string at the ends of the new arcs, because every arc is made to have the right integral (`arcWith`). Between the ends of an arc
 the new directions are off by less than 1e-3, as in `boosted`, and a place by less than 5e-4 of the arc's length (a few hundredths of a millimetre on a string of 20 m). Only when a wave gets more than 900 arcs, after many blows, is it `fitted` as a whole, so that the search for cusps stays quick: then directions
 are off by up to 0.03 (2°) at the joins in the worst case, and the books are as exact as before. Arcs that leave a gap below 0.065 count as joined. A blow that takes nearly all energy out of a piece can widen such a gap; beyond 0.065 it counts
 as a corner, and a cusp that falls right into it is missed (seen after a dozen strong blows and more).
+
+Many blows on one spot while nothing moves: each makes X′ = ½·(l − r) shorter by 1/ε, by ten powers of ten after a dozen of them. What counts is still only the part across X′, so its direction has to survive: both new waves are thinned in step,
+and l − r is put together from what the arcs differ in (`apart`), not as a difference of values. On a ring, where the answer is known, a blow is so right to 1 % down to |X′| = 1e-8. Below |l − r| = 1e-11 it is only what the arcs were rounded off by;
+from there on the stretch counts as folded to a point, which has no direction, and all of the blow counts.
 
 ## Spectrum (`spectrum.ts`)
 α′·M², bosonic, D dimensions of spacetime, critical for D = 26. d = D − 2: the directions across the string's light, in which it can swing.

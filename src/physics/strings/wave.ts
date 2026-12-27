@@ -56,6 +56,19 @@ export class Turn {
   }
 }
 
+/**
+ * The value of a minus that of b at x; both arcs have the same length. Put together from what the arcs differ in: two values that are nearly the same leave only their rounding when they are subtracted,
+ * and that is another one at every x.
+ */
+export function apart(a: Turn, b: Turn, x: number): Vec3 {
+  const [u, v] = [(a.angle * x) / a.length, (b.angle * x) / a.length];
+  // cos u − cos v and sin u − sin v as products
+  const s = 2 * Math.sin(((a.angle - b.angle) * x) / (2 * a.length));
+  const [m, n] = [-s * Math.sin((u + v) / 2), s * Math.cos((u + v) / 2)];
+  const [c, t] = [Math.cos(u), Math.sin(u)];
+  return [0, 1, 2].map((k) => c * (a.p[k]! - b.p[k]!) + m * b.p[k]! + t * (a.r[k]! - b.r[k]!) + n * b.r[k]!) as Vec3;
+}
+
 export class Wave {
   readonly count: number;
   readonly period: number;
@@ -317,25 +330,32 @@ const GROUP = 12;
 const small = (from: Vec3, to: Vec3): boolean => dot(from, to) > 0.98;
 
 /** Neighbours that one arc can stand for become one, with the same integral and length. */
-export function thinned(arcs: readonly Arc[], close = CLOSE): Arc[] {
-  const out: Arc[] = [];
-  for (let i = 0; i < arcs.length; ) {
-    const first = arcs[i]!;
-    let best = first;
+export const thinned = (arcs: readonly Arc[], close = CLOSE): Arc[] => inStep([arcs], close)[0]!;
+
+/**
+ * The same for waves that are cut at the same places: neighbours become one where one arc will do in each wave, so the waves stay cut at the same places. Then they are rounded off alike,
+ * and their difference stays right where it is much smaller than what the rounding takes away.
+ */
+export function inStep(waves: readonly (readonly Arc[])[], close = CLOSE): Arc[][] {
+  const out = waves.map((): Arc[] => []);
+  const count = waves[0]!.length;
+  for (let i = 0; i < count; ) {
+    let best = waves.map((w) => w[i]!);
+    const sums = best.map((a) => ({ integral: new Turn(a).over(0, a.length), length: a.length }));
     let n = 1;
-    let integral = new Turn(first).over(0, first.length);
-    let length = first.length;
-    while (n < GROUP && i + n < arcs.length) {
-      const next = arcs[i + n]!;
-      if (!small(first.from, first.to) || !small(next.from, next.to) || !small(first.from, next.to)) break;
-      integral = add(integral, new Turn(next).over(0, next.length));
-      length += next.length;
-      const one = arcWith(integral, length, sub(next.to, first.from));
-      if (!standsFor(one, arcs.slice(i, i + n + 1), close)) break;
-      best = one;
-      n++;
+    for (; n < GROUP && i + n < count; n++) {
+      const longer = waves.map((w, k) => {
+        const [first, next, sum] = [w[i]!, w[i + n]!, sums[k]!];
+        if (!small(first.from, first.to) || !small(next.from, next.to) || !small(first.from, next.to)) return null;
+        sum.integral = add(sum.integral, new Turn(next).over(0, next.length));
+        sum.length += next.length;
+        const one = arcWith(sum.integral, sum.length, sub(next.to, first.from));
+        return standsFor(one, w.slice(i, i + n + 1), close) ? one : null;
+      });
+      if (longer.includes(null)) break;
+      best = longer as Arc[];
     }
-    out.push(best);
+    best.forEach((a, k) => out[k]!.push(a));
     i += n;
   }
   return out;

@@ -21,6 +21,12 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
+/**
+ * Rounding in a sum of n terms, relative to all their sizes together: each addition is off by up to EPS/2 of what has been added up by then, on average half of the whole.
+ * The terms themselves, a few products and roots each, are off by up to 32·EPS.
+ */
+export const sumError = (n: number): number => (n / 4 + 32) * EPS;
+
 export const uniform = (rand: () => number, a: number, b: number): number => a + (b - a) * rand();
 
 /** Uniformly distributed unit vector (Archimedes: z uniform in [−1, 1]). */

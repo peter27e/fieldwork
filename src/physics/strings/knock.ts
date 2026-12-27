@@ -5,7 +5,7 @@
 import { gaussLegendre } from '../core/quadrature';
 import { add, addScaled, dot, norm, normalize, normSq, scale, sub, type Vec3 } from '../core/vec3';
 import { closedStrand, lengthOf, openStrand, position, type Strand } from './strand';
-import { arcFor, arcsWith, fitted, slice, thinned, Turn, Wave, type Arc, type Stretch } from './wave';
+import { apart, arcFor, arcsWith, fitted, inStep, slice, Turn, Wave, type Arc, type Stretch } from './wave';
 
 export interface Blow {
   sigma: number;
@@ -28,6 +28,12 @@ const DEPTH = 24;
  * This also finds the spots next to a cusp, where the direction of the string turns round within a very short stretch.
  */
 const SUMS = 1e-7;
+/** So many pieces make a blow at most, about 0.3 s of work. A string that has been hit again and again on one spot can need more, and the next one more still. */
+export const MOST_PIECES = 20_000;
+/**
+ * Every blow makes X′ shorter by 1/ε. Shorter than this, l − r is only what the arcs were rounded off by, and has no direction any more: then all of the blow counts, as it does for a single point that moves at c.
+ */
+const FOLDED = 1e-11;
 
 /** Between two joins: both waves are one arc each. */
 interface Between {
@@ -68,6 +74,7 @@ export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken
       continue;
     }
     const hit = struck(between(l, r, a), push, 1e-14 * L);
+    if (!hit) return null;
     left.push(...hit.left);
     right.push(...hit.right);
     taken = add(taken, hit.taken);
@@ -81,13 +88,14 @@ export function knock(s: Strand, t: number, blow: Blow): { strand: Strand; taken
   return { strand: r ? closedStrand(l!, r, at) : openStrand(l!, at), taken };
 }
 
+function cut(a: Arc, x: number): [Arc, Arc] {
+  const mid = new Turn(a).value(x);
+  return [{ from: a.from, to: mid, length: x }, { from: mid, to: a.to, length: a.length - x }];
+}
+
 /** Both waves cut where either of them has a join. */
 function between(l: Arc[], r: Arc[], from: number): Between[] {
   const out: Between[] = [];
-  const cut = (a: Arc, x: number): [Arc, Arc] => {
-    const mid = new Turn(a).value(x);
-    return [{ from: a.from, to: mid, length: x }, { from: mid, to: a.to, length: a.length - x }];
-  };
   const [ls, rs] = [[...l].reverse(), [...r].reverse()];
   const tiny = 1e-13 * l.reduce((sum, a) => sum + a.length, 0);
   while (ls.length > 0 && rs.length > 0) {
@@ -110,23 +118,25 @@ function between(l: Arc[], r: Arc[], from: number): Between[] {
 
 const { nodes, weights } = gaussLegendre(6);
 
-/** The new arcs of a stretch that is hit. What keeps less energy than `nothing` is left out: it would be lost in the sums over the arcs. */
-function struck(parts: Between[], push: (sigma: number) => Vec3, nothing: number): { left: Arc[]; right: Arc[]; taken: Vec3 } {
+/** The new arcs of a stretch that is hit, or null if that takes too many pieces. What keeps less energy than `nothing` is left out: it would be lost in the sums over the arcs. */
+function struck(parts: Between[], push: (sigma: number) => Vec3, nothing: number): { left: Arc[]; right: Arc[]; taken: Vec3 } | null {
   const left: Arc[] = [];
   const right: Arc[] = [];
   let taken: Vec3 = [0, 0, 0];
+  let pieces = 0;
 
   for (const { from, left: l, right: r } of parts) {
     const whole = l.length;
     /** X′ without its factor ½. */
-    const along = (x: number): Vec3 => sub(l.value(x), r.value(x));
+    const along = (x: number): Vec3 => apart(l, r, x);
+    const longest = Math.max(...[0, 0.5, 1].map((k) => norm(along(k * whole))));
     /** j⊥ at x. In a cusp X′ is zero but its direction has a limit: that of a little further inside. */
     const across = (x: number): Vec3 => {
       const j = push(from + x);
+      if (longest < FOLDED) return j;
       let d = along(x);
-      if (normSq(d) < 1e-18) d = along(x + 1e-4 * (whole / 2 - x));
-      const n = normSq(d);
-      return n < 1e-26 ? j : addScaled(j, d, -dot(j, d) / n);
+      if (norm(d) < 1e-9 * longest) d = along(x + 1e-4 * (x < whole / 2 ? whole : -whole));
+      return addScaled(j, d, -dot(j, d) / normSq(d));
     };
     /** ε. Both are the same but for rounding; as √(1 + 2Ẋ·j⊥ + j⊥²) half of the digits would be lost where the blow brings a piece to rest. */
     const energy = (x: number, j: Vec3): number => Math.max(norm(add(l.value(x), j)), norm(add(r.value(x), j)));
@@ -148,6 +158,7 @@ function struck(parts: Between[], push: (sigma: number) => Vec3, nothing: number
       return { j, length };
     };
     const piece = (a: number, b: number, depth: number): void => {
+      if (++pieces > MOST_PIECES) return;
       const mid = (a + b) / 2;
       const [rough, one, two] = [sums(a, b), sums(a, mid), sums(mid, b)];
       const j = add(one.j, two.j);
@@ -164,8 +175,12 @@ function struck(parts: Between[], push: (sigma: number) => Vec3, nothing: number
       const settled = Math.abs(rough.length - length) <= SUMS * length && norm(sub(rough.j, j)) <= SUMS * length;
       const [al, ar] = settled || depth === 0 ? [arcFor(sl), arcFor(sr)] : [null, null];
       if ((al && ar) || depth === 0) {
-        left.push(...(al ? [al] : arcsWith(il, length, sub(sl.last, sl.first))));
-        right.push(...(ar ? [ar] : arcsWith(ir, length, sub(sr.last, sr.first))));
+        let [ls, rs] = [al ? [al] : arcsWith(il, length, sub(sl.last, sl.first)), ar ? [ar] : arcsWith(ir, length, sub(sr.last, sr.first))];
+        // where only one of the waves jumps, the other one is cut as well
+        if (ls.length > rs.length) rs = cut(rs[0]!, ls[0]!.length);
+        else if (rs.length > ls.length) ls = cut(ls[0]!, rs[0]!.length);
+        left.push(...ls);
+        right.push(...rs);
         taken = add(taken, j);
         return;
       }
@@ -173,7 +188,9 @@ function struck(parts: Between[], push: (sigma: number) => Vec3, nothing: number
       piece(mid, b, depth - 1);
     };
     piece(0, whole, DEPTH);
+    if (pieces > MOST_PIECES) return null;
   }
-  // both waves have been cut at each other's joins: without this, every blow on the same spot would double the number of arcs
-  return { left: thinned(left), right: thinned(right), taken };
+  // Both waves have been cut at each other's joins: without this, every blow on the same spot would double the number of arcs. In step, because X′ is their difference
+  const [l, r] = inStep([left, right]);
+  return { left: l!, right: r!, taken };
 }

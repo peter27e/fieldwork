@@ -5,7 +5,8 @@ import { centre, driftOf, lengthOf, measured, periodOf, position, tangent, veloc
 import { DT } from '../../src/modes/strings/sim/film';
 import { MOTION_CHALLENGE_ORDER, MOTION_PRESET_ORDER, SLIDERS, STOP_KNOCKS, STOP_SPEED } from '../../src/modes/strings/sim/motionModel';
 import { MAX_KNOCKS, MAX_LENGTH, MOTION_REGION, MotionSim } from '../../src/modes/strings/sim/motionSim';
-import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, uniform } from '../physics/helpers';
+import { EPS, expectNear, expectVecNear, mulberry32, randomUnitVector, sumError, uniform } from '../physics/helpers';
+import { bookError } from '../physics/strings/shapes';
 
 const make = (preset = 'circles', region: Region = MOTION_REGION) => {
   const passed: string[] = [];
@@ -262,6 +263,38 @@ describe('motion: a knock', () => {
     sim.reset();
     for (let i = 0; i < 40; i++) sim.knock(only(sim).id, 3 * i, [0, 20, 0], 2);
     expect(lengthOf(only(sim).strand)).toBeLessThanOrEqual(MAX_LENGTH);
+  });
+});
+
+describe('motion: hammering', () => {
+  it('who stops the clock and hits the same spot again and again gets an answer every time, the books stay right, and it can be saved', () => {
+    // each of these kept the page busy for minutes once: X′ got so short that its direction was only rounding
+    for (const [id, p, width] of [['rod', 0.477, 0.103], ['ring', 21.483, 0.104], ['openRod', 1.193, 0.454], ['circles', 5.879, 0.104]] as const) {
+      const { sim } = make(id);
+      run(sim, 500);
+      let sum = momentum(sim);
+      let off = sumError(only(sim).strand.left.count) * lengthOf(only(sim).strand);
+      let refused = '';
+      const impulse = scale(normalize([0.3, 0.8, -0.5]), p);
+      for (let k = 0; k < 60 && !refused; k++) {
+        const life = only(sim);
+        const r = sim.knock(life.id, 0.4 * lengthOf(life.strand), impulse, width);
+        if (!r.ok) {
+          refused = r.reason;
+          expect(only(sim)).toBe(life);
+          expect(sim.knocks).toHaveLength(k);
+          continue;
+        }
+        sum = add(sum, sim.knocks.at(-1)!.taken);
+        off += bookError(only(sim).strand, impulse);
+        expectVecNear(momentum(sim), sum, off, `${id}, blow ${k}: momentum`);
+      }
+      expect(['', 'This string has too many corners to be knocked again.', `That is too hard: with so much energy it could be ${MAX_LENGTH} m long.`]).toContain(refused);
+      expect(sim.knocks.length, id).toBeGreaterThan(8);
+      const b = make(id).sim;
+      expect(b.resume(json(sim.running()))).toBe(true);
+      expect(all(b)).toEqual(all(sim));
+    }
   });
 });
 
