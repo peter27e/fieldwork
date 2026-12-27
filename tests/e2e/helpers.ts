@@ -6,6 +6,7 @@ export interface FW {
   loseDevice(): void;
   state(): string;
   mode(): string | null;
+  modes(): { id: string; built: boolean }[];
   enter(id: string): void;
   home(): void;
   preset(id: string): void;

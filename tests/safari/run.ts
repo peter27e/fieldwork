@@ -35,7 +35,7 @@ function pump(): void {
   const finished: number[] = [];
   let [clock, id, under, longest] = [now(), 0, 0, 0];
   let asked = false;
-  let told = 0;
+  let heard = 0;
   let device: GPUDevice | null = null;
   const request = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = async function (...a) { return (device = await request.apply(this, a)); };
@@ -56,8 +56,8 @@ function pump(): void {
     for (const f of list) f(clock);
     const to = now();
     longest = Math.max(longest, to - from);
-    if (to - told > 250) {
-      told = to;
+    if (to - heard > 250) {
+      heard = to;
       say('ALIVE');
     }
     under++;
@@ -78,8 +78,28 @@ function pump(): void {
     return { ms: (now() - from) / n, longest };
   };
   const all: Pump = ((window as unknown as { __pump: Pump }).__pump = { say, now, wait, time, pace: 1 });
-  window.addEventListener('error', (e) => say(`PROBLEM error in the page: ${e.message}`));
-  window.addEventListener('unhandledrejection', (e) => say(`PROBLEM error in the page: ${(e.reason as Error)?.message ?? e.reason}`));
+
+  /** Each problem once: a fault in the picture comes again with every frame. */
+  const known = new Set<string>();
+  const problem = (s: string): void => {
+    if (known.has(s)) return;
+    known.add(s);
+    say(`PROBLEM ${s}`);
+  };
+  window.addEventListener('error', (e) => problem(`error in the page: ${e.message}`));
+  window.addEventListener('unhandledrejection', (e) => problem(`error in the page: ${(e.reason as Error)?.message ?? e.reason}`));
+  // three.js and the graphics report faults nowhere else; which warnings count is decided as in `watchConsole` of the browser tests
+  const { error, warn } = console;
+  const text = (parts: unknown[]): string => parts.map((x) => (x as Error | undefined)?.message ?? String(x)).join(' ').slice(0, 400);
+  console.error = (...a) => { problem(`console.error: ${text(a)}`); error.apply(console, a); };
+  console.warn = (...a) => { if (/webgpu|wgsl|shader|pipeline|GPU|THREE|TSL/i.test(text(a))) problem(`warning: ${text(a)}`); warn.apply(console, a); };
+  // an error inside a worker reaches the window by itself, but not that its script is missing
+  window.Worker = class extends Worker {
+    constructor(...a: ConstructorParameters<typeof Worker>) {
+      super(...a);
+      this.addEventListener('error', (e) => { if (!e.message) problem(`a worker did not start: ${a[0]}`); });
+    }
+  };
 }
 
 /** Plays every `of`-th preset, beginning with number `part`; the first part also shows the film. */
@@ -92,6 +112,7 @@ async function play(seed: number, part: number, of: number, quality: 'high' | 'u
   const row = (scene: string, preset: string, ...parts: { ms: number; longest: number }[]): void =>
     say(`ROW ${JSON.stringify({ scene, preset, ms: parts.reduce((sum, p) => sum + p.ms, 0) / parts.length, longest: Math.max(...parts.map((p) => p.longest)) })}`);
   if (!location.hash) {
+    say(`MODES ${f.modes().filter((m) => m.built).map((m) => m.id).join(' ')}`);
     f.quality(quality);
     await wait(20);
     row('main menu', 'six portals', await time(300));
@@ -173,6 +194,7 @@ async function play(seed: number, part: number, of: number, quality: 'high' | 'u
       if (document.querySelector('.gpu-lost')) throw new Error('the graphics were reset');
     }
   }
+  if (!number) throw new Error('there is nothing to play');
   say('END');
 }
 
@@ -195,7 +217,10 @@ const answers = async (): Promise<boolean> => fetch(BASE).then((r) => r.ok, () =
 
 /** The server that runs already, or one of our own; what is returned stops it. */
 async function serve(): Promise<() => void> {
-  if (await answers()) return () => undefined;
+  if (await answers()) {
+    console.log(`Uses the server that runs on port ${PORT}.`);
+    return () => undefined;
+  }
   const vite = spawn('node_modules/.bin/vite', ['--port', String(PORT), '--strictPort'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let said = '';
   vite.stderr.on('data', (d) => (said += d));
@@ -222,7 +247,8 @@ function build(): void {
 
 const running = new Set<ChildProcess>();
 process.on('exit', () => { for (const p of running) p.kill(); });
-process.on('SIGINT', () => process.exit(1));
+// also when it is stopped from outside or its terminal is closed: nothing of it may stay behind
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(1));
 
 /** How many windows share the presets of a mode. */
 const PARTS = 2;
@@ -239,6 +265,7 @@ function open(name: string, part: number): Promise<{ rows: Row[]; problems: stri
   lines.on('line', (s) => {
     if (s.startsWith('ROW ')) rows.push(JSON.parse(s.slice(4)) as Row);
     else if (s.startsWith('AT ')) at = s.slice(3);
+    else if (s.startsWith('MODES ')) problems.push(...s.slice(6).split(' ').filter((id) => !modes.includes(id)).map((id) => `${id} is a mode of the program, but not found in the registry: not played`));
     else problems.push(`${name}${at && ` (${at})`}: ${s.replace(/^PROBLEM /, '')}`);
   });
   return new Promise((done) => {
@@ -251,6 +278,7 @@ function open(name: string, part: number): Promise<{ rows: Row[]; problems: stri
   });
 }
 
+if (!(WINDOWS >= 1)) give('FW_WINDOWS has to be 1 or more.');
 build();
 mkdirSync(OUT, { recursive: true });
 writeFileSync(`${OUT}/pump.js`, `(${pump.toString()})();`);

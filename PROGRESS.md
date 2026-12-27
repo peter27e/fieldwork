@@ -309,6 +309,8 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   a corner, and a cusp that falls right into it is missed. That is written in the contract now. A string with so many blows has hundreds of cusps.
 - The veil of a vibrating string ended at half a period with a hard edge, although its slider goes to 1.5 T₁. With time pointing up it is drawn over its whole length now and fades out at its end; seen in space it keeps to half a period, or it would lie on itself.
   A long past hangs down further, so the string stays in the picture (it used to leave it at the top). The note at the bottom has a dark backing, because labels can lie behind it. Longest veil, ultra, Safari's engine: 3.9 ms per frame.
+- `npm run test:safari` said "no errors" but heard only those that end a script. It reports now what three.js and the graphics write to the console, and a worker that does not start; it fails when a mode of the program is not played or nothing is there to
+  play, and it takes its server with it when it is stopped from outside. Tried with a wrong buffer, a shader with a mistake, two broken workers, a registry it cannot read and three signals. With all that: 105 played, nothing hangs, no errors.
 
 ## Needs your review
 Decisions taken while you were away that you should check.
@@ -507,8 +509,7 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): everything is built. The second part of the review (2026-12-27) found these points; none is fixed yet. Tests first, then:
-   - `npm run test:safari` does not hear `console.error`, graphics errors or errors in a worker, so its "no errors" says too little. It also passes if nothing was played (`FW_WINDOWS=0`), and leaves its server behind on SIGTERM and SIGHUP.
+1. Milestone 6 (Strings, the last mode of the brief): everything is built. Of what the second part of the review (2026-12-27) found, this is still open:
    - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `knock.test.ts:377`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `knock`, `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
    After that: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.
