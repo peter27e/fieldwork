@@ -190,6 +190,15 @@ export function quinticTopology(pieces: number): { parts: number; holes: number;
 ```
 The 25 pieces hang together: the edge y = 0, x < 0 of k₂ is the edge y = 0, x > 0 of k₂ + 1, and the edge y = π/2, x > 0 of k₁ is the edge y = π/2, x < 0 of k₁ + 1. Open edges are only at |x| = 1.
 
+## Convex bodies (`src/physics/core/convex.ts`), for the diamond of the intro
+```ts
+/** The body lies where n·x ≤ w; n has the length 1. */
+export interface Plane { n: Vec3; w: number }
+/** The faces of the body that several planes leave of space: the number of the plane and its corners, against the clock seen from outside. A plane that touches the body in an edge or a corner at most has none, and one given twice counts once.
+ *  Throws a RangeError without planes, or if the body has no end on some side. */
+export function convexFaces(planes: readonly Plane[]): { plane: number; corners: Vec3[] }[];
+```
+
 ## For the tests
 - Two uniform great circles, once round, normals at the angle ψ: `stringPosition` of `src/physics/previews/stringLoop.ts` is the same string (exact formula).
 - Rotating rod, open: F′ once round a great circle in the period 2L. Length of the rod 2L/π, J = L²/(2π) = α′E² with α′ = 1/(2π·T₀). Closed, the same rod folded double (r(u) = l(−u) once round in the period L): J = L²/(4π) = α′E²/2.

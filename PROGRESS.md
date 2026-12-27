@@ -111,6 +111,17 @@ more feedback welcome.
 - Scales: block 10 cm, cubes 10 cm, ground 6 m across or 4 m in diameter, eyes 16 cm above it. Exaggerated only by named settings: deformation of the block (×150 for steel), arrows ω and L (cube root).
 - Cost: 1.7 to 2.2 ms per frame on ultra in every preset of the three scenes (WebKit on the user's Mac, quiet GPU, running).
 
+### Game readiness (milestone 6, Strings), as of 2026-12-27
+- Reuse as is: `MotionSim`, `VibrationSim`, `CircleSim`, `ShapeSim` (`src/modes/strings/sim/`) run headless in a `Region`, step, judge their challenges, save and load exactly. Any moment can be jumped to.
+- For a player among moving strings: `nearest(p)` and `nearestToRay(origin, dir)` (which spot of which string, how far), `place` and `velocityOf` (where a spot is, how fast), `totals` (energy, momentum, spin), `knock(string, spot, push, width)`.
+- **Whatever acts on a string is an event of the film** (`sim/film.ts`: a string ends, others begin, exact in between). A cut or a join is one more kind of event, and nothing below has to change for it; strings with corners and with drift are in
+  the solver and in the saves already. Missing: the cut itself, and a push that lasts (pulling, dragging, wind), which needs a forced solver (blueprint S1). A string does not feel the player or other strings by itself.
+- For the look of the world: `src/render/sky.ts` (stars and dust), `thread.ts` (a glowing thread), `gem.ts` (a cut stone, light followed by the real laws), `balls.ts` (balls that stay round however near one comes), `FatLines({ glow })`, and films
+  over 33 powers of ten in `intro/` (every level has a size and is drawn from far away and from inside).
+- Up close: threads, balls, stone and the hidden shape stay smooth. The veil is a net of 384 points along the string, so from very near its edge is a chain of straight pieces.
+- Scales: strings of 4 to 40 m with light at 2 m per second (scene A), of about 1 length unit elsewhere. A string of real size could never be met by a player; it stays a scene of its own or an openly exaggerated one.
+- Cost on ultra (Safari's engine, 1440 × 812 @2x): 2 to 3.4 ms per frame in the four scenes, the film 1.5 to 5.5 ms.
+
 Milestone 1 is done only when (from `PROMPT.md`):
 1. All physics tests pass, and their output is shown to the user.
 2. Every scene is screenshotted, the screenshots are looked at, and visual problems are fixed.
@@ -275,6 +286,11 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   "Rolled-up directions" (waves and turns on a circle; the same two costs on a wide and on a narrow one), "The hidden shape" (shadows of a cube, then of a cube with four dimensions). With questions, and pictures of the scenes.
 - Tests first, then checked with 47 mistakes made on purpose: eight got through at first; five were gaps in the tests, three conditions that were not needed (removed).
 - The preset "Clover" is called "Propeller" now: its string is a triangle with three sharp points that turns.
+
+### 2026-12-27, every preset in Safari's engine, as a command
+- `npm run test:safari` plays all 103 presets, the film of Strings and the main menu in Safari's engine: at normal speed, with wild mouse and keys, and 16 times as fast, in about 75 seconds. It is how the hang of "Fall in" would have been found; Chromium
+  did not show it. Each mode runs in two windows of its own with a watchdog; a page that is silent for four seconds is reported with the preset and a sample of what it was doing.
+- With `FW_WINDOWS=1` it gives the times per frame on ultra. Checked with pages that hang, throw errors, stop drawing or do not load: all noticed. Three rounds with different mouse and keys: nothing hangs.
 
 ## Needs your review
 Decisions taken while you were away that you should check.

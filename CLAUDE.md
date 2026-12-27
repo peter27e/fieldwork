@@ -17,6 +17,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   the floor grid moves and scales with its region
 - `npm run test:e2e`: end-to-end checks (console errors, GPU leak loop, screenshots)
 - `npm run shots`: screenshots of every scene into `shots/` (git-ignored); open and look at them
+- `npm run test:safari`: plays every preset in Safari's engine under a watchdog (Mac only, about 75 s); with `FW_WINDOWS=1` it measures times per frame on ultra. The user runs Safari, and Chromium's times are up to 3× too good
 
 ## Layout
 - `src/physics/`: pure TypeScript, float64, no imports from outside `src/physics/` (enforced by `tests/unit/layering.test.ts`)
@@ -28,7 +29,7 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
   "field/force at a point"); imports only `src/physics/` and its own folder (enforced by
   `tests/unit/layering.test.ts`). The rest of the mode folder adapts it to screen, pointer and UI (VISION.md)
 - `src/ui/`: shared interface (plain TypeScript + small signals store, no framework)
-- `tests/physics/`, `tests/unit/`: Vitest; `tests/gpu/`, `tests/e2e/`: Playwright
+- `tests/physics/`, `tests/unit/`: Vitest; `tests/gpu/`, `tests/e2e/`: Playwright; `tests/safari/`: a program of its own (Swift window, script in `run.ts`)
 - `docs/contracts/`: API contracts written before tests and solvers
 
 ## Rules
@@ -104,8 +105,10 @@ Interactive physics and math sandbox. The full brief is `PROMPT.md`; read it bef
 - Strings (milestone 6): a string is two closed curves of unit vectors made of great-circle arcs (`Wave`), so it is exact at any time. Whatever acts on it is an event of the film (`sim/film.ts`): it ends one string and begins others.
   Knocks work this way, a cut or a join later too, with nothing changed below. A knock belongs to the running state, not to the setup. Contract: `docs/contracts/milestone6-physics.md`; choices made: item 9 of "Needs your review" in PROGRESS.md.
 - The look of Strings is the one the game is meant to have (VISION.md): `src/render/sky.ts` behind the scene, thin lines with `FatLines({ glow })`, where the brighter piece counts, so joints do not show.
+- Strings has four scenes behind one mode: moving string (exact, metres), vibrations, hidden circle (radius in string lengths), hidden shape (no challenge there, so the tab "Challenges" is left out).
+- `Mode.intro`: a film that opens a mode on the first visit (`src/modes/strings/intro/`). While it plays the clock of the scene waits and it gets all keys; a link, an example from Learn or another scene ends it. Its sizes are real, its looks made up.
 - `Mode.note`: one sentence about a whole mode that stays on screen below the playback bar (Strings: not confirmed by any experiment, as the brief demands).
-- Keys: `onKey` in `src/app/app.ts` lists the global letters; a mode gets a key first (except `H` and `?`), so a tool on a global letter hides that function. Free: a c d e j k n o q s t u v w x y z.
+- Keys: `onKey` in `src/app/app.ts` lists the global letters; a mode gets a key first (except `H` and `?`), so a tool on a global letter hides that function. Free: a c d e j k n o q s t u v w x y z (Strings uses t, e, o, u, x, c, a, d in single scenes).
 - Learn: every built mode supplies a `learn` chapter in the registry (pages with a demo and questions); demos use `src/physics`, are flat 2D and say so.
 
 ## Agent workflow
