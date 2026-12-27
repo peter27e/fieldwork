@@ -52,18 +52,16 @@ function truth({ string }: Swept): Truth {
   return { place: (t, sigma) => position(s, t, sigma), slope: (side, x) => (side ? s.right : s.left).value(x), nodes: [nodesOf(s.left), nodesOf(s.right)] };
 }
 
-/** The number of the node nearest to x, and how many whole periods away it is. */
-function nearestNode(nodes: number[], P: number, x: number): { u0: number; k: number } {
-  let best = { u0: 0, k: 0 };
-  let off = Infinity;
+/** Node j of a wave: its place in the first period, and how many whole periods away it is. */
+const node = (nodes: number[], j: number): { u0: number; k: number } => {
+  const k = Math.floor(j / SHEET);
+  return { u0: nodes[j - k * SHEET]!, k };
+};
+/** The number of the node nearest to x. */
+function nearestNode(nodes: number[], P: number, x: number): number {
   const i = Math.round((x / P) * SHEET);
-  for (let j = i - 2; j <= i + 2; j++) {
-    const k = Math.floor(j / SHEET);
-    const u0 = nodes[j - k * SHEET]!;
-    const d = Math.abs(u0 + k * P - x);
-    if (d < off) [off, best] = [d, { u0, k }];
-  }
-  return best;
+  const off = (j: number): number => Math.abs(node(nodes, j).u0 + node(nodes, j).k * P - x);
+  return [-2, -1, 0, 1, 2].map((d) => i + d).reduce((best, j) => (off(j) < off(best) ? j : best));
 }
 
 /** How far back the veil of a string shows it: over its whole length, but no more than one and a half periods of the string's waves. In space the string is back after half a period, and a veil of more than that would lie on itself. */
@@ -82,11 +80,14 @@ test('every point of the veil lies on its string, and is as old as it says', () 
     const truths = shown.map(truth);
     let used = 0;
     let largest = 0;
-    sheetPoints(got.shown, got.deep).forEach(([id], j) => {
+    /** The node of the left wave that the grid of a string begins with. */
+    const first: number[] = [];
+    sheetPoints(got.shown, got.deep).forEach(([id, i, next], j) => {
       const o = 12 * j;
-      const number = (i: number): number => got.points[o + i]!;
-      const s = shown[Math.floor(id / SHEET)]!;
-      const real = truths[Math.floor(id / SHEET)]!;
+      const number = (e: number): number => got.points[o + e]!;
+      const [which, n] = [Math.floor(id / SHEET), id % SHEET];
+      const s = shown[which]!;
+      const real = truths[which]!;
       const { period: P, mean, at: start, open } = s.string;
       const whole = Math.floor(s.now / P) * P;
       const now = s.now - whole;
@@ -98,7 +99,9 @@ test('every point of the veil lies on its string, and is as old as it says', () 
         used = Math.max(used, error / room);
       };
 
-      const [a, b] = [nearestNode(real.nodes[0], P, number(4)), nearestNode(real.nodes[1], P, number(5))];
+      // each point has the node that belongs to it: one more on the right wave for the next place, one more on the left wave for each place and for each cell. Where the left one begins, the first point says
+      first[which] ??= nearestNode(real.nodes[0], P, number(4)) - n - i;
+      const [a, b] = [node(real.nodes[0], first[which]! + n + i), node(real.nodes[1], n + next)];
       const [u, v] = [a.u0 + a.k * P, b.u0 + b.k * P];
       const [eu, ev] = [a, b].map(({ u0, k }) => U * (Math.abs(u0) + 2 * Math.abs(k * P) + Math.abs(u0 + k * P))) as [number, number];
       check('place on the left wave', number(4), u, eu);
@@ -163,12 +166,15 @@ test('the grid holds the whole string over the whole time', () => {
       const age = got.points[12 * j + 3]!;
       // the row of cells begins before the oldest moment shown, by less than two and a half cells, and ends after now
       const back = longest(f.reach, P, f.up);
-      if (k === 0 && !(i === 0 ? age > back && age < back + (2.5 * P) / SHEET : age < 0)) failures.push(`${f.name}, place ${id}, ${i} cells back: age ${age}`);
+      if (k === 0 && !(i === 0 ? age > back && age < back + (2.5 * P) / SHEET : age < 0)) failures.push(`${f.name}, place ${id}, cell ${i} from the oldest: age ${age}`);
       if (id % SHEET === 0 && i === 0 && k === 0) seam[s]![0] = got.points[12 * j + 5]!;
       if (id % SHEET === SHEET - 1 && k === 1) seam[s]![1] = got.points[12 * j + 5]!;
     });
-    // the last place along the string is the first one again, a period later
-    seam.forEach(([a, b], s) => expect(Math.abs(b - a - shown[s]!.string.period), `${f.name}, string ${s}`).toBeLessThanOrEqual(8 * U * shown[s]!.string.period));
+    // the last place along the string is the first one again, a period later: from the same number of the table, so only the period and the sum are rounded
+    seam.forEach(([a, b], s) => {
+      const { period: P } = shown[s]!.string;
+      expect(Math.abs(b - a - P), `${f.name}, string ${s}`).toBeLessThanOrEqual(U * (P + Math.abs(a + P)));
+    });
   });
   expect(failures.slice(0, 8), `${failures.length} ends too early or too late`).toEqual([]);
 });

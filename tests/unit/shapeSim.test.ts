@@ -13,6 +13,8 @@ const run = (s: ShapeSim, steps: number): void => {
   for (let i = 0; i < Math.abs(steps); i++) s.step(steps > 0 ? 1 : -1);
 };
 const DEG = Math.PI / 180;
+/** Angles below 730° (the start and what has been turned since), three roundings on each side; the remainder after whole turns is exact. */
+const TURN = 6 * (EPS / 2) * 730;
 
 describe('hidden shape: what there is to see', () => {
   it('the presets are what their names say', () => {
@@ -77,12 +79,12 @@ describe('hidden shape: turning', () => {
     s.set({ alpha: 350 });
     expect(s.angle()).toBe(350);
     run(s, 50);
-    expectNear(s.angle(), 350 + 50 * STEP, 1e-12);
-    expectNear(s.angle(0.5), 350 + 50.5 * STEP, 1e-12);
+    expectNear(s.angle(), 350 + 50 * STEP, TURN);
+    expectNear(s.angle(0.5), 350 + 50.5 * STEP, TURN);
     expect(s.time()).toBe(50 * STEP);
     expect(s.time(-0.5)).toBe(49.5 * STEP);
     run(s, 100);
-    expectNear(s.angle(), 350 + 150 * STEP - 360, 1e-12);
+    expectNear(s.angle(), 350 + 150 * STEP - 360, TURN);
     run(s, -150);
     expect(s.angle()).toBe(350);
     run(s, -3600);
@@ -98,11 +100,11 @@ describe('hidden shape: turning', () => {
     // the clock itself goes on
     expect(s.stepIndex).toBe(787);
     run(s, 300);
-    expectNear(s.angle(), 12.5 + 300 * STEP, 1e-12);
+    expectNear(s.angle(), 12.5 + 300 * STEP, TURN);
     s.set({ alpha: 12.5 });
     expect(s.angle()).toBe(12.5);
     run(s, 10);
-    expectNear(s.angle(), 12.5 + 10 * STEP, 1e-12);
+    expectNear(s.angle(), 12.5 + 10 * STEP, TURN);
   });
 
   it('no other change turns it or touches the angle it began with, nor does taking one back', () => {
@@ -115,7 +117,7 @@ describe('hidden shape: turning', () => {
     expect([s.angle(), s.setup.alpha]).toEqual([seen, before.alpha]);
     run(s, 10);
     const later = s.angle();
-    expectNear(later, seen + 10 * STEP, 1e-12);
+    expectNear(later, seen + 10 * STEP, TURN);
     expect(s.deserialize(before).ok).toBe(true);
     expect([s.angle(), s.setup]).toEqual([later, SHAPE_PRESETS.whole]);
     // a setup with another angle is one where the angle was set
@@ -135,7 +137,7 @@ describe('hidden shape: turning', () => {
     expect([s.angle(), s.stepIndex, s.time()]).toEqual([80, 0, 0]);
     expect(s.revision).toBeGreaterThan(before);
     run(s, 10);
-    expectNear(s.angle(), 80 + 10 * STEP, 1e-12);
+    expectNear(s.angle(), 80 + 10 * STEP, TURN);
     // a preset begins from the start as well
     s.loadPreset('flower');
     expect([s.angle(), s.stepIndex, s.time()]).toEqual([SHAPE_PRESETS.flower!.alpha, 0, 0]);

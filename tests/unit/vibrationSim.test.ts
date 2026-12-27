@@ -3,7 +3,7 @@ import { distance, norm, type Vec3 } from '../../src/physics/core/vec3';
 import { statesAt, statesBySpin } from '../../src/physics/strings/spectrum';
 import { CRITICAL, DIMENSIONS, KINDS, MAX_LEVEL, OVERTONES, VIBRATION_CHALLENGE_ORDER, VIBRATION_PRESET_ORDER } from '../../src/modes/strings/sim/vibrationModel';
 import { PERIOD_STEPS, VIBRATION_REGION, VibrationSim } from '../../src/modes/strings/sim/vibrationSim';
-import { EPS, expectNear, mulberry32 } from '../physics/helpers';
+import { EPS, expectNear, mulberry32, sumError } from '../physics/helpers';
 
 const make = (preset?: string) => {
   const passed: string[] = [];
@@ -17,6 +17,12 @@ const spots = (sim: VibrationSim, n = 40): number[] => Array.from({ length: n + 
 const picture = (sim: VibrationSim): Vec3[] => spots(sim).flatMap((s) => [sim.place(s), sim.place(s, 0.3), sim.velocityOf(s)]);
 const all = (sim: VibrationSim) => json({ setup: sim.serialize(), run: sim.running(), picture: picture(sim) });
 const run = (sim: VibrationSim, n: number, d: 1 | -1 = 1): void => { for (let i = 0; i < n; i++) sim.step(d); };
+
+/** Rounding of the angle n·(σ ± t) + 1.1·(n − 1) of a vibration: four roundings of a number of that size. */
+const angleError = (sim: VibrationSim, n: number, sigma = 2 * Math.PI): number => 2 * EPS * n * (sigma + 2 * Math.PI * Math.abs(sim.time()) + 1.1);
+/** Rounding of the place at σ: an angle that is off moves its vibration by that times its size, and on an open string each runs both ways. A velocity is n times as large. */
+const blur = (sim: VibrationSim, sigma: number, velocity = false): number =>
+  (sim.setup.open ? 2 : 1) * sim.setup.vibrations.reduce((sum, v) => sum + Math.sqrt(((v.turn === 0 ? 2 : 1) * v.count) / v.n) * (velocity ? v.n : 1) * (angleError(sim, v.n, sigma) + 4 * EPS), 0);
 
 describe('vibrations: what a state is', () => {
   it('open: tachyon, photon, a particle without spin, a heavy one', () => {
@@ -116,13 +122,14 @@ describe('vibrations: building', () => {
     sim.setOpen(false);
     expect(sim.levels()).toEqual([N, N]);
     expect(sim.stepIndex).toBe(77);
-    spot.forEach((s, i) => expectNear(distance(sim.place(s), before[i]!), 0, 1e-13, 'the same place'));
+    // the same formula for the same vibrations, only that those to the right have an entry of their own now
+    expect(spot.map((s) => sim.place(s)), 'the same places').toEqual(before);
     sim.add('right', 1, 1, -1);
     sim.setOpen(false);
     expect(sim.levels(), 'it is closed already').toEqual([N, N - 1]);
     sim.setOpen(true);
     expect(sim.levels()).toEqual([N, 0]);
-    spot.forEach((s, i) => expectNear(distance(sim.place(s), before[i]!), 0, 1e-13, 'the same place'));
+    expect(spot.map((s) => sim.place(s)), 'the same places').toEqual(before);
   });
 
   it('with four dimensions nothing is hidden: such vibrations go, and none can be added', () => {
@@ -193,9 +200,12 @@ describe('vibrations: the motion', () => {
       const { sim } = make(id);
       run(sim, Math.floor(3000 * rand()));
       const c = sim.checks();
-      // sums over 64 spots of numbers up to 6
-      expectNear(c.levels, 0, 1e-13, `${id}: levels`);
-      expectNear(c.spin, 0, 1e-13, `${id}: spin`);
+      // Sums over 64 spots, relative to the level. Every term is a product of two sums over the m vibrations, so it is off by 2·m angles at most.
+      // Those roundings have nothing to do with each other: their mean is less than half as large as the largest can be (7 standard deviations)
+      const { vibrations } = sim.setup;
+      const tol = sumError(64) + (2 * vibrations.length * angleError(sim, Math.max(0, ...vibrations.map((v) => v.n)))) / 2;
+      expectNear(c.levels, 0, tol, `${id}: levels`);
+      expectNear(c.spin, 0, tol, `${id}: spin`);
       // the check is one: against another state it is far off
       const other = Object.assign(Object.create(sim) as VibrationSim, { levels: (): [number, number] => [9, 9], spin: () => 77 }).checks();
       expect(Math.min(other.levels, other.spin), id).toBeGreaterThan(0.1);
@@ -211,14 +221,18 @@ describe('vibrations: the motion', () => {
     for (const [end, inside] of [[0, h], [Math.PI, Math.PI - h]] as const) expectNear(distance(sim.place(end), sim.place(inside)), 0, 23 * h * h, 'free end');
     sim.setOpen(false);
     expect(sim.length()).toBe(2 * Math.PI);
-    expectNear(distance(sim.place(0), sim.place(sim.length())), 0, 1e-13, 'closed');
+    expectNear(distance(sim.place(0), sim.place(sim.length())), 0, blur(sim, 0) + blur(sim, sim.length()), 'closed');
   });
 
   it('is back in the same place after a period, runs backwards the same way, and starts again with R', () => {
     const { sim } = make('propeller');
     const start = picture(sim);
+    // two places and a velocity for each spot, as they were and as they are
+    const off = (): number[] => [false, false, true].map((velocity) => blur(sim, sim.length(), velocity));
+    const before = off();
     run(sim, PERIOD_STEPS);
-    picture(sim).forEach((p, i) => expectNear(distance(p, start[i]!), 0, 1e-13, 'after a period'));
+    const after = off();
+    picture(sim).forEach((p, i) => expectNear(distance(p, start[i]!), 0, before[i % 3]! + after[i % 3]!, i % 3 === 2 ? 'velocity after a period' : 'place after a period'));
     run(sim, PERIOD_STEPS + 50, -1);
     expect(sim.stepIndex).toBe(-50);
     const revision = sim.revision;

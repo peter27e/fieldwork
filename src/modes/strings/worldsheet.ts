@@ -50,7 +50,7 @@ export class Weave {
   private readonly rows = new Float32Array(SLOTS * 16);
   private slots: (object | null)[] = new Array<object | null>(SLOTS).fill(null);
 
-  /** The corner of a cell, inside a `Fn`: string `id` / SHEET, place `id` % SHEET along it; `i` cells back in time, `k` 0 or 1 for this place or the next. */
+  /** The corner of a cell, inside a `Fn`: string `id` / SHEET, place `id` % SHEET along it; cell `i`, counted from the oldest on; `k` 0 or 1 for this place or the next. */
   point(id: AnyNode, i: AnyNode, k: AnyNode): { at: AnyNode; age: AnyNode; share: AnyNode; shown: AnyNode; since: AnyNode; left: AnyNode; u: AnyNode; v: AnyNode; period: AnyNode; facing: AnyNode; weight: AnyNode } {
     const { u } = this;
     const s = id.div(SHEET).toVar();

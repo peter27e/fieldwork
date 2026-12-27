@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allowed, woundMass2, type Wound } from '../../src/physics/strings/circle';
 import { CIRCLE_CHALLENGE_ORDER, CIRCLE_PRESET_ORDER, MORE, RHO, TOP, WHOLE } from '../../src/modes/strings/sim/circleModel';
 import { CIRCLE_REGION, CircleSim, STEP, type Which } from '../../src/modes/strings/sim/circleSim';
-import { EPS, expectNear, expectRel, mulberry32, uniform } from '../physics/helpers';
+import { EPS, expectNear, expectRel, mulberry32, sumError, uniform } from '../physics/helpers';
 
 const make = (preset?: string) => {
   const passed: string[] = [];
@@ -57,25 +57,32 @@ describe('circle: the string and its partner', () => {
   });
 
   it('changing sides: what was the partner is the circle now, in the same place at the same moment', () => {
-    const { sim } = make();
-    sim.set({ rho: 1.7, n: 1, w: -2, more: 1 });
-    run(sim, 200);
+    const [{ sim }, { sim: twin }] = [make(), make()];
+    for (const s of [sim, twin]) {
+      s.set({ rho: 1.7, n: 1, w: -2, more: 1 });
+      run(s, 200);
+    }
     const [a, b] = SIDES.map((side) => spots.map((s) => sim.place(side, s)));
     const mass = sim.mass2();
     sim.swap();
     expect(sim.setup).toMatchObject({ n: -2, w: 1, more: 1 });
     expectRel(sim.setup.rho, 1 / 1.7, 2 * EPS, 'radius');
-    expectNear(sim.mass2(), mass, 1e-13, 'mass²');
-    spots.forEach((s, i) => {
-      for (const [side, before] of [[0, b], [1, a]] as const) {
-        const p = sim.place(side, s);
-        expectNear(p.angle, before![i]!.angle, 1e-12, 'angle');
-        expectNear(p.along, before![i]!.along, 1e-12, 'along the tube');
-      }
-    });
+    // a sum of four terms, as above
+    expectNear(sim.mass2(), mass, 16 * EPS * (1 / 1.7 ** 2 + (2 * 1.7) ** 2 + 2 * (2 + 1 + 1 + 2)), 'mass²');
+    // where it is now is taken over as it is
+    expect(spots.map((s) => sim.place(0, s))).toEqual(b);
+    expect(spots.map((s) => sim.place(1, s))).toEqual(a);
+    // and from there it moves as one that did not change sides. All angles are below 25 (two rounds, twice) and a few roundings of numbers of that size; the vibrations are not larger than 6 together
     run(sim, 50);
-    const later = all(sim).picture.length;
-    expect(later).toBe(4 * spots.length);
+    run(twin, 50);
+    for (const s of spots) {
+      for (const side of SIDES) {
+        const [p, q] = [sim.place(side, s), twin.place(side === 0 ? 1 : 0, s)];
+        expectNear(p.angle, q.angle, 4 * EPS * 25, 'angle');
+        expectNear(p.along, q.along, 4 * EPS * 25 * 6, 'along the tube');
+      }
+    }
+    expect(sim.place(0, 1).angle).not.toBe(b![0]!.angle);
   });
 });
 
@@ -206,11 +213,13 @@ describe('circle: the motion', () => {
       run(sim, 5);
       for (const side of SIDES) {
         const s = sim.state(side);
-        expectNear(Math.abs(sim.place(side, 2 * Math.PI).angle - sim.place(side, 0).angle), 2 * Math.PI * Math.abs(s.w), 1e-13, 'times round');
+        const far = Math.abs(sim.place(side, 0).angle) + 2 * Math.PI * Math.abs(s.w);
+        expectNear(Math.abs(sim.place(side, 2 * Math.PI).angle - sim.place(side, 0).angle), 2 * Math.PI * Math.abs(s.w), 4 * EPS * far, 'times round');
         const E = sim.energy();
         const speed = E === 0 ? 0 : s.n / sim.radius(side) / E;
         expectNear(sim.speed(side), speed, 4 * EPS, 'speed');
-        expectNear(measured(sim, side, 1).v[1], speed, 1e-9, 'speed on the tube');
+        // the difference of two angles, each rounded, over a fiftieth of a step
+        expectNear(measured(sim, side, 1).v[1], speed, (sim.radius(side) * 4 * EPS * (far + 1)) / (2 * h * STEP) + 4 * EPS, 'speed on the tube');
         expect(Math.abs(sim.speed(side))).toBeLessThanOrEqual(1);
       }
     }
@@ -245,8 +254,7 @@ describe('circle: the motion', () => {
     for (const rho of [0.51, 3, 0.5]) {
       sim.set({ rho });
       SIDES.forEach((side) => {
-        expectNear(sim.place(side, 0).angle, before[side]!.angle, 1e-10, 'angle');
-        expectNear(sim.place(side, 0).along, before[side]!.along, 1e-10, 'along');
+        expect(sim.place(side, 0)).toEqual(before[side]);
       });
     }
     expect(sim.stepIndex).toBe(5000);
@@ -278,10 +286,16 @@ describe('circle: the motion', () => {
       const { sim } = make(id);
       run(sim, Math.floor(3000 * rand()));
       const c = sim.checks();
-      // sums over 64 spots, relative to the energy²; masses relative to the sum of their terms
-      expectNear(c.ladders, 0, 1e-13, `${id}: ladders`);
-      expectNear(c.slide, 0, 1e-13, `${id}: slide`);
-      expectNear(c.energy, 0, 1e-13, `${id}: energy`);
+      // masses relative to the sum of their terms, as above
+      expectNear(c.ladders, 0, 16 * EPS, `${id}: ladders`);
+      // Sums over 64 spots, relative to the energy². With m vibrations in a wave, the squares of the slopes are off by up to 4·m angles. An angle is overtone·(σ ± τ) + 1.1·(overtone − 1), and four roundings of a number of that size.
+      // Those have nothing to do with each other: their mean is less than half as large as the largest can be (7 standard deviations)
+      const [E, extra] = [sim.energy(), Math.abs(sim.setup.n * sim.setup.w)];
+      const m = extra > 1 && sim.setup.more > 0 ? 2 : 1;
+      const angle = Math.max(1, extra) * (2 * Math.PI + (E > 0 ? sim.time() / E : 0) + 1.1);
+      const tol = sumError(64) + (4 * m * 2 * EPS * angle) / 2;
+      expectNear(c.slide, 0, tol, `${id}: slide`);
+      expectNear(c.energy, 0, tol, `${id}: energy`);
     }
     const { sim } = make('spiral');
     run(sim, 50);

@@ -321,6 +321,11 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
   down to |X′| = 1e-8. Also: a cusp exactly half way between two joins made needlessly short arcs.
 - `knock.test.ts`: every tolerance is derived from the rounding of the sums now (`sumError`, `bookError`), and the check that could not fail is one of the energy. New tests for all of the above, each seen to fail with the old solver. `npm test`: 1670 passed.
 
+### 2026-12-27, the checks that could not fail (last points of the review)
+- Every tolerance in the tests of the four Strings scenes is derived from the rounding of its sums and angles now; none is wider than before, many are 10 to 1000 times tighter. Where both sides do the same arithmetic the tests ask for equality.
+- Changing sides on the hidden circle is compared with a twin that did not change sides, also after it has moved on. The veil on the GPU: every point has to have the node of the grid that belongs to it, not just any (a grid in which every second cell repeats its neighbour
+  passed before). Time up: the test really drags at the string, where it is drawn and where it is in space, and there is no knock. Each was seen to fail with a fault put into the program.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -518,7 +523,5 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): everything is built. Of what the second part of the review (2026-12-27) found, this is still open:
-   - Tests that cannot fail or say too little: `circleSim.test.ts:77`, `strings.spec.ts:266` (no knock with time up), `veil.spec.ts:95`. Tolerances without a derivation in `motionSim`, `vibrationSim`, `circleSim`, `shapeSim` and `veil`.
-   After that: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
+1. Milestone 6 (Strings, the last mode of the brief): everything is built. All points of the review (2026-12-27) are done. Next: whole browser suite, GPU checks, `npm run test:safari` and `npm run build` on the final code, then show it to the user and ask before pushing (GitHub stands at `f05d372`).
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

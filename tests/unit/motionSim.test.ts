@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toWorld, type Region } from '../../src/physics/core/region';
-import { add, addScaled, cross, distance, dot, norm, normalize, scale, sub, type Vec3 } from '../../src/physics/core/vec3';
-import { centre, driftOf, lengthOf, measured, periodOf, position, tangent, velocity } from '../../src/physics/strings/strand';
+import { add, addScaled, cross, distance, dot, norm, normalize, normSq, scale, sub, type Vec3 } from '../../src/physics/core/vec3';
+import { centre, driftOf, lengthOf, measured, periodOf, position, tangent, velocity, type Strand } from '../../src/physics/strings/strand';
 import { DT } from '../../src/modes/strings/sim/film';
 import { MOTION_CHALLENGE_ORDER, MOTION_PRESET_ORDER, SLIDERS, STOP_KNOCKS, STOP_SPEED } from '../../src/modes/strings/sim/motionModel';
 import { MAX_KNOCKS, MAX_LENGTH, MOTION_REGION, MotionSim } from '../../src/modes/strings/sim/motionSim';
@@ -22,6 +22,8 @@ const picture = (sim: MotionSim): number[][] =>
 const all = (sim: MotionSim) => json({ setup: sim.serialize(), run: sim.running(), picture: picture(sim) });
 const only = (sim: MotionSim) => { const s = sim.strings(); expect(s).toHaveLength(1); return s[0]!; };
 const momentum = (sim: MotionSim): Vec3 => sim.strings().reduce<Vec3>((p, l) => addScaled(p, driftOf(l.strand), lengthOf(l.strand)), [0, 0, 0]);
+/** Rounding in length, momentum and place of a string that nothing has hit, as a share of them: sums over its arcs, and a frame blows up the rounding of every length by 4·γ² (see `FASTEST` in `wave.ts`). */
+const rounded = (s: Strand): number => sumError(s.left.count) + (4 * EPS) / (1 - normSq(driftOf(s)));
 /** A closed line round the direction m, r radians away from it. */
 const round = (m: Vec3, r: number, n = 60): Vec3[] => {
   const a = normalize([m[1] - m[2], m[2] - m[0], m[0] - m[1]]);
@@ -67,7 +69,9 @@ describe('motion: setups', () => {
     const shape = [0, 0.2, 0.7].map((x) => scale(sim.place(before, x * 20), 1 / 20));
     sim.setLength(30);
     expect(sim.stepIndex).toBe(960);
-    [0, 0.2, 0.7].forEach((x, i) => expectVecNear(scale(sim.place(only(sim), x * 30), 1 / 30), shape[i]!, 1e-12, 'shape'));
+    // two strings, each with the place where it begins and a stretch of both waves, no longer than 1.2 times itself
+    const { strand } = only(sim);
+    [0, 0.2, 0.7].forEach((x, i) => expectVecNear(scale(sim.place(only(sim), x * 30), 1 / 30), shape[i]!, 2 * (1 + 1.2) * rounded(strand), 'shape'));
   });
 
   it('open or closed, another velocity: a new film', () => {
@@ -78,9 +82,9 @@ describe('motion: setups', () => {
     run(sim, 100);
     sim.setSpeed(0.6);
     expect(sim.stepIndex).toBe(0);
-    expectNear(norm(driftOf(only(sim).strand)), 0.6, 1e-12, 'speed');
+    expectNear(norm(driftOf(only(sim).strand)), 0.6, rounded(only(sim).strand), 'speed');
     sim.setSpeed(7);
-    expectNear(norm(driftOf(only(sim).strand)), SLIDERS.speed[1], 1e-12, 'limit');
+    expectNear(norm(driftOf(only(sim).strand)), SLIDERS.speed[1], rounded(only(sim).strand), 'limit');
   });
 
   it('a curve drawn by hand replaces the sliders, and a slider replaces it', () => {
@@ -201,16 +205,19 @@ describe('motion: a knock', () => {
       const { sim } = make(id);
       run(sim, 300);
       let sum = momentum(sim);
+      let off = rounded(only(sim).strand) * lengthOf(only(sim).strand);
       for (let k = 0; k < 5; k++) {
         const life = only(sim);
         const L = lengthOf(life.strand);
         const outline = Array.from({ length: 300 }, (_, i) => sim.place(life, (i * L) / 300));
         const middle = centre(life.strand, sim.film.own(life, sim.stepIndex));
-        expect(sim.knock(life.id, uniform(rand, 0, L), scale(randomUnitVector(rand), 2), 1.2).ok, id).toBe(true);
+        const impulse = scale(randomUnitVector(rand), 2);
+        expect(sim.knock(life.id, uniform(rand, 0, L), impulse, 1.2).ok, id).toBe(true);
         const after = only(sim);
         expect(after.id).toBe(k + 1);
         sum = add(sum, sim.knocks.at(-1)!.taken);
-        expectVecNear(momentum(sim), sum, 1e-11, `${id}: momentum`);
+        off += bookError(after.strand, impulse);
+        expectVecNear(momentum(sim), sum, off, `${id}: momentum`);
         // the outline is the same; the places on it are counted differently
         const L2 = lengthOf(after.strand);
         // at the ends of the new arcs it is so to rounding; between them the two directions are off by up to 1e-3, so the place by up to 1e-3 · length/2 of the longest arc that turns
@@ -305,7 +312,8 @@ describe('motion: checks', () => {
       for (let i = 0; i < 4; i++) {
         run(sim, 137);
         const c = sim.checks();
-        // sums over up to 1000 arcs, relative to the energy (angular momentum: times the length); flying strings are up to 100 away from the point it is measured about
+        // Products of unit vectors; and sums along the string, relative to the energy (angular momentum: times the size). It adds up 8 points in each of at most 480 pieces, and 3840 additions are off by (3840/4 + 32)·EPS.
+        // The angular momentum is a sum of products that are up to 10 times as large as it: a flying string is up to 100 away from the point it is measured about
         expect(c.rules, id).toBeLessThan(16 * EPS);
         expect(c.momentum, id).toBeLessThan(1000 * EPS);
         expect(c.angular, id).toBeLessThan(1000 * EPS * 10);
@@ -322,8 +330,9 @@ describe('motion: checks', () => {
     const g = 1 / Math.sqrt(1 - speed * speed);
     const { energy, momentum: p } = sim.totals();
     // 2 N of tension: 2 J per metre at rest; p = γ·m·v with m·c² = T₀·L
-    expectNear(energy, 2 * length * g, 1e-9, 'energy');
-    expectVecNear(p, scale(drift, (2 * length * g) / 299_792_458), 1e-17, 'momentum');
+    const share = rounded(only(sim).strand);
+    expectNear(energy, 2 * length * g, share * 2 * length * g, 'energy');
+    expectVecNear(p, scale(drift, (2 * length * g) / 299_792_458), (share * 2 * length * g) / 299_792_458, 'momentum');
   });
 });
 
@@ -333,8 +342,8 @@ describe('motion: angular momentum, and several strings at once', () => {
       const { sim } = make(id);
       sim.setTension(3);
       const most = (3 * sim.setup.length ** 2) / (share * Math.PI) / 299_792_458;
-      // arcs between 240 points on a circle hold it to rounding
-      expectNear(norm(sim.totals().angular), most, 1000 * EPS * most, id);
+      // the arcs lie on the circle exactly; both waves are sums over them
+      expectNear(norm(sim.totals().angular), most, 2 * rounded(only(sim).strand) * most, id);
     }
   });
 
@@ -355,19 +364,22 @@ describe('motion: angular momentum, and several strings at once', () => {
     const { energy, momentum: p, angular, speed } = sim.totals();
     const T = sim.setup.tension;
     const far = norm(s.centre) + s.energy;
-    expectNear(energy, T * s.energy, 1e-12 * T * s.energy, `${name}: energy`);
+    // the same sums of one or two lengths; the others go along the whole string, see the checks
+    expect(energy, `${name}: energy`).toBe(T * s.energy);
     expectVecNear(scale(p, 299_792_458 / T), s.momentum, 1000 * EPS * s.energy, `${name}: momentum`);
     expectVecNear(scale(angular, 299_792_458 / T), s.angular, 1000 * EPS * s.energy * far, `${name}: angular momentum`);
     expectNear(speed, norm(s.momentum) / s.energy, 1000 * EPS, `${name}: speed`);
-    expectVecNear(sim.centre(), s.centre, 1000 * EPS * far, `${name}: centre`);
+    expect(sim.centre(), `${name}: centre`).toEqual(s.centre);
   };
 
   it('counts about the centre of energy, wherever that is', () => {
     const { sim } = make('flying');
     run(sim, 2000);
     // without a knock the centre flies straight on from the origin
-    expectVecNear(sim.centre(), scale(sim.setup.heading, sim.setup.speed * sim.time()), 1e-11, 'centre');
-    expectVecNear(sim.centre(0.5), scale(sim.setup.heading, sim.setup.speed * sim.time(0.5)), 1e-11, 'half a step on');
+    const { strand } = only(sim);
+    const off = rounded(strand) * (sim.time() + 2 * lengthOf(strand)); // that of its velocity all the way, and that of the start, which is a mean over both waves
+    expectVecNear(sim.centre(), scale(sim.setup.heading, sim.setup.speed * sim.time()), off, 'centre');
+    expectVecNear(sim.centre(0.5), scale(sim.setup.heading, sim.setup.speed * sim.time(0.5)), off, 'half a step on');
     sim.knock(0, 3, [0, 4, 2], 1);
     run(sim, 900);
     expect(norm(cross(sim.centre(), summed(sim).momentum))).toBeGreaterThan(1); // or this would not see the difference
@@ -404,19 +416,25 @@ describe('motion: questions of a host', () => {
     const at = sim.place(life, 7.3);
     const spot = sim.nearest(toWorld(region, at))!;
     expect(spot.string).toBe(life.id);
-    // the distance is smooth and its square is least there: found to the root of rounding
-    expectNear(spot.sigma, 7.3, 1e-6, 'σ');
-    expectVecNear(spot.at, toWorld(region, at), 1e-6, 'place');
-    expectVecNear(spot.velocity, velocity(life.strand, sim.film.own(life, sim.stepIndex), spot.sigma), 1e-9, 'velocity in units of c');
-    // a metre beside it is half a unit of the world
+    // the search begins with at most a 256th of the string and cuts it 26 times in the golden ratio; the distance goes down to zero like |σ − 7.3|, so it finds the last of these pieces
+    const search = (lengthOf(life.strand) / 256) * ((Math.sqrt(5) - 1) / 2) ** 26;
+    expectNear(spot.sigma, 7.3, search, 'σ');
+    // |X′| ≤ 1, and a metre is half a unit of the world
+    expectVecNear(spot.at, toWorld(region, at), 0.5 * search, 'place');
+    expect(spot.velocity, 'in units of c').toEqual(velocity(life.strand, sim.film.own(life, sim.stepIndex), spot.sigma));
     const n = normalize([1, 1, 1]);
     const t = normalize(tangent(life.strand, sim.film.own(life, sim.stepIndex), 7.3));
     const aside = normalize(sub(n, scale(t, dot(n, t))));
-    expectNear(sim.nearest(toWorld(region, addScaled(at, aside, 0.02)))!.distance, 0.01, 1e-3, 'distance');
+    // 2 cm beside it, at a right angle: √(0.02² + search²) at most, and two places that are sums over the arcs
+    const round = 2 * 2 * sumError(life.strand.left.count) * lengthOf(life.strand);
+    expectNear(sim.nearest(toWorld(region, addScaled(at, aside, 0.02)))!.distance, 0.01, 0.5 * (search ** 2 / 0.04 + round), 'distance');
+    // 9 m beside it, looking at it
     const eye = toWorld(region, addScaled(at, aside, 9));
     const ray = sim.nearestToRay(eye, scale(aside, -1))!;
-    expect(ray.distance).toBeLessThan(1e-3);
-    expect(ray.along).toBeLessThanOrEqual(4.5 + 1e-3);
+    expect(ray.string).toBe(life.id);
+    expectNear(ray.sigma, 7.3, search, 'σ on the ray');
+    expectNear(ray.distance, 0, 0.5 * search, 'distance from the ray');
+    expectNear(ray.along, 4.5, 0.5 * search, 'along the ray');
     expect(sim.nearest([NaN, 0, 0])).toBeNull();
     expect(sim.nearestToRay([0, 0, 0], [0, 0, 0])).toBeNull();
   });
@@ -431,7 +449,7 @@ describe('motion: questions of a host', () => {
     b.draw('left', round([1, 0, 0], 0.8));
     expect(all(a)).toEqual(before);
     const spot = b.nearest([30, -4, 7])!;
-    expectVecNear(spot.at, toWorld(region, b.place(only(b), spot.sigma)), 1e-12, 'its own region');
+    expect(spot.at, 'its own region').toEqual(toWorld(region, b.place(only(b), spot.sigma)));
     expect(distance(spot.at, [30, -4, 7])).toBeLessThan(10);
   });
 });

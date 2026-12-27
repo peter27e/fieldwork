@@ -82,7 +82,7 @@ export function sheetFrames(): SheetFrame[] {
   ];
 }
 
-/** Corners of cells: instance (a place along a string), cells back in time, and 0 or 1 for this place or the next. */
+/** Corners of cells: instance (a place along a string), the cell, counted from the oldest on, and 0 or 1 for this place or the next. */
 export function sheetPoints(shown: number, deep: number): [number, number, 0 | 1][] {
   const random = rng(5 * shown + deep);
   const out: [number, number, 0 | 1][] = Array.from({ length: 1500 }, () => [Math.floor(random() * shown * SHEET), Math.floor(random() * (deep + 1)), random() < 0.5 ? 0 : 1]);

@@ -269,16 +269,31 @@ test('time up: the string cannot be knocked there, and the axis shows the time',
   await page.keyboard.press('u');
   await expect(page.locator('.scene-label', { hasText: '−10 ns' })).toBeVisible();
   await page.waitForFunction(() => (window as unknown as Win).__fieldwork.settled());
-  const { width, height } = page.viewportSize()!;
-  // nowhere in the middle of the picture does the cursor offer to grab
-  for (let y = 0.15; y < 0.85; y += 0.1) {
-    await page.mouse.move(width * 0.57, height * y);
+  /** Where the present is drawn: in one plane, half the length of the veil (0.4 of the string's) up. */
+  const drawn = async (): Promise<Px> => {
+    const [sim, cam] = [await motionSim(page), await camera(page)];
+    const life = sim.strings()[0]!;
+    const all = Array.from({ length: 40 }, (_, i) => sim.place(life, (i * lengthOf(life.strand)) / 40)).map(([x, , z]) => cam.px([x, (0.4 * sim.setup.length) / 2, z]));
+    const free = await page.evaluate((ps) => ps.map((p) => document.elementFromPoint(p.x, p.y)?.id === 'gl'), all);
+    expect(free.filter(Boolean).length).toBeGreaterThan(5);
+    return all[free.indexOf(true)]!;
+  };
+  // Neither where it is drawn nor where it is in space, which the picture does not show now. A drag turns the picture, so the second place is looked up after the first
+  for (const place of [drawn, async (): Promise<Px> => (await spot(page)).px]) {
+    const px = await place();
+    await page.mouse.move(px.x, px.y);
     await frames(page);
     expect(await cursor(page)).toBe('');
+    const before = await camera(page);
+    await drag(page, px, { x: px.x - 70, y: px.y - 80 });
+    expect((await camera(page)).position, 'the drag turned the picture').not.toEqual(before.position);
   }
+  expect((await run<MotionRun>(page)).knocks).toEqual([]);
   await page.keyboard.press('u');
   await expect(page.locator('.scene-label', { hasText: '−10 ns' })).toHaveCount(0);
   await settled(page);
+  // back in space it can be
+  await blow(page);
   expect(problems).toEqual([]);
 });
 
