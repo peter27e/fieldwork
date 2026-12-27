@@ -33,7 +33,7 @@ const closed = (...vibrations: Vibration[]): VibrationExperiment => ({ open: fal
 const open = (...vibrations: Vibration[]): VibrationExperiment => ({ open: true, dimensions: CRITICAL, vibrations });
 
 export const VIBRATION_PRESETS: Record<string, VibrationExperiment> = {
-  clover: closed(left(2, 1), right(1, 1, 2)),
+  propeller: closed(left(2, 1), right(1, 1, 2)),
   photon: open(left(1, 1)),
   dilaton: closed(left(1, 1), right(1, -1)),
   hidden: closed(left(1, 1), right(1, 0)),
@@ -43,7 +43,7 @@ export const VIBRATION_PRESETS: Record<string, VibrationExperiment> = {
   tachyon: closed(),
   tooFew: { ...open(left(1, 1)), dimensions: 10 },
 };
-export const VIBRATION_PRESET_ORDER = ['clover', 'photon', 'dilaton', 'hidden', 'heavy', 'star', 'chord', 'tachyon', 'tooFew'];
+export const VIBRATION_PRESET_ORDER = ['propeller', 'photon', 'dilaton', 'hidden', 'heavy', 'star', 'chord', 'tachyon', 'tooFew'];
 
 export const VIBRATION_CHALLENGES: Record<string, VibrationExperiment> = {
   graviton: { open: true, dimensions: 10, vibrations: [] },

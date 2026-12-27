@@ -51,7 +51,7 @@ test('formulas, badge, legend, checks, ladder, name, note and explanation are th
 test('every preset runs through a period in both pictures without a check past its limit, under its name', async ({ page }) => {
   const problems = await enter(page, 'vibrations');
   const names: Record<string, string> = {
-    clover: 'Heavy particlemass² 4/α′ · spin 3', photon: 'Photonno mass · spin 1', dilaton: 'Dilaton or axionno mass · spin 0', hidden: 'Photon of a hidden directionno mass · spin 1', heavy: 'Heavy particlemass² 4/α′ · spin 4',
+    propeller: 'Heavy particlemass² 4/α′ · spin 3', photon: 'Photonno mass · spin 1', dilaton: 'Dilaton or axionno mass · spin 0', hidden: 'Photon of a hidden directionno mass · spin 1', heavy: 'Heavy particlemass² 4/α′ · spin 4',
     star: 'Heavy particlemass² 12/α′ · spin 5', chord: 'Heavy particlemass² 5/α′ · spin 1', tachyon: 'Tachyonits mass² is negative · spin 0', tooFew: 'Does not fitits 8 directions only fit something without mass',
   };
   for (const id of VIBRATION_PRESET_ORDER) {

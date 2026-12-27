@@ -71,7 +71,7 @@ test('screenshots of Strings: vibrations', async ({ page }) => {
     await call(page, 'challenge', id);
     await shot(`challenge-${id}`);
   }
-  await call(page, 'preset', 'clover');
+  await call(page, 'preset', 'propeller');
   await fw(page, (f) => f.ui.info(true));
   await shot('info');
   await fw(page, (f) => f.ui.info(false));

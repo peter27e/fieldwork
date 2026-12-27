@@ -390,7 +390,7 @@ describe('nearest spot', () => {
     }
     // from the middle of a ring every spot is as near as any other
     expectNear(nearest(ring, 1.5, [0, 0, 0]).distance, 6 / TAU, 1e-12, 'middle');
-  });
+  }, 30_000); // takes 2 s; on a busy computer that can become more than the usual limit of 5 s
 
   it('to a ray, but not behind its start', () => {
     const rand = mulberry32(637);

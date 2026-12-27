@@ -16,7 +16,7 @@ const PRESETS = {
   'tensors/body': ['wingnut', 'book', 'stable', 'top', 'gyroscope', 'pendulum', 'dumbbell'],
   'tensors/surface': ['hill', 'sphere', 'saddle', 'ring', 'dent', 'planet'],
   'strings/motion': ['circles', 'ring', 'rod', 'openRod', 'square', 'smooth', 'whip', 'flying'],
-  'strings/vibrations': ['clover', 'photon', 'dilaton', 'hidden', 'heavy', 'star', 'chord', 'tachyon', 'tooFew'],
+  'strings/vibrations': ['propeller', 'photon', 'dilaton', 'hidden', 'heavy', 'star', 'chord', 'tachyon', 'tooFew'],
   'strings/circle': ['spiral', 'wound', 'runner', 'crown', 'wide', 'narrow', 'special', 'unaware'],
   'strings/shape': ['whole', 'one', 'flower', 'everywhere'],
 };

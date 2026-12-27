@@ -14,7 +14,7 @@ import { PERIOD_STEPS, VIBRATION_REGION, VibrationSim } from './sim/vibrationSim
 import { PARTICLES, VIBRATION_CHALLENGE_TEXT, VIBRATION_GUIDE, VIBRATION_INFO, VIBRATION_PRESET_TEXT, VIBRATION_TERMS } from './vibrationContent';
 import { VibrationView, type VibrationDisplay } from './vibrationView';
 
-const OPENING = 'clover';
+const OPENING = 'propeller';
 /** The lowest overtone takes 5 s. */
 const STEPS_PER_SECOND = PERIOD_STEPS / 5;
 /** Length of the past in the picture, in periods. */

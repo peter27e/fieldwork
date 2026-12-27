@@ -24,7 +24,7 @@ Repo: https://github.com/peter27e/fieldwork (public). Local path used so far:
 
 ## Current milestone
 **Milestone 6 (Strings) has begun** (2026-12-26). Design approved by the user: `docs/plans/2026-12-26-strings-design.md`; physics contract: `docs/contracts/milestone6-physics.md`. The scene
-with the moving string is done and has passed the user's look test; vibrations, hidden circle, hidden shape and the intro are done too; the rest of the Learn chapter is being written. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
+with the moving string is done and has passed the user's look test; vibrations, hidden circle, hidden shape, the intro and the Learn chapter are done too; the final checks and the review are left. **Milestone 5 (Tensors) is done**: closed by the user on 2026-12-26. Design in
 `docs/plans/2026-12-24-tensors-design.md`, log in `docs/progress-log.md`. **Milestone 4 (Relativity) is done**: closed by the user on 2026-12-24. Design in
 `docs/plans/2026-12-23-relativity-design.md`, log in `docs/progress-log.md`. **Milestone 3 (saves, Quantum) is done**: closed by the user on 2026-12-23. Design in
 `docs/plans/2026-12-22-quantum-design.md`, log in `docs/progress-log.md`. **Milestone 2 (Matrices) is done**: closed by the user on 2026-12-22, together with the decision to switch
@@ -270,6 +270,12 @@ Milestones 1 to 5: `docs/progress-log.md`. When a milestone closes, move its ent
 - 19 unit tests (script, stone, convex bodies; 60 mistakes made on purpose, all noticed after three gaps were closed), 9 browser tests; one measures nucleus and string in the picture against the scale. `npm test` 1649, and the browser tests of all that
   was touched, 112.
 
+### 2026-12-27, the rest of the Learn chapter
+- Four more pages, so seven: "One string, many particles" (add quanta, find every particle on a rung), "Why 26 dimensions?" (what is left of 1 + 2 + 3 + … once the overtones are faded out, and the number of dimensions in which one vibration has no mass),
+  "Rolled-up directions" (waves and turns on a circle; the same two costs on a wide and on a narrow one), "The hidden shape" (shadows of a cube, then of a cube with four dimensions). With questions, and pictures of the scenes.
+- Tests first, then checked with 47 mistakes made on purpose: eight got through at first; five were gaps in the tests, three conditions that were not needed (removed).
+- The preset "Clover" is called "Propeller" now: its string is a triangle with three sharp points that turns.
+
 ## Needs your review
 Decisions taken while you were away that you should check.
 0. `docs/plans/vision-alignment.md`: approved; plan in `docs/plans/2026-12-18-vision-alignment-implementation.md`.
@@ -465,6 +471,6 @@ for Linux). Don't build that yet.
 
 ## Exact next step
 Read `CLAUDE.md`, `PROMPT.md`, `VISION.md` and this file first.
-1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle, hidden shape and the intro are done, and the veil is checked on the GPU. Still to do:
-   the rest of the Learn chapter, every preset in Safari's engine under a watchdog, review by a Sonnet agent, the game-readiness note.
+1. Milestone 6 (Strings, the last mode of the brief): the moving string is done and liked, vibrations, hidden circle, hidden shape and the intro and the Learn chapter are done, and the veil is checked on the GPU. Still to do:
+   every preset in Safari's engine under a watchdog, review by a Sonnet agent, the game-readiness note.
 2. Later, from the user: the Linux benchmark (`wip/webgpu-trial`). Open question MA1 (border rule) at game start.

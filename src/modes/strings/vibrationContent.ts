@@ -43,7 +43,7 @@ export const VIBRATION_INFO: InfoContent = {
 Things to try:
 
 - Turn both waves against each other. The string breathes instead of turning, and its spin is 0.
-- Use different overtones on the left and on the right: the string draws clovers and stars.
+- Use different overtones on the left and on the right: the string becomes a propeller or a star.
 - Give only one wave a vibration. No particle comes out: nobody could tell where on the string its beginning is.`,
     equation: String.raw`**Level.** Every quantum of the overtone $n$ counts $n$:
 
@@ -104,7 +104,7 @@ export const VIBRATION_TERMS: Record<string, string> = {
 };
 
 export const VIBRATION_PRESET_TEXT: Record<string, [string, string]> = {
-  clover: ['Clover', 'The second overtone running left, the lowest one twice running right: a heavy particle with spin 3.'],
+  propeller: ['Propeller', 'The second overtone running left, the lowest one twice running right: a triangle with three sharp points that turns. A heavy particle with spin 3.'],
   photon: ['Photon', 'An open string with one quantum of its lowest vibration: no mass, spin 1.'],
   dilaton: ['Breathing ring', 'The lowest vibration on both waves, turning against each other: no mass and no spin.'],
   hidden: ['Half hidden', 'One wave turns where you can see it, the other swings in a hidden direction. From our four dimensions it looks like a photon.'],

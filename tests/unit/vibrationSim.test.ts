@@ -95,7 +95,7 @@ describe('vibrations: building', () => {
   });
 
   it('refuses what there is not', () => {
-    const { sim } = make('clover');
+    const { sim } = make('propeller');
     const before = all(sim);
     const refused = [
       sim.add('left', OVERTONES + 1, 1, 1), sim.add('left', 0, 1, 1), sim.add('left', 1.5, 1, 1), sim.add('left', NaN, 1, 1), sim.add('middle' as never, 1, 1, 1), sim.add('left', 1, 2 as never, 1), sim.add('left', 1, 1, 0.5),
@@ -215,7 +215,7 @@ describe('vibrations: the motion', () => {
   });
 
   it('is back in the same place after a period, runs backwards the same way, and starts again with R', () => {
-    const { sim } = make('clover');
+    const { sim } = make('propeller');
     const start = picture(sim);
     run(sim, PERIOD_STEPS);
     picture(sim).forEach((p, i) => expectNear(distance(p, start[i]!), 0, 1e-13, 'after a period'));
@@ -309,7 +309,7 @@ describe('vibrations: persistence', () => {
   });
 
   it('refuses what is no setup and no running state, and changes nothing then', () => {
-    const { sim } = make('clover');
+    const { sim } = make('propeller');
     const good = json(sim.serialize());
     sim.startChallenge('graviton');
     run(sim, 12);
@@ -328,12 +328,12 @@ describe('vibrations: persistence', () => {
   });
 
   it('a copy of the setup does not reach into the simulation', () => {
-    const { sim } = make('clover');
+    const { sim } = make('propeller');
     const s = sim.serialize();
     s.vibrations[0]!.count = 77;
     expect(sim.setup.vibrations[0]!.count).not.toBe(77);
     sim.add('left', 1, 0, 1);
-    const again = make('clover').sim;
+    const again = make('propeller').sim;
     expect(again.count('left', 1, 0), 'presets stay as they are').toBe(0);
   });
 

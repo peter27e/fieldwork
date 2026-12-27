@@ -37,7 +37,7 @@ export class VibrationSim {
   private rungs: { key: string; list: Rung[] } | null = null;
 
   constructor(readonly region: Region, private readonly events: { passed(id: string): void } = { passed: () => {} }) {
-    this.loadPreset('clover');
+    this.loadPreset('propeller');
   }
 
   private change(next: Partial<VibrationExperiment>): ActionResult {

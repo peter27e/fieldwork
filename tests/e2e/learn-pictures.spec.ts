@@ -151,6 +151,30 @@ test('Strings', async ({ page }) => {
   }
 });
 
+// the page shows about the middle 70 % of a picture's height
+for (const [scene, id, steps, eye, target] of [
+  ['vibrations', 'propeller', 335, [2.5, 9.9, 6.7], [0, 1.7, 0]],
+  ['circle', 'spiral', 150, [0, 5.2, 16.8], [0, 0.1, 0]],
+  ['shape', 'whole', 0, [7.6, 4.2, 10.3], [0, -0.4, 0]],
+] as const) {
+  test(`Strings, ${scene}`, async ({ page }) => {
+    await page.setViewportSize(SCENE);
+    await open(page, `#/strings/${scene}`);
+    await waitState(page, 'mode');
+    await fw(page, (f) => f.quality('high'));
+    await fw(page, (f) => (f.clock.paused.value = true));
+    await page.mouse.move(5, 5);
+    await fw(page, (f) => f.ui.collapse(true));
+    await page.addStyleTag({ content: '.mode-note { visibility: hidden }' });
+    await preset(page, id);
+    await page.evaluate(([e, t]) => (window as unknown as { __fieldwork: FW }).__fieldwork.camera([...e], [...t]), [eye, target] as const);
+    await stepBy(page, steps);
+    await settle(page);
+    await page.waitForTimeout(500);
+    await shot(page, `strings/learn/${id}`);
+  });
+}
+
 test('Quantum: the dots behind two slits', async ({ page }) => {
   await page.setViewportSize(SCENE);
   await open(page);
